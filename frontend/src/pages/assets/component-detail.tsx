@@ -1,9 +1,9 @@
-import { useMemo, useState } from "react"
+import { useState } from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ArrowLeft, ArrowRight, CheckCircle2, History, KeyRound } from "lucide-react"
 import { PageHeader } from "@/components/common/page-header"
-import { AssetStatusBadge, useCompanyOptions } from "@/components/receiving/receiving-meta"
+import { AssetStatusBadge, useCompanyName } from "@/components/receiving/receiving-meta"
 import { ReceivingHistorySheet } from "@/components/receiving/receiving-history-sheet"
 import { VersionConflictAlert, type VersionConflictState } from "@/components/receiving/version-conflict-alert"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -38,13 +38,6 @@ export default function ComponentAssetDetailPage() {
   const [conflict, setConflict] = useState<VersionConflictState | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
 
-  const companiesQuery = useCompanyOptions(canRead)
-  const companyMap = useMemo(() => {
-    const m = new Map<string, string>()
-    for (const c of companiesQuery.data?.data.items ?? []) m.set(c.id, c.name)
-    return m
-  }, [companiesQuery.data])
-
   const partQuery = useQuery({
     queryKey: queryKeys.assetComponent(id),
     queryFn: ({ signal }) => assetsService.getComponent(id, signal),
@@ -52,6 +45,7 @@ export default function ComponentAssetDetailPage() {
   })
 
   const part = partQuery.data?.data
+  const manufacturerQuery = useCompanyName(part?.manufacturer_id, canRead)
 
   const fillMutation = useMutation({
     mutationFn: () =>
@@ -100,7 +94,7 @@ export default function ComponentAssetDetailPage() {
         title={part ? `${part.internal_code} · 组件资产详情` : "组件资产详情"}
         description={
           part
-            ? `制造商：${companyMap.get(part.manufacturer_id) ?? part.manufacturer_id} · 版本 v${part.version} · 入库于 ${formatDateTime(part.created_at)}`
+            ? `制造商：${manufacturerQuery.data?.data.name ?? part.manufacturer_id} · 版本 v${part.version} · 入库于 ${formatDateTime(part.created_at)}`
             : ""
         }
         badge={part ? <AssetStatusBadge state={part.quality_state} /> : undefined}

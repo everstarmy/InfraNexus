@@ -20,6 +20,9 @@ export const queryKeys = {
   // Vendor Management
   companies: (params?: ManagedQueryParams) => ["companies", "list", params] as const,
   companiesAll: ["companies"] as const,
+  company: (id: string) => ["companies", "detail", id] as const,
+  companyPicker: (params?: { type?: number; status?: number; search?: string }) =>
+    ["companies", "picker", params] as const,
   companyContacts: (companyId: string, params?: ManagedQueryParams) =>
     ["company-contacts", "list", companyId, params] as const,
   companyContactsAll: ["company-contacts"] as const,

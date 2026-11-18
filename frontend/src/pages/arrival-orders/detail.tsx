@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
@@ -10,21 +10,20 @@ import {
   Lock,
   Pencil,
   Plus,
-  RotateCcw,
   Save,
   Trash2,
 } from "lucide-react"
 import { useConfirm } from "@/components/common/confirm-dialog"
+import { SupplierPicker } from "@/components/common/company-picker"
 import { PageHeader } from "@/components/common/page-header"
 import { ReasonPromptDialog } from "@/components/receiving/reason-dialog"
 import {
   AssetStatusBadge,
   MOUNTING_TYPE_LABELS,
-  filterSuppliers,
   hasAllowedAction,
   labelComponentKind,
   labelDeviceCategory,
-  useCompanyOptions,
+  useCompanyName,
   useReceivingMetadata,
 } from "@/components/receiving/receiving-meta"
 import { ReceivingHistorySheet } from "@/components/receiving/receiving-history-sheet"
@@ -46,7 +45,6 @@ import { Label } from "@/components/ui/label"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
-import { useDebouncedValue } from "@/hooks/use-debounced-value"
 import { getErrorMessage, getReceivingError, isVersionConflict } from "@/lib/api-error"
 import { formatDateTime } from "@/lib/format"
 import { notify } from "@/lib/notify"
@@ -67,7 +65,6 @@ import {
   listSelectableDeviceRevisions,
   type CatalogRevisionDTO,
   type CompatibleComponentOptionDTO,
-  type ModelSlotDTO,
 } from "@/services/receiving-models"
 import { useAuth } from "@/stores/auth-context"
 
@@ -119,15 +116,9 @@ export default function ArrivalOrderDetailPage() {
     enabled: canRead && canReadReceipts && Boolean(id),
   })
 
-  const companiesQuery = useCompanyOptions(canRead)
-  const suppliers = useMemo(
-    () => filterSuppliers(companiesQuery.data?.data.items ?? []),
-    [companiesQuery.data],
-  )
-  const supplierName = useMemo(() => {
-    const sid = orderQuery.data?.data.supplier_id
-    return companiesQuery.data?.data.items.find((c) => c.id === sid)?.name ?? sid ?? "—"
-  }, [companiesQuery.data, orderQuery.data])
+  const supplierQuery = useCompanyName(orderQuery.data?.data.supplier_id, canRead)
+  const supplierName =
+    supplierQuery.data?.data.name ?? orderQuery.data?.data.supplier_id ?? "—"
 
   const canReadDeviceModels = canRead && can("model-management:device-models:read")
 
@@ -432,20 +423,16 @@ export default function ArrivalOrderDetailPage() {
             </div>
             <div className="col-span-12 sm:col-span-4 space-y-1.5">
               <Label className="text-xs">供应商 *</Label>
-              <NativeSelect
+              <SupplierPicker
+                status={1}
+                allowClear={false}
                 disabled={!allowEdit}
-                value={headerForm.supplier_id}
-                onChange={(e) => {
-                  setHeaderForm((p) => ({ ...p, supplier_id: e.target.value }))
+                value={headerForm.supplier_id || null}
+                onChange={(val) => {
+                  setHeaderForm((p) => ({ ...p, supplier_id: val ?? "" }))
                   setHeaderDirty(true)
                 }}
-              >
-                {suppliers.map((s) => (
-                  <NativeSelectOption key={s.id} value={s.id}>
-                    {s.name}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+              />
             </div>
             <div className="col-span-6 sm:col-span-2 space-y-1.5">
               <Label className="text-xs">采购单号</Label>
@@ -571,7 +558,7 @@ export default function ArrivalOrderDetailPage() {
                               {componentRevMap.get(comp.part_model_revision_id) ?? comp.part_model_revision_id}
                             </div>
                             <div className="text-[11px] text-muted-foreground">
-                              {comp.slot_key ? `槽位 ${comp.slot_key}` : "整机汇总"} · {comp.required ? "必配" : "选配"}
+                              {comp.required ? "必配" : "选配"}
                             </div>
                           </div>
                           <Badge variant="secondary" className="shrink-0 font-mono">
@@ -717,6 +704,7 @@ function AddArrivalLineDialog({
   })
 
   const deviceModels = deviceModelsQuery.data?.data.items ?? []
+  const physicalSpec = deviceModels.find((device) => device.id === deviceModelId)?.physical_spec
   const selectableRevisions = useMemo<CatalogRevisionDTO[]>(
     () => selectableRevisionsQuery.data ?? [],
     [selectableRevisionsQuery.data],
@@ -785,6 +773,7 @@ function AddArrivalLineDialog({
           <div className="space-y-1.5">
             <Label className="text-xs">设备型号 *</Label>
             <NativeSelect
+              className="w-full"
               value={deviceModelId}
               onChange={(e) => {
                 setDeviceModelId(e.target.value)
@@ -805,6 +794,7 @@ function AddArrivalLineDialog({
           <div className="space-y-1.5">
             <Label className="text-xs">配置版本 *</Label>
             <NativeSelect
+              className="w-full"
               disabled={!deviceModelId || selectableRevisionsQuery.isLoading}
               value={deviceRevId}
               onChange={(e) => setDeviceRevId(e.target.value)}
@@ -839,10 +829,10 @@ function AddArrivalLineDialog({
                   <Badge variant="outline" className="font-mono text-[11px]">
                     v{selectedRevision.revision_no}
                   </Badge>
-                  {selectedRevision.mounting_type && (
+                  {physicalSpec?.mounting_type && (
                     <Badge variant="secondary" className="text-[11px]">
-                      {MOUNTING_TYPE_LABELS[selectedRevision.mounting_type] ?? selectedRevision.mounting_type}
-                      {selectedRevision.height_u ? ` ${selectedRevision.height_u}U` : ""}
+                      {MOUNTING_TYPE_LABELS[physicalSpec?.mounting_type] ?? physicalSpec?.mounting_type}
+                      {physicalSpec.height_u ? ` ${physicalSpec.height_u}U` : ""}
                     </Badge>
                   )}
                 </div>
@@ -868,7 +858,6 @@ function AddArrivalLineDialog({
                             {componentRevMap.get(comp.part_model_revision_id) ?? comp.part_model_revision_id}
                           </div>
                           <div className="text-[11px] text-muted-foreground">
-                            {comp.slot_key ? `槽位 ${comp.slot_key}` : "整机汇总"} ·{" "}
                             {comp.required ? "必配" : "选配"}
                           </div>
                         </div>
@@ -952,17 +941,27 @@ function EditArrivalLineDialog({
   const [components, setComponents] = useState<EditableArrivalComponent[]>([])
   const [kindFilter, setKindFilter] = useState("")
   const [searchFilter, setSearchFilter] = useState("")
-  const [rowErrors, setRowErrors] = useState<Record<string, string>>({})
-  const debouncedSearch = useDebouncedValue(searchFilter.trim(), 250)
-
-  const deviceRevisionDetailQuery = useQuery({
-    queryKey: queryKeys.deviceModelRevision(deviceModelId ?? "", line?.device_model_revision_id ?? ""),
-    queryFn: ({ signal }) => deviceModelsService.getRevision(deviceModelId!, line!.device_model_revision_id, signal),
-    enabled: open && Boolean(deviceModelId) && Boolean(line?.device_model_revision_id),
-    staleTime: 60 * 1000,
+  const candidatesQuery = useQuery({
+    queryKey: queryKeys.deviceModelCompatibleComponents(deviceModelId ?? "", line?.device_model_revision_id ?? ""),
+    queryFn: async ({ signal }) => {
+      const candidates: CompatibleComponentOptionDTO[] = []
+      for (let page = 1; ; page += 1) {
+        const { data } = await deviceModelsService.listCompatibleComponents(
+          deviceModelId!, line!.device_model_revision_id, { page, page_size: 100 }, signal,
+        )
+        candidates.push(...data.items)
+        if (data.items.length === 0 || candidates.length >= data.total) return candidates
+      }
+    },
+    enabled: open && Boolean(deviceModelId),
   })
-
-  const deviceSlots = deviceRevisionDetailQuery.data?.data.slots ?? []
+  const candidates = candidatesQuery.data ?? []
+  const search = searchFilter.trim().toLowerCase()
+  const filteredCandidates = candidates.filter(
+    (candidate) =>
+      (!kindFilter || candidate.kind === kindFilter) &&
+      `${candidate.name} ${candidate.part_no}`.toLowerCase().includes(search),
+  )
 
   useEffect(() => {
     if (!line) return
@@ -970,13 +969,11 @@ function EditArrivalLineDialog({
     setNote(line.note ?? "")
     setKindFilter("")
     setSearchFilter("")
-    setRowErrors({})
     setComponents(
       line.expected_components.map((c) => ({
         _uid: createRowUid(),
         id: c.id,
         part_model_revision_id: c.part_model_revision_id,
-        slot_key: c.slot_key ?? null,
         quantity: c.quantity,
         required: c.required,
       })),
@@ -991,8 +988,7 @@ function EditArrivalLineDialog({
         expected_components: components.map((c) => ({
           ...(c.id ? { id: c.id } : {}),
           part_model_revision_id: c.part_model_revision_id,
-          slot_key: c.slot_key?.trim() || null,
-          quantity: c.slot_key?.trim() ? 1 : c.quantity,
+          quantity: c.quantity,
           required: c.required,
         })),
       }),
@@ -1009,20 +1005,6 @@ function EditArrivalLineDialog({
     },
   })
 
-  const handleRowValidationChange = useCallback((uid: string, error: string | null) => {
-    setRowErrors((prev) => {
-      const current = prev[uid] ?? null
-      if (current === error) return prev
-      const next = { ...prev }
-      if (error) {
-        next[uid] = error
-      } else {
-        delete next[uid]
-      }
-      return next
-    })
-  }, [])
-
   const handleSubmit = () => {
     for (let i = 0; i < components.length; i += 1) {
       const comp = components[i]
@@ -1030,9 +1012,8 @@ function EditArrivalLineDialog({
         notify.warning(`第 ${i + 1} 项尚未选择兼容组件版本`)
         return
       }
-      const errMsg = rowErrors[comp._uid]
-      if (errMsg) {
-        notify.warning(`第 ${i + 1} 项：${errMsg}`)
+      if (!candidates.some((candidate) => candidate.part_model_revision_id === comp.part_model_revision_id)) {
+        notify.warning(`第 ${i + 1} 项不在当前版本的兼容清单中`)
         return
       }
     }
@@ -1046,7 +1027,7 @@ function EditArrivalLineDialog({
           <DialogTitle>编辑明细 #{line?.line_no} 计划配置</DialogTitle>
           <DialogDescription className="text-xs">
             {deviceLabel ? `设备配置：${deviceLabel} · ` : ""}
-            仅展示该设备配置版本已确认兼容的组件；若指定槽位，仅显示可安装到该槽位的组件。
+            仅展示该设备配置版本已确认兼容的组件。
           </DialogDescription>
         </DialogHeader>
 
@@ -1082,7 +1063,6 @@ function EditArrivalLineDialog({
                     {
                       _uid: createRowUid(),
                       part_model_revision_id: "",
-                      slot_key: null,
                       quantity: 1,
                       required: true,
                     },
@@ -1096,7 +1076,7 @@ function EditArrivalLineDialog({
 
             <div className="grid grid-cols-12 gap-2 rounded-lg border bg-muted/20 p-2.5">
               <div className="col-span-12 sm:col-span-4">
-                <NativeSelect value={kindFilter} onChange={(e) => setKindFilter(e.target.value)}>
+                <NativeSelect className="w-full" value={kindFilter} onChange={(e) => setKindFilter(e.target.value)}>
                   <NativeSelectOption value="">筛选类型：全部组件</NativeSelectOption>
                   {componentKinds.map((k) => (
                     <NativeSelectOption key={k} value={k}>
@@ -1114,6 +1094,9 @@ function EditArrivalLineDialog({
               </div>
             </div>
 
+            {candidatesQuery.isError && (
+              <p className="text-xs text-destructive">无法加载兼容组件，请重试。</p>
+            )}
             {components.length === 0 ? (
               <div className="rounded-lg border border-dashed p-6 text-center text-xs text-muted-foreground">
                 当前未配置计划组件，点击右上角「新增组件项」添加。
@@ -1123,18 +1106,14 @@ function EditArrivalLineDialog({
                 <ArrivalLineComponentRow
                   key={comp._uid}
                   comp={comp}
-                  deviceModelId={deviceModelId}
-                  deviceRevisionId={line?.device_model_revision_id ?? ""}
-                  deviceSlots={deviceSlots}
-                  kindFilter={kindFilter}
-                  searchFilter={debouncedSearch}
+                  candidates={filteredCandidates}
                   componentRevMap={componentRevMap}
-                  onValidationChange={handleRowValidationChange}
+                  loading={candidatesQuery.isPending}
+                  disabled={!candidatesQuery.isSuccess}
                   onChange={(next) =>
                     setComponents((prev) => prev.map((x) => (x._uid === comp._uid ? next : x)))
                   }
                   onRemove={() => {
-                    handleRowValidationChange(comp._uid, null)
                     setComponents((prev) => prev.filter((x) => x._uid !== comp._uid))
                   }}
                 />
@@ -1158,278 +1137,70 @@ function EditArrivalLineDialog({
 
 function ArrivalLineComponentRow({
   comp,
-  deviceModelId,
-  deviceRevisionId,
-  deviceSlots,
-  kindFilter,
-  searchFilter,
+  candidates,
   componentRevMap,
-  onValidationChange,
+  loading,
+  disabled,
   onChange,
   onRemove,
 }: {
   comp: EditableArrivalComponent
-  deviceModelId?: string
-  deviceRevisionId: string
-  deviceSlots: ModelSlotDTO[]
-  kindFilter: string
-  searchFilter: string
+  candidates: CompatibleComponentOptionDTO[]
   componentRevMap: Map<string, string>
-  onValidationChange: (uid: string, error: string | null) => void
+  loading: boolean
+  disabled: boolean
   onChange: (next: EditableArrivalComponent) => void
   onRemove: () => void
 }) {
-  const slotParam = comp.slot_key?.trim() || ""
-  const hasExtraFilter = Boolean(kindFilter || searchFilter)
-
-  const candidatesQuery = useQuery({
-    queryKey: queryKeys.deviceModelCompatibleComponents(deviceModelId ?? "", deviceRevisionId, {
-      slot_key: slotParam,
-      kind: kindFilter,
-      search: searchFilter,
-    }),
-    queryFn: ({ signal }) =>
-      deviceModelsService.listCompatibleComponents(
-        deviceModelId!,
-        deviceRevisionId,
-        {
-          slot_key: slotParam || undefined,
-          kind: kindFilter || undefined,
-          search: searchFilter || undefined,
-          page: 1,
-          page_size: 100,
-        },
-        signal,
-      ),
-    enabled: Boolean(deviceModelId && deviceRevisionId),
-    staleTime: 30 * 1000,
-  })
-
-  // Query full slot_keys & true allows_unassigned without slot_key/filter narrowing.
-  const fullCompatQuery = useQuery({
-    queryKey: queryKeys.deviceModelCompatibleComponents(deviceModelId ?? "", deviceRevisionId, {
-      slot_key: "",
-      kind: "",
-      search: "",
-    }),
-    queryFn: ({ signal }) =>
-      deviceModelsService.listCompatibleComponents(
-        deviceModelId!,
-        deviceRevisionId,
-        {
-          page: 1,
-          page_size: 100,
-        },
-        signal,
-      ),
-    enabled: Boolean(deviceModelId && deviceRevisionId && (hasExtraFilter || Boolean(slotParam)) && comp.part_model_revision_id),
-    staleTime: 30 * 1000,
-  })
-
-  const candidates = candidatesQuery.data?.data.items ?? []
-  const fullCandidates =
-    hasExtraFilter || Boolean(slotParam) ? fullCompatQuery.data?.data.items ?? candidates : candidates
-
-  const selectedCandidate = useMemo<CompatibleComponentOptionDTO | undefined>(
-    () => fullCandidates.find((c) => c.part_model_revision_id === comp.part_model_revision_id),
-    [fullCandidates, comp.part_model_revision_id],
-  )
-
-  const slotMetaMap = useMemo(() => {
-    const map = new Map<string, ModelSlotDTO>()
-    for (const s of deviceSlots) map.set(s.stable_key, s)
-    return map
-  }, [deviceSlots])
-
-  const slotOptions = useMemo(() => {
-    if (selectedCandidate) {
-      return selectedCandidate.slot_keys
-    }
-    return deviceSlots.map((s) => s.stable_key)
-  }, [selectedCandidate, deviceSlots])
-
-  const requiresSlotSelection = Boolean(selectedCandidate && !selectedCandidate.allows_unassigned)
-  const slotInvalidForCandidate = Boolean(
-    selectedCandidate &&
-      ((!comp.slot_key && !selectedCandidate.allows_unassigned) ||
-        (comp.slot_key && !selectedCandidate.slot_keys.includes(comp.slot_key))),
-  )
-
-  useEffect(() => {
-    if (!comp.part_model_revision_id) {
-      onValidationChange(comp._uid, null)
-      return
-    }
-    if (slotInvalidForCandidate) {
-      onValidationChange(
-        comp._uid,
-        selectedCandidate?.slot_keys.length
-          ? `该组件必须从可用槽位中选择：${selectedCandidate.slot_keys.join("、")}`
-          : "该组件在当前设备版本无可用兼容槽位",
-      )
-      return
-    }
-    onValidationChange(comp._uid, null)
-  }, [comp._uid, comp.part_model_revision_id, slotInvalidForCandidate, selectedCandidate, onValidationChange])
-
-  const selectedMissingFromFiltered = Boolean(
-    comp.part_model_revision_id && !candidates.some((c) => c.part_model_revision_id === comp.part_model_revision_id),
-  )
+  const selectedOutsideFilter = comp.part_model_revision_id &&
+    !candidates.some((candidate) => candidate.part_model_revision_id === comp.part_model_revision_id)
 
   return (
-    <div className="rounded-lg border p-2.5 space-y-1.5">
-      <div className="grid grid-cols-12 gap-2 items-end">
-        <div className="col-span-12 sm:col-span-3 space-y-1">
-          <Label className="text-[11px]">
-            指定槽位 {requiresSlotSelection ? "*" : "（可选）"}
-          </Label>
-          <NativeSelect
-            value={comp.slot_key ?? ""}
-            onChange={(e) => {
-              const sk = e.target.value || null
-              let nextPartId = comp.part_model_revision_id
-              if (nextPartId) {
-                if (sk === null && selectedCandidate && !selectedCandidate.allows_unassigned) {
-                  nextPartId = ""
-                } else if (sk !== null && (!selectedCandidate || !selectedCandidate.slot_keys.includes(sk))) {
-                  nextPartId = ""
-                }
-              }
-              onChange({
-                ...comp,
-                slot_key: sk,
-                part_model_revision_id: nextPartId,
-                quantity: sk ? 1 : comp.quantity,
-              })
-            }}
-          >
-            <NativeSelectOption value="" disabled={requiresSlotSelection}>
-              {requiresSlotSelection ? "请选择可用槽位 *（不可整机汇总）" : "整机汇总（不限槽位）"}
+    <div className="grid grid-cols-12 items-end gap-2 rounded-lg border p-3">
+      <div className="col-span-12 space-y-1 sm:col-span-8">
+        <Label className="text-[11px]">兼容组件版本 *</Label>
+        <NativeSelect
+          className="w-full"
+          disabled={disabled}
+          value={comp.part_model_revision_id}
+          onChange={(e) => onChange({ ...comp, part_model_revision_id: e.target.value })}
+        >
+          <NativeSelectOption value="">
+            {loading ? "加载兼容组件…" : `请选择兼容组件（${candidates.length}）`}
+          </NativeSelectOption>
+          {selectedOutsideFilter && (
+            <NativeSelectOption value={comp.part_model_revision_id} disabled>
+              {componentRevMap.get(comp.part_model_revision_id) ?? comp.part_model_revision_id}（当前选择）
             </NativeSelectOption>
-            {comp.slot_key && !slotOptions.includes(comp.slot_key) && (
-              <NativeSelectOption value={comp.slot_key}>{comp.slot_key}（非当前候选槽位）</NativeSelectOption>
-            )}
-            {slotOptions.map((sk) => {
-              const meta = slotMetaMap.get(sk)
-              return (
-                <NativeSelectOption key={sk} value={sk}>
-                  {meta ? `${sk} · ${meta.name} (${labelComponentKind(meta.kind)})` : sk}
-                </NativeSelectOption>
-              )
-            })}
-          </NativeSelect>
-        </div>
-
-        <div className="col-span-12 sm:col-span-5 space-y-1">
-          <div className="flex items-center justify-between gap-2">
-            <Label className="text-[11px]">兼容组件版本 *</Label>
-            {comp.part_model_revision_id && (
-              <button
-                type="button"
-                className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
-                onClick={() => onChange({ ...comp, part_model_revision_id: "" })}
-              >
-                <RotateCcw className="size-3" />
-                重置重选
-              </button>
-            )}
-          </div>
-          <NativeSelect
-            disabled={!deviceModelId || candidatesQuery.isLoading}
-            value={comp.part_model_revision_id}
-            onChange={(e) => {
-              const nextPartId = e.target.value
-              if (!nextPartId) {
-                onChange({ ...comp, part_model_revision_id: "" })
-                return
-              }
-              const nextCand = candidates.find((c) => c.part_model_revision_id === nextPartId)
-              let nextSlot = comp.slot_key
-              if (nextCand && !nextCand.allows_unassigned && (!nextSlot || !nextCand.slot_keys.includes(nextSlot))) {
-                nextSlot = null
-              }
-              onChange({
-                ...comp,
-                part_model_revision_id: nextPartId,
-                slot_key: nextSlot,
-                quantity: nextSlot ? 1 : comp.quantity,
-              })
-            }}
-          >
-            <NativeSelectOption value="">
-              {candidatesQuery.isLoading
-                ? "加载兼容组件..."
-                : comp.slot_key
-                  ? `请选择兼容「${comp.slot_key}」的组件（${candidates.length}）`
-                  : `请选择兼容组件（${candidates.length}）`}
+          )}
+          {candidates.map((candidate) => (
+            <NativeSelectOption key={candidate.part_model_revision_id} value={candidate.part_model_revision_id}>
+              {formatCompatibleComponentLabel(candidate)}
             </NativeSelectOption>
-            {selectedMissingFromFiltered && (
-              <NativeSelectOption value={comp.part_model_revision_id}>
-                {componentRevMap.get(comp.part_model_revision_id) ?? comp.part_model_revision_id}
-                {hasExtraFilter ? "（筛选范围外）" : ""}
-              </NativeSelectOption>
-            )}
-            {candidates.map((opt) => (
-              <NativeSelectOption key={opt.part_model_revision_id} value={opt.part_model_revision_id}>
-                {formatCompatibleComponentLabel(opt)}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </div>
-
-        <div className="col-span-6 sm:col-span-2 space-y-1">
-          <Label className="text-[11px]">每台数量 *</Label>
-          <Input
-            type="number"
-            min={1}
-            max={512}
-            disabled={Boolean(comp.slot_key)}
-            value={comp.slot_key ? 1 : comp.quantity}
-            onChange={(e) =>
-              onChange({
-                ...comp,
-                quantity: Math.max(1, Math.trunc(Number(e.target.value) || 1)),
-              })
-            }
-          />
-        </div>
-
-        <div className="col-span-6 sm:col-span-2 flex items-center justify-between gap-2 pb-1">
-          <label className="flex items-center gap-1.5 text-xs">
-            <Checkbox
-              checked={comp.required}
-              onCheckedChange={(checked) => onChange({ ...comp, required: Boolean(checked) })}
-            />
-            必配
-          </label>
-          <Button type="button" size="sm" variant="ghost" className="text-destructive" onClick={onRemove}>
-            <Trash2 className="size-3.5" />
-          </Button>
-        </div>
+          ))}
+        </NativeSelect>
       </div>
-
-      {!comp.part_model_revision_id && (
-        <p className="text-[11px] text-muted-foreground">
-          {comp.slot_key
-            ? `已筛选可装入槽位 ${comp.slot_key} 的兼容组件，请选择组件版本。`
-            : "请先选择兼容组件版本（或先选择目标槽位后再选组件）。"}
-        </p>
-      )}
-      {comp.part_model_revision_id && slotInvalidForCandidate && (
-        <p className="text-[11px] text-amber-600 dark:text-amber-400">
-          {selectedCandidate?.slot_keys.length
-            ? `该组件必须从可用槽位中选择：${selectedCandidate.slot_keys.join("、")}`
-            : "该组件在当前设备版本没有可用的兼容槽位，请重新选择组件。"}
-        </p>
-      )}
-      {comp.part_model_revision_id &&
-        !candidatesQuery.isLoading &&
-        !fullCompatQuery.isLoading &&
-        !selectedCandidate && (
-          <p className="text-[11px] text-destructive">
-            当前组件未出现在兼容候选中，请重置后重新选择兼容组件。
-          </p>
-        )}
+      <div className="col-span-6 space-y-1 sm:col-span-2">
+        <Label className="text-[11px]">每台数量 *</Label>
+        <Input
+          type="number"
+          min={1}
+          max={512}
+          value={comp.quantity}
+          onChange={(e) => onChange({ ...comp, quantity: Math.max(1, Math.trunc(Number(e.target.value) || 1)) })}
+        />
+      </div>
+      <div className="col-span-6 flex items-center justify-between gap-2 sm:col-span-2">
+        <label className="flex items-center gap-1.5 text-xs">
+          <Checkbox checked={comp.required} onCheckedChange={(checked) =>
+            onChange({ ...comp, required: Boolean(checked) })
+          } />
+          必配
+        </label>
+        <Button type="button" size="sm" variant="ghost" className="text-destructive" onClick={onRemove} aria-label="删除组件项">
+          <Trash2 className="size-3.5" />
+        </Button>
+      </div>
     </div>
   )
 }

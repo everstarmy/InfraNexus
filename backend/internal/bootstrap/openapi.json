@@ -3646,29 +3646,6 @@
           "schema_version"
         ]
       },
-      "ReceivingAssetPosition": {
-        "type": "object",
-        "properties": {
-          "schema_version": {
-            "type": "integer"
-          },
-          "side": {
-            "type": "string",
-            "nullable": true
-          },
-          "row": {
-            "type": "integer",
-            "nullable": true
-          },
-          "column": {
-            "type": "integer",
-            "nullable": true
-          }
-        },
-        "required": [
-          "schema_version"
-        ]
-      },
       "ReceivingAssetLocation": {
         "type": "object",
         "properties": {
@@ -3699,6 +3676,14 @@
       "ReceivingAssetSnapshot": {
         "type": "object",
         "properties": {
+          "physical_spec": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReceivingDevicePhysicalSpec"
+              }
+            ],
+            "nullable": true
+          },
           "schema_version": {
             "type": "integer"
           },
@@ -3740,6 +3725,14 @@
       "ReceivingCatalogModel": {
         "type": "object",
         "properties": {
+          "physical_spec": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReceivingDevicePhysicalSpec"
+              }
+            ],
+            "nullable": true
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -3837,17 +3830,6 @@
           "unit": {
             "type": "string"
           },
-          "mounting_type": {
-            "type": "string"
-          },
-          "height_u": {
-            "type": "integer",
-            "nullable": true
-          },
-          "rated_power_w": {
-            "type": "integer",
-            "nullable": true
-          },
           "spec": {
             "$ref": "#/components/schemas/ReceivingAssetSpec"
           },
@@ -3871,132 +3853,8 @@
           "status",
           "revision_no",
           "state",
-          "height_u",
-          "rated_power_w",
-          "spec",
           "published_at",
           "published_by"
-        ]
-      },
-      "ReceivingModelSlot": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "version": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "updated_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "device_model_revision_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "stable_key": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "kind": {
-            "type": "string"
-          },
-          "interface": {
-            "type": "string",
-            "nullable": true
-          },
-          "form_factor": {
-            "type": "string",
-            "nullable": true
-          },
-          "position": {
-            "$ref": "#/components/schemas/ReceivingAssetPosition"
-          }
-        },
-        "required": [
-          "id",
-          "version",
-          "created_at",
-          "updated_at",
-          "device_model_revision_id",
-          "stable_key",
-          "name",
-          "kind",
-          "interface",
-          "form_factor",
-          "position"
-        ]
-      },
-      "ReceivingModelPort": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "version": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "updated_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "device_model_revision_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "stable_key": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "protocol": {
-            "type": "string"
-          },
-          "connector": {
-            "type": "string"
-          },
-          "speed_mbps": {
-            "type": "integer",
-            "format": "int64",
-            "nullable": true
-          },
-          "source_kind": {
-            "type": "string"
-          },
-          "slot_key": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "required": [
-          "id",
-          "version",
-          "created_at",
-          "updated_at",
-          "device_model_revision_id",
-          "stable_key",
-          "name",
-          "protocol",
-          "connector",
-          "speed_mbps",
-          "source_kind",
-          "slot_key"
         ]
       },
       "ReceivingModelComponent": {
@@ -4026,10 +3884,6 @@
             "type": "string",
             "format": "uuid"
           },
-          "slot_key": {
-            "type": "string",
-            "nullable": true
-          },
           "quantity": {
             "type": "integer"
           },
@@ -4044,7 +3898,6 @@
           "updated_at",
           "device_model_revision_id",
           "part_model_revision_id",
-          "slot_key",
           "quantity",
           "required"
         ]
@@ -4068,17 +3921,13 @@
             "type": "string",
             "format": "date-time"
           },
-          "device_model_revision_id": {
+          "device_model_id": {
             "type": "string",
             "format": "uuid"
           },
           "part_model_revision_id": {
             "type": "string",
             "format": "uuid"
-          },
-          "slot_key": {
-            "type": "string",
-            "nullable": true
           },
           "status": {
             "type": "string"
@@ -4102,9 +3951,8 @@
           "version",
           "created_at",
           "updated_at",
-          "device_model_revision_id",
+          "device_model_id",
           "part_model_revision_id",
-          "slot_key",
           "status",
           "evidence_note",
           "confirmed_by",
@@ -4278,10 +4126,6 @@
             "type": "string",
             "format": "uuid"
           },
-          "slot_key": {
-            "type": "string",
-            "nullable": true
-          },
           "quantity": {
             "type": "integer"
           },
@@ -4296,7 +4140,6 @@
           "updated_at",
           "purchase_line_id",
           "part_model_revision_id",
-          "slot_key",
           "quantity",
           "required"
         ]
@@ -4377,87 +4220,6 @@
           "result"
         ]
       },
-      "ReceivingReceiptItem": {
-        "type": "object",
-        "properties": {
-          "sn_rule_version": {
-            "type": "integer"
-          },
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "version": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "updated_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "receipt_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "purchase_line_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "device_model_revision_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "serial_number": {
-            "type": "string",
-            "nullable": true
-          },
-          "custody_location_id": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
-          "inspection_result": {
-            "type": "string"
-          },
-          "inspected_at": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "difference_reason": {
-            "type": "string",
-            "nullable": true
-          },
-          "reject_reason": {
-            "type": "string",
-            "nullable": true
-          },
-          "configuration_confirmed": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "sn_rule_version",
-          "id",
-          "version",
-          "created_at",
-          "updated_at",
-          "receipt_id",
-          "purchase_line_id",
-          "device_model_revision_id",
-          "serial_number",
-          "custody_location_id",
-          "inspection_result",
-          "inspected_at",
-          "difference_reason",
-          "reject_reason",
-          "configuration_confirmed"
-        ]
-      },
       "ReceivingReceiptComponent": {
         "type": "object",
         "properties": {
@@ -4495,10 +4257,6 @@
           "initial_placement": {
             "type": "string"
           },
-          "slot_key": {
-            "type": "string",
-            "nullable": true
-          },
           "custody_location_id": {
             "type": "string",
             "format": "uuid",
@@ -4515,7 +4273,6 @@
           "part_model_revision_id",
           "serial_number",
           "initial_placement",
-          "slot_key",
           "custody_location_id"
         ]
       },
@@ -5292,85 +5049,6 @@
           "part_count"
         ]
       },
-      "ReceivingslotInput": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "stable_key": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "kind": {
-            "type": "string"
-          },
-          "interface": {
-            "type": "string",
-            "nullable": true
-          },
-          "form_factor": {
-            "type": "string",
-            "nullable": true
-          },
-          "position": {
-            "$ref": "#/components/schemas/ReceivingAssetPosition"
-          }
-        },
-        "required": [
-          "stable_key",
-          "name",
-          "kind",
-          "interface",
-          "form_factor",
-          "position"
-        ]
-      },
-      "ReceivingportInput": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "stable_key": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "protocol": {
-            "type": "string"
-          },
-          "connector": {
-            "type": "string"
-          },
-          "speed_mbps": {
-            "type": "integer",
-            "format": "int64",
-            "nullable": true
-          },
-          "source_kind": {
-            "type": "string"
-          },
-          "slot_key": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "required": [
-          "stable_key",
-          "name",
-          "protocol",
-          "connector",
-          "speed_mbps",
-          "source_kind",
-          "slot_key"
-        ]
-      },
       "ReceivingstandardInput": {
         "type": "object",
         "properties": {
@@ -5382,10 +5060,6 @@
             "type": "string",
             "format": "uuid"
           },
-          "slot_key": {
-            "type": "string",
-            "nullable": true
-          },
           "quantity": {
             "type": "integer"
           },
@@ -5395,38 +5069,8 @@
         },
         "required": [
           "part_model_revision_id",
-          "slot_key",
           "quantity",
           "required"
-        ]
-      },
-      "ReceivingcompatInput": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "part_model_revision_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "slot_key": {
-            "type": "string",
-            "nullable": true
-          },
-          "status": {
-            "type": "string"
-          },
-          "evidence_note": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "part_model_revision_id",
-          "slot_key",
-          "status",
-          "evidence_note"
         ]
       },
       "ReceivingrevisionView": {
@@ -5473,17 +5117,6 @@
           "unit": {
             "type": "string"
           },
-          "mounting_type": {
-            "type": "string"
-          },
-          "height_u": {
-            "type": "integer",
-            "nullable": true
-          },
-          "rated_power_w": {
-            "type": "integer",
-            "nullable": true
-          },
           "spec": {
             "$ref": "#/components/schemas/ReceivingAssetSpec"
           },
@@ -5497,28 +5130,10 @@
             "format": "uuid",
             "nullable": true
           },
-          "slots": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ReceivingModelSlot"
-            }
-          },
-          "ports": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ReceivingModelPort"
-            }
-          },
           "standard_components": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ReceivingModelComponent"
-            }
-          },
-          "compatibilities": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ReceivingModelCompatibility"
             }
           }
         },
@@ -5531,15 +5146,9 @@
           "status",
           "revision_no",
           "state",
-          "height_u",
-          "rated_power_w",
-          "spec",
           "published_at",
           "published_by",
-          "slots",
-          "ports",
-          "standard_components",
-          "compatibilities"
+          "standard_components"
         ]
       },
       "ReceivingarrivalLineEdit": {
@@ -5679,25 +5288,16 @@
           "serial_number": {
             "type": "string",
             "nullable": true
-          },
-          "slot_key": {
-            "type": "string",
-            "nullable": true
           }
         },
         "required": [
-          "serial_number",
-          "slot_key"
+          "serial_number"
         ]
       },
       "ReceivingreceiptPartEdit": {
         "type": "object",
         "properties": {
           "serial_number": {
-            "type": "string",
-            "nullable": true
-          },
-          "slot_key": {
             "type": "string",
             "nullable": true
           },
@@ -5715,7 +5315,6 @@
         },
         "required": [
           "serial_number",
-          "slot_key",
           "initial_placement",
           "location"
         ]
@@ -5832,6 +5431,14 @@
       "ReceivingcatalogView": {
         "type": "object",
         "properties": {
+          "physical_spec": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReceivingDevicePhysicalSpec"
+              }
+            ],
+            "nullable": true
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -6266,17 +5873,6 @@
           "unit": {
             "type": "string"
           },
-          "mounting_type": {
-            "type": "string"
-          },
-          "height_u": {
-            "type": "integer",
-            "nullable": true
-          },
-          "rated_power_w": {
-            "type": "integer",
-            "nullable": true
-          },
           "spec": {
             "$ref": "#/components/schemas/ReceivingAssetSpec"
           },
@@ -6306,9 +5902,6 @@
           "status",
           "revision_no",
           "state",
-          "height_u",
-          "rated_power_w",
-          "spec",
           "published_at",
           "published_by",
           "standard_components"
@@ -6343,15 +5936,6 @@
           },
           "spec": {
             "$ref": "#/components/schemas/ReceivingAssetSpec"
-          },
-          "slot_keys": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "allows_unassigned": {
-            "type": "boolean"
           }
         },
         "required": [
@@ -6362,9 +5946,48 @@
           "part_no",
           "kind",
           "revision_no",
-          "spec",
-          "slot_keys",
-          "allows_unassigned"
+          "spec"
+        ]
+      },
+      "ReceivingDevicePhysicalSpec": {
+        "type": "object",
+        "properties": {
+          "mounting_type": {
+            "type": "string"
+          },
+          "height_u": {
+            "type": "integer",
+            "nullable": true
+          },
+          "rated_power_w": {
+            "type": "integer",
+            "nullable": true
+          },
+          "spec": {
+            "$ref": "#/components/schemas/ReceivingAssetSpec"
+          }
+        },
+        "required": [
+          "mounting_type",
+          "height_u",
+          "rated_power_w",
+          "spec"
+        ]
+      },
+      "ReceivingappendDeviceCompatibilityInput": {
+        "type": "object",
+        "properties": {
+          "part_model_revision_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "evidence_note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "part_model_revision_id",
+          "evidence_note"
         ]
       }
     },
@@ -24536,7 +24159,12 @@
                         "type": "string"
                       },
                       "spec": {
-                        "$ref": "#/components/schemas/ReceivingAssetSpec"
+                        "allOf": [
+                          {
+                            "$ref": "#/components/schemas/ReceivingAssetSpec"
+                          }
+                        ],
+                        "nullable": true
                       }
                     },
                     "required": [
@@ -26121,42 +25749,10 @@
                   "data": {
                     "type": "object",
                     "properties": {
-                      "mounting_type": {
-                        "type": "string"
-                      },
-                      "height_u": {
-                        "type": "integer",
-                        "nullable": true
-                      },
-                      "rated_power_w": {
-                        "type": "integer",
-                        "nullable": true
-                      },
-                      "spec": {
-                        "$ref": "#/components/schemas/ReceivingAssetSpec"
-                      },
-                      "slots": {
-                        "type": "array",
-                        "items": {
-                          "$ref": "#/components/schemas/ReceivingslotInput"
-                        }
-                      },
-                      "ports": {
-                        "type": "array",
-                        "items": {
-                          "$ref": "#/components/schemas/ReceivingportInput"
-                        }
-                      },
                       "standard_components": {
                         "type": "array",
                         "items": {
                           "$ref": "#/components/schemas/ReceivingstandardInput"
-                        }
-                      },
-                      "compatibilities": {
-                        "type": "array",
-                        "items": {
-                          "$ref": "#/components/schemas/ReceivingcompatInput"
                         }
                       },
                       "name": {
@@ -26169,14 +25765,7 @@
                       }
                     },
                     "required": [
-                      "mounting_type",
-                      "height_u",
-                      "rated_power_w",
-                      "spec",
-                      "slots",
-                      "ports",
-                      "standard_components",
-                      "compatibilities"
+                      "standard_components"
                     ]
                   }
                 },
@@ -29034,7 +28623,7 @@
                         "items": {
                           "type": "array",
                           "items": {
-                            "$ref": "#/components/schemas/ReceivingReceiptItem"
+                            "$ref": "#/components/schemas/ReceivingreceiptItemView"
                           }
                         },
                         "total": {
@@ -32281,13 +31870,6 @@
             }
           },
           {
-            "name": "slot_key",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
             "name": "search",
             "in": "query",
             "schema": {
@@ -32375,6 +31957,341 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/api/v1/model-management/device-models/{id}/physical-spec": {
+      "put": {
+        "tags": [
+          "到货验收与实物资产"
+        ],
+        "summary": "model.device.physical-spec.update",
+        "operationId": "model_device_physical-spec_update",
+        "x-required-api-permission": "api:PUT:/api/v1/model-management/device-models/:id/physical-spec",
+        "x-button-permission": "model-management:device-models:update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 200000
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ReceivingCatalogModel"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expected_version": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 1
+                  },
+                  "data": {
+                    "$ref": "#/components/schemas/ReceivingDevicePhysicalSpec"
+                  }
+                },
+                "required": [
+                  "expected_version",
+                  "data"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/model-management/device-models/{id}/compatibilities": {
+      "get": {
+        "tags": [
+          "到货验收与实物资产"
+        ],
+        "summary": "model.device.compatibilities.list",
+        "operationId": "model_device_compatibilities_list",
+        "x-required-api-permission": "api:GET:/api/v1/model-management/device-models/:id/compatibilities",
+        "x-button-permission": "model-management:device-models:read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 200000
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/ReceivingModelCompatibility"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "page": {
+                          "type": "integer"
+                        },
+                        "page_size": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "total",
+                        "page",
+                        "page_size"
+                      ]
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "到货验收与实物资产"
+        ],
+        "summary": "model.device.compatibilities.create",
+        "operationId": "model_device_compatibilities_create",
+        "x-required-api-permission": "api:POST:/api/v1/model-management/device-models/:id/compatibilities",
+        "x-button-permission": "model-management:device-models:update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 200000
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ReceivingModelCompatibility"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceivingappendDeviceCompatibilityInput"
+              }
+            }
           }
         }
       }

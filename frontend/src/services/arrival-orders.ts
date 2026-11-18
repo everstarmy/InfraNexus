@@ -35,7 +35,6 @@ export interface ArrivalComponentDTO {
   updated_at: string
   purchase_line_id: string
   part_model_revision_id: string
-  slot_key: string | null
   quantity: number
   required: boolean
 }
@@ -74,7 +73,6 @@ export interface ArrivalLineCreateInput {
 export interface ArrivalComponentEditInput {
   id?: string
   part_model_revision_id: string
-  slot_key: string | null
   quantity: number
   required: boolean
 }

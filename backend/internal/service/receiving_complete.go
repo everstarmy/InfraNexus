@@ -129,7 +129,7 @@ func (s *receivingService) previewReceipt(ctx context.Context, r domain.Receivin
 				continue
 			}
 			if p.InitialPlacement == "installed" {
-				if e = capture(componentCompatible(ctx, r, item.DeviceModelRevisionID, p.PartModelRevisionID, p.SlotKey), &id, &pid, "slot_key"); e != nil {
+				if e = capture(componentCompatible(ctx, r, item.DeviceModelRevisionID, p.PartModelRevisionID), &id, &pid, "part_model_revision_id"); e != nil {
 					return out, e
 				}
 			} else if p.CustodyLocationID != nil {
@@ -161,9 +161,6 @@ func (s *receivingService) previewReceipt(ctx context.Context, r domain.Receivin
 				}
 			}
 			key := p.PartModelRevisionID.String() + ":" + p.InitialPlacement + ":"
-			if p.SlotKey != nil {
-				key += *p.SlotKey
-			}
 			actual[key]++
 		}
 		planned, e := assetAll(ctx, r.ArrivalComponents, "purchase_line_id", item.PurchaseLineID)
@@ -172,9 +169,6 @@ func (s *receivingService) previewReceipt(ctx context.Context, r domain.Receivin
 		}
 		for _, p := range planned {
 			key := p.PartModelRevisionID.String() + ":installed:"
-			if p.SlotKey != nil {
-				key += *p.SlotKey
-			}
 			actual[key] -= p.Quantity
 		}
 		different := false
@@ -248,7 +242,7 @@ func (s *receivingService) completeReceipt(ctx context.Context, r domain.Receivi
 		if e = r.AssetDevices.Create(ctx, &device); e != nil {
 			return nil, e
 		}
-		baseline := domain.ReceiptBaseline{DeviceID: device.ID, ReceiptItemID: item.ID, DeviceModelRevisionID: rev.ID, Snapshot: datatypes.NewJSONType(domain.AssetSnapshot{SchemaVersion: 1, Name: model.Name, ManufacturerName: mfr.Name, ModelRevisionID: rev.ID, SerialNumber: item.SerialNumber, Spec: rev.Spec.Data(), Location: loc}), AcceptedAt: now, AcceptedBy: c.ActorID, ActionID: action.ID}
+		baseline := domain.ReceiptBaseline{DeviceID: device.ID, ReceiptItemID: item.ID, DeviceModelRevisionID: rev.ID, Snapshot: datatypes.NewJSONType(domain.AssetSnapshot{SchemaVersion: 1, Name: model.Name, ManufacturerName: mfr.Name, ModelRevisionID: rev.ID, SerialNumber: item.SerialNumber, Spec: model.PhysicalSpec.Data().Spec, PhysicalSpec: new(model.PhysicalSpec.Data()), Location: loc}), AcceptedAt: now, AcceptedBy: c.ActorID, ActionID: action.ID}
 		if e = r.ReceiptBaselines.Create(ctx, &baseline); e != nil {
 			return nil, e
 		}
@@ -291,14 +285,14 @@ func (s *receivingService) completeReceipt(ctx context.Context, r domain.Receivi
 					return nil, e
 				}
 			}
-			b := domain.ReceiptBaselineItem{BaselineID: baseline.ID, PartItemID: part.ID, PartModelRevisionID: pr.ID, Snapshot: datatypes.NewJSONType(snapshot), SerialNumberAtReceipt: p.SerialNumber, OriginalSlotKey: p.SlotKey, OriginalPlacement: p.InitialPlacement}
+			b := domain.ReceiptBaselineItem{BaselineID: baseline.ID, PartItemID: part.ID, PartModelRevisionID: pr.ID, Snapshot: datatypes.NewJSONType(snapshot), SerialNumberAtReceipt: p.SerialNumber, OriginalPlacement: p.InitialPlacement}
 			if e = r.ReceiptBaselineItems.Create(ctx, &b); e != nil {
 				return nil, e
 			}
 			place := domain.PartPlacement{PartItemID: part.ID, Kind: p.InitialPlacement, CustodyLocationID: p.CustodyLocationID, LastActionID: action.ID}
-			event := domain.PartMovement{PartItemID: part.ID, ActionID: action.ID, RecordedAt: now, EffectiveAt: item.InspectedAt, SlotKey: p.SlotKey}
+			event := domain.PartMovement{PartItemID: part.ID, ActionID: action.ID, RecordedAt: now, EffectiveAt: item.InspectedAt}
 			if p.InitialPlacement == "installed" {
-				allocation := domain.PartAllocation{PartItemID: part.ID, DeviceID: device.ID, SlotKey: p.SlotKey, RecordedAt: now, StartActionID: action.ID}
+				allocation := domain.PartAllocation{PartItemID: part.ID, DeviceID: device.ID, RecordedAt: now, StartActionID: action.ID}
 				if e = r.PartAllocations.Create(ctx, &allocation); e != nil {
 					return nil, e
 				}

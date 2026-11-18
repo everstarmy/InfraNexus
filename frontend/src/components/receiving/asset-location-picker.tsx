@@ -80,6 +80,7 @@ export function AssetLocationPicker({
         <NativeSelect
           id={`${idPrefix}-warehouse`}
           aria-label="选择库房"
+          className="w-full"
           disabled={disabled}
           value={warehouseId}
           onChange={(e) => {
@@ -110,6 +111,7 @@ export function AssetLocationPicker({
         <NativeSelect
           id={`${idPrefix}-shelf`}
           aria-label="选择货架"
+          className="w-full"
           disabled={disabled || !warehouseId}
           value={selectedShelfId}
           onChange={(e) => {
@@ -138,6 +140,7 @@ export function AssetLocationPicker({
         <NativeSelect
           id={`${idPrefix}-bin`}
           aria-label="选择库位"
+          className="w-full"
           disabled={disabled || !warehouseId || !selectedShelfId}
           value={binId}
           onChange={(e) => {

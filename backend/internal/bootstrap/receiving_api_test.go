@@ -82,9 +82,12 @@ func newReceivingFixture(t *testing.T, quantity int) receivingFixture {
 	pr = receivingOK[domain.CatalogRevision](t, app, "PUT", partPath+"/"+pr.ID.String(), token, map[string]any{"expected_version": pr.Version, "data": map[string]any{"tracking_mode": "individual", "unit": "piece", "spec": map[string]any{"schema_version": 1, "capacity_bytes": 34359738368, "memory_generation": "DDR5", "speed_mt_s": 4800}}})
 	pr = receivingOK[domain.CatalogRevision](t, app, "POST", partPath+"/"+pr.ID.String()+"/publish", token, map[string]any{"expected_version": pr.Version})
 	device := receivingOK[domain.CatalogModel](t, app, "POST", "/model-management/device-models", token, map[string]any{"manufacturer_id": company.ID, "model_name": "ServerA", "name": "Server A", "category": "server"})
-	devicePath := "/model-management/device-models/" + device.ID.String() + "/revisions"
+	deviceRoot := "/model-management/device-models/" + device.ID.String()
+	receivingOK[domain.CatalogModel](t, app, "PUT", deviceRoot+"/physical-spec", token, map[string]any{"expected_version": device.Version, "data": map[string]any{"mounting_type": "rack", "height_u": 2, "rated_power_w": 800, "spec": map[string]any{"schema_version": 1}}})
+	receivingOK[domain.ModelCompatibility](t, app, "POST", deviceRoot+"/compatibilities", token, map[string]any{"part_model_revision_id": pr.ID, "evidence_note": "verified manufacturer list"})
+	devicePath := deviceRoot + "/revisions"
 	dr := receivingOK[domain.CatalogRevision](t, app, "POST", devicePath, token, map[string]any{})
-	dr = receivingOK[domain.CatalogRevision](t, app, "PUT", devicePath+"/"+dr.ID.String(), token, map[string]any{"expected_version": dr.Version, "data": map[string]any{"mounting_type": "rack", "height_u": 2, "rated_power_w": 800, "spec": map[string]any{"schema_version": 1}, "slots": []any{}, "ports": []any{}, "standard_components": []any{map[string]any{"part_model_revision_id": pr.ID, "quantity": 16, "required": true}}, "compatibilities": []any{map[string]any{"part_model_revision_id": pr.ID, "status": "confirmed", "evidence_note": "verified manufacturer list"}}}})
+	dr = receivingOK[domain.CatalogRevision](t, app, "PUT", devicePath+"/"+dr.ID.String(), token, map[string]any{"expected_version": dr.Version, "data": map[string]any{"standard_components": []any{map[string]any{"part_model_revision_id": pr.ID, "quantity": 16, "required": true}}}})
 	dr = receivingOK[domain.CatalogRevision](t, app, "POST", devicePath+"/"+dr.ID.String()+"/publish", token, map[string]any{"expected_version": dr.Version})
 	order := receivingOK[domain.ArrivalOrder](t, app, "POST", "/arrival-orders", token, map[string]any{"name": "Receiving order", "supplier_id": company.ID, "expected_arrival_date": "2026-11-14"})
 	lineResult := receivingOK[struct {
@@ -157,6 +160,16 @@ func (f receivingFixture) addDraftItem(t *testing.T, rec domain.Receipt, sn stri
 func TestReceivingAtomicAcceptanceAndImmutableBaseline(t *testing.T) {
 	f := newReceivingFixture(t, 2)
 	rec, item := f.draft(t, "SERVER-001")
+	items := receivingOK[response.PageData[struct {
+		domain.ReceiptItem
+		Location *domain.AssetLocation `json:"location"`
+	}]](t, f.app, "GET", "/receipts/"+rec.ID.String()+"/items", f.token, nil)
+	if len(items.Items) != 1 || items.Items[0].ID != item.ID || items.Items[0].CustodyLocationID == nil {
+		t.Fatalf("saved receipt item has no custody reference: %+v", items)
+	}
+	if location := items.Items[0].Location; location == nil || location.WarehouseID != f.warehouse.ID || location.WarehouseName != f.warehouse.Name || location.BinID != nil {
+		t.Fatalf("receipt item list cannot restore the saved warehouse: %+v", location)
+	}
 	preview := receivingOK[domain.ReceiptPreview](t, f.app, "POST", "/receipts/"+rec.ID.String()+"/preview", f.token, map[string]any{"expected_version": rec.Version})
 	if !preview.CanComplete || len(preview.Warnings) != 16 {
 		t.Fatalf("unexpected preview: %+v", preview)
@@ -214,7 +227,7 @@ func TestReceivingAtomicAcceptanceAndImmutableBaseline(t *testing.T) {
 	if e = f.container.DB.Model(&domain.ReceiptBaselineItem{}).Where("id = ?", original.ID).Update("original_slot_key", "FAKE").Error; e == nil {
 		t.Fatal("database accepted a baseline edit")
 	}
-	if e = f.container.DB.Model(&domain.CatalogRevision{}).Where("id = ?", f.deviceRev).Update("height_u", 3).Error; e == nil {
+	if e = f.container.DB.Model(&domain.CatalogRevision{}).Where("id = ?", f.deviceRev).Update("name", "edited after publishing").Error; e == nil {
 		t.Fatal("database accepted published revision edit")
 	}
 	if e = f.container.DB.Model(&domain.ReceiptItem{}).Where("id = ?", item.ID).Update("serial_number", "ALTERED").Error; e == nil {

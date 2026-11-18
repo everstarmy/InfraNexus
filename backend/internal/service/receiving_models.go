@@ -28,58 +28,23 @@ type catalogNameInput struct {
 	Description string `json:"description"`
 }
 type revisionInput struct {
-	Name               *string          `json:"name"`
-	Description        *string          `json:"description"`
-	TrackingMode       string           `json:"tracking_mode"`
-	Unit               string           `json:"unit"`
-	MountingType       string           `json:"mounting_type"`
-	HeightU            *int             `json:"height_u"`
-	RatedPowerW        *int             `json:"rated_power_w"`
-	Spec               domain.AssetSpec `json:"spec"`
-	Slots              []slotInput      `json:"slots"`
-	Ports              []portInput      `json:"ports"`
-	StandardComponents []standardInput  `json:"standard_components"`
-	Compatibilities    []compatInput    `json:"compatibilities"`
-}
-type slotInput struct {
-	ID         uuid.UUID            `json:"id,omitempty"`
-	StableKey  string               `json:"stable_key"`
-	Name       string               `json:"name"`
-	Kind       string               `json:"kind"`
-	Interface  *string              `json:"interface"`
-	FormFactor *string              `json:"form_factor"`
-	Position   domain.AssetPosition `json:"position"`
-}
-type portInput struct {
-	ID         uuid.UUID `json:"id,omitempty"`
-	StableKey  string    `json:"stable_key"`
-	Name       string    `json:"name"`
-	Protocol   string    `json:"protocol"`
-	Connector  string    `json:"connector"`
-	SpeedMbps  *int64    `json:"speed_mbps"`
-	SourceKind string    `json:"source_kind"`
-	SlotKey    *string   `json:"slot_key"`
+	Name         *string `json:"name"`
+	Description  *string `json:"description"`
+	TrackingMode string  `json:"tracking_mode"`
+	Unit         string  `json:"unit"`
+
+	Spec               *domain.AssetSpec `json:"spec"`
+	StandardComponents []standardInput   `json:"standard_components"`
 }
 type standardInput struct {
 	ID                  uuid.UUID `json:"id,omitempty"`
 	PartModelRevisionID uuid.UUID `json:"part_model_revision_id"`
-	SlotKey             *string   `json:"slot_key"`
 	Quantity            int       `json:"quantity"`
 	Required            bool      `json:"required"`
 }
-type compatInput struct {
-	ID                  uuid.UUID `json:"id,omitempty"`
-	PartModelRevisionID uuid.UUID `json:"part_model_revision_id"`
-	SlotKey             *string   `json:"slot_key"`
-	Status              string    `json:"status"`
-	EvidenceNote        string    `json:"evidence_note"`
-}
 type revisionView struct {
 	domain.CatalogRevision
-	Slots              []domain.ModelSlot          `json:"slots"`
-	Ports              []domain.ModelPort          `json:"ports"`
-	StandardComponents []domain.ModelComponent     `json:"standard_components"`
-	Compatibilities    []domain.ModelCompatibility `json:"compatibilities"`
+	StandardComponents []domain.ModelComponent `json:"standard_components"`
 }
 
 func catalogRepos(r domain.ReceivingRepositories, component bool) (domain.AssetRepository[domain.CatalogModel], domain.AssetRepository[domain.CatalogRevision]) {
@@ -110,22 +75,15 @@ func catalogPublished(ctx context.Context, r domain.ReceivingRepositories, id uu
 	return m, v, nil
 }
 func revisionDetails(ctx context.Context, r domain.ReceivingRepositories, v domain.CatalogRevision, component bool) (revisionView, error) {
-	out := revisionView{CatalogRevision: v, Slots: []domain.ModelSlot{}, Ports: []domain.ModelPort{}, StandardComponents: []domain.ModelComponent{}, Compatibilities: []domain.ModelCompatibility{}}
+	out := revisionView{CatalogRevision: v, StandardComponents: []domain.ModelComponent{}}
 	if component {
 		return out, nil
 	}
 	var e error
-	if out.Slots, e = assetAll(ctx, r.ModelSlots, "revision_id", v.ID); e != nil {
-		return out, e
-	}
-	if out.Ports, e = assetAll(ctx, r.ModelPorts, "revision_id", v.ID); e != nil {
-		return out, e
-	}
 	if out.StandardComponents, e = assetAll(ctx, r.ModelComponents, "revision_id", v.ID); e != nil {
 		return out, e
 	}
-	out.Compatibilities, e = assetAll(ctx, r.ModelCompatibilitys, "revision_id", v.ID)
-	return out, e
+	return out, nil
 }
 func (s *receivingService) model(ctx context.Context, r domain.ReceivingRepositories, c domain.ReceivingCall) (any, error) {
 	bits := strings.Split(c.Operation, ".")
@@ -185,6 +143,21 @@ func (s *receivingService) model(ctx context.Context, r domain.ReceivingReposito
 	if e != nil {
 		return nil, e
 	}
+	if !component {
+		switch op {
+		case "physical-spec.update":
+			return updateDevicePhysicalSpec(ctx, r, c, m)
+		case "compatibilities.list":
+			q, err := assetPage(c)
+			if err != nil {
+				return nil, err
+			}
+			q.Filters = []domain.AssetFilter{{Field: "device_model_id", Value: m.ID}}
+			return r.ModelCompatibilitys.List(ctx, q)
+		case "compatibilities.create":
+			return appendDeviceCompatibility(ctx, r, c, m)
+		}
+	}
 	switch op {
 	case "get":
 		return catalogDetails(ctx, revs, *m)
@@ -233,6 +206,15 @@ func (s *receivingService) model(ctx context.Context, r domain.ReceivingReposito
 			if p.Total > 0 {
 				return nil, assetErr("RESOURCE_REFERENCED", "请先处理模型版本")
 			}
+			if !component {
+				rows, err := r.ModelCompatibilitys.List(ctx, assetQ("device_model_id", m.ID))
+				if err != nil {
+					return nil, err
+				}
+				if rows.Total > 0 {
+					return nil, assetErr("RESOURCE_REFERENCED", "型号已有兼容记录，请停用型号")
+				}
+			}
 			return struct {
 				Deleted bool `json:"deleted"`
 			}{true}, models.Delete(ctx, m.ID)
@@ -271,12 +253,13 @@ func (s *receivingService) model(ctx context.Context, r domain.ReceivingReposito
 		for _, v := range all {
 			next = max(next, v.RevisionNo+1)
 		}
-		v := domain.CatalogRevision{ModelID: m.ID, RevisionNo: next, State: "draft", Spec: datatypes.NewJSONType(domain.AssetSpec{SchemaVersion: 1})}
+		v := domain.CatalogRevision{ModelID: m.ID, RevisionNo: next, State: "draft"}
 		v.Status = domain.StatusEnabled
 		if !component {
 			v.Name = "版本 " + strconv.Itoa(next)
 		}
 		if component {
+			v.Spec = datatypes.NewJSONType(domain.AssetSpec{SchemaVersion: 1})
 			v.TrackingMode = "individual"
 			v.Unit = "piece"
 		}
@@ -296,10 +279,9 @@ func (s *receivingService) model(ctx context.Context, r domain.ReceivingReposito
 			copyView = &details
 			v.TrackingMode = src.TrackingMode
 			v.Unit = src.Unit
-			v.MountingType = src.MountingType
+
 			v.Description = src.Description
-			v.HeightU = src.HeightU
-			v.RatedPowerW = src.RatedPowerW
+
 			v.Spec = src.Spec
 		}
 		if e = revs.Create(ctx, &v); e != nil {
@@ -350,18 +332,19 @@ func (s *receivingService) model(ctx context.Context, r domain.ReceivingReposito
 		if e != nil {
 			return nil, e
 		}
-		if e = validateAssetSpec(in.Spec, m.Kind, component); e != nil {
-			return nil, e
-		}
 		if component {
-			if in.TrackingMode != "individual" || in.Unit != "piece" || len(in.Slots)+len(in.Ports)+len(in.StandardComponents)+len(in.Compatibilities) > 0 || in.MountingType != "" {
+			if in.Spec == nil || in.TrackingMode != "individual" || in.Unit != "piece" || len(in.StandardComponents) > 0 || in.Name != nil || in.Description != nil {
 				return nil, assetErr("VALIDATION_FAILED", "组件版本仅支持逐件规格")
+			}
+			if e = validateAssetSpec(*in.Spec, m.Kind, true); e != nil {
+				return nil, e
 			}
 			v.TrackingMode = in.TrackingMode
 			v.Unit = in.Unit
+			v.Spec = datatypes.NewJSONType(*in.Spec)
 		} else {
-			if !slices.Contains([]string{"rack", "blade", "standalone"}, in.MountingType) || in.MountingType == "rack" && (in.HeightU == nil || *in.HeightU < 1) || in.MountingType != "rack" && in.HeightU != nil || in.RatedPowerW != nil && *in.RatedPowerW <= 0 {
-				return nil, assetErr("VALIDATION_FAILED", "安装形态、高度或功率无效")
+			if in.Spec != nil || in.TrackingMode != "" || in.Unit != "" {
+				return nil, assetErr("VALIDATION_FAILED", "形态与规格请在设备型号中维护")
 			}
 			if in.Name != nil {
 				v.Name = strings.TrimSpace(*in.Name)
@@ -375,14 +358,11 @@ func (s *receivingService) model(ctx context.Context, r domain.ReceivingReposito
 			if e = assetText(v.Description, 1024, false); e != nil {
 				return nil, e
 			}
-			v.MountingType = in.MountingType
-			v.HeightU = in.HeightU
-			v.RatedPowerW = in.RatedPowerW
+
 			if e = replaceTemplates(ctx, r, v.ID, in); e != nil {
 				return nil, e
 			}
 		}
-		v.Spec = datatypes.NewJSONType(in.Spec)
 		v.Version++
 		if e = revs.Save(ctx, v); e != nil {
 			return nil, e
@@ -415,12 +395,13 @@ func (s *receivingService) model(ctx context.Context, r domain.ReceivingReposito
 	if e = assetCompany(ctx, r, m.ManufacturerID, 1); e != nil {
 		return nil, e
 	}
-	if e = validateAssetSpec(v.Spec.Data(), m.Kind, component); e != nil {
-		return nil, e
-	}
-	if !component {
-		if !slices.Contains([]string{"rack", "blade", "standalone"}, v.MountingType) {
-			return nil, assetErr("VALIDATION_FAILED", "请填写安装形态")
+	if component {
+		if e = validateAssetSpec(v.Spec.Data(), m.Kind, true); e != nil {
+			return nil, e
+		}
+	} else {
+		if m.PhysicalSpec == nil {
+			return nil, assetErr("VALIDATION_FAILED", "请先保存设备型号的形态与规格")
 		}
 		details, e := revisionDetails(ctx, r, *v, false)
 		if e != nil {
@@ -430,17 +411,8 @@ func (s *receivingService) model(ctx context.Context, r domain.ReceivingReposito
 			if _, _, e = catalogPublished(ctx, r, b.PartModelRevisionID, true); e != nil {
 				return nil, e
 			}
-			if e = componentCompatible(ctx, r, v.ID, b.PartModelRevisionID, b.SlotKey); e != nil {
+			if e = componentCompatible(ctx, r, v.ID, b.PartModelRevisionID); e != nil {
 				return nil, e
-			}
-		}
-		for _, comp := range details.Compatibilities {
-			if comp.Status == "confirmed" {
-				comp.ConfirmedBy = &c.ActorID
-				comp.ConfirmedAt = new(time.Now().UTC())
-				if e = r.ModelCompatibilitys.Save(ctx, &comp); e != nil {
-					return nil, e
-				}
 			}
 		}
 	}
@@ -522,16 +494,10 @@ func clearTemplates(ctx context.Context, r domain.ReceivingRepositories, id uuid
 	if e := clearAssetChildren(ctx, r.ModelComponents, "revision_id", id, func(v domain.ModelComponent) uuid.UUID { return v.ID }); e != nil {
 		return e
 	}
-	if e := clearAssetChildren(ctx, r.ModelCompatibilitys, "revision_id", id, func(v domain.ModelCompatibility) uuid.UUID { return v.ID }); e != nil {
-		return e
-	}
-	if e := clearAssetChildren(ctx, r.ModelPorts, "revision_id", id, func(v domain.ModelPort) uuid.UUID { return v.ID }); e != nil {
-		return e
-	}
-	return clearAssetChildren(ctx, r.ModelSlots, "revision_id", id, func(v domain.ModelSlot) uuid.UUID { return v.ID })
+	return nil
 }
 func replaceTemplates(ctx context.Context, r domain.ReceivingRepositories, id uuid.UUID, in revisionInput) error {
-	if len(in.Slots)+len(in.Ports)+len(in.StandardComponents)+len(in.Compatibilities) > 4096 {
+	if len(in.StandardComponents) > 4096 {
 		return assetErr("LIMIT_EXCEEDED", "模板超过 4096 项")
 	}
 	// ID ownership is checked before deletion, so foreign IDs cannot be moved.
@@ -544,17 +510,8 @@ func replaceTemplates(ctx context.Context, r domain.ReceivingRepositories, id uu
 		return e
 	}
 	owned := map[uuid.UUID]string{}
-	for _, v := range view.Slots {
-		owned[v.ID] = "slot"
-	}
-	for _, v := range view.Ports {
-		owned[v.ID] = "port"
-	}
 	for _, v := range view.StandardComponents {
 		owned[v.ID] = "component"
-	}
-	for _, v := range view.Compatibilities {
-		owned[v.ID] = "compatibility"
 	}
 	checkID := func(id uuid.UUID, kind string) error {
 		if id != uuid.Nil && owned[id] != kind {
@@ -562,81 +519,13 @@ func replaceTemplates(ctx context.Context, r domain.ReceivingRepositories, id uu
 		}
 		return nil
 	}
-	for _, v := range in.Slots {
-		if e = checkID(v.ID, "slot"); e != nil {
-			return e
-		}
-	}
-	for _, v := range in.Ports {
-		if e = checkID(v.ID, "port"); e != nil {
-			return e
-		}
-	}
 	for _, v := range in.StandardComponents {
 		if e = checkID(v.ID, "component"); e != nil {
 			return e
 		}
 	}
-	for _, v := range in.Compatibilities {
-		if e = checkID(v.ID, "compatibility"); e != nil {
-			return e
-		}
-	}
 	if e = clearTemplates(ctx, r, id); e != nil {
 		return e
-	}
-	slots := map[string]bool{}
-	for _, v := range in.Slots {
-		if e = assetText(v.StableKey, 64, true); e != nil {
-			return e
-		}
-		if e = assetText(v.Name, 128, true); e != nil {
-			return e
-		}
-		if !slices.Contains(componentKinds, v.Kind) || slots[v.StableKey] {
-			return assetErr("VALIDATION_FAILED", "槽位类型无效或重复")
-		}
-		slots[v.StableKey] = true
-		if v.Position.SchemaVersion != 1 {
-			return assetErr("VALIDATION_FAILED", "槽位位置版本无效")
-		}
-		row := domain.ModelSlot{RevisionID: id, StableKey: v.StableKey, Name: v.Name, Kind: v.Kind, Interface: v.Interface, FormFactor: v.FormFactor, Position: datatypes.NewJSONType(v.Position)}
-		row.ID = v.ID
-		if e = r.ModelSlots.Create(ctx, &row); e != nil {
-			return e
-		}
-	}
-	validSlot := func(key *string) bool { return key == nil || slots[*key] }
-	for _, v := range in.Ports {
-		if !validSlot(v.SlotKey) || v.SourceKind != "fixed" && v.SourceKind != "option_slot" || v.SourceKind == "option_slot" && v.SlotKey == nil || v.SpeedMbps != nil && *v.SpeedMbps <= 0 {
-			return assetErr("VALIDATION_FAILED", "端口来源或速率无效")
-		}
-		for _, txt := range []string{v.StableKey, v.Name, v.Protocol, v.Connector} {
-			if e = assetText(txt, 64, true); e != nil {
-				return e
-			}
-		}
-		row := domain.ModelPort{RevisionID: id, StableKey: v.StableKey, Name: v.Name, Protocol: v.Protocol, Connector: v.Connector, SpeedMbps: v.SpeedMbps, SourceKind: v.SourceKind, SlotKey: v.SlotKey}
-		row.ID = v.ID
-		if e = r.ModelPorts.Create(ctx, &row); e != nil {
-			return e
-		}
-	}
-	for _, v := range in.Compatibilities {
-		if !validSlot(v.SlotKey) || !slices.Contains([]string{"pending", "confirmed", "incompatible"}, v.Status) {
-			return assetErr("VALIDATION_FAILED", "兼容关系无效")
-		}
-		if e = assetText(v.EvidenceNote, 1024, v.Status == "confirmed"); e != nil {
-			return e
-		}
-		if _, _, e = catalogPublished(ctx, r, v.PartModelRevisionID, true); e != nil {
-			return e
-		}
-		row := domain.ModelCompatibility{RevisionID: id, PartModelRevisionID: v.PartModelRevisionID, SlotKey: v.SlotKey, Status: v.Status, EvidenceNote: v.EvidenceNote}
-		row.ID = v.ID
-		if e = r.ModelCompatibilitys.Create(ctx, &row); e != nil {
-			return e
-		}
 	}
 	totalComponents := 0
 	for _, v := range in.StandardComponents {
@@ -644,13 +533,13 @@ func replaceTemplates(ctx context.Context, r domain.ReceivingRepositories, id uu
 		if totalComponents > 4096 {
 			return assetErr("LIMIT_EXCEEDED", "标配组件总数超过 4096 件")
 		}
-		if !validSlot(v.SlotKey) || v.Quantity < 1 || v.Quantity > 512 || v.SlotKey != nil && v.Quantity != 1 {
-			return assetErr("VALIDATION_FAILED", "标配数量或槽位无效")
+		if v.Quantity < 1 || v.Quantity > 512 {
+			return assetErr("VALIDATION_FAILED", "标配组件数量无效")
 		}
-		if _, _, e = catalogPublished(ctx, r, v.PartModelRevisionID, true); e != nil {
+		if e = componentCompatible(ctx, r, id, v.PartModelRevisionID); e != nil {
 			return e
 		}
-		row := domain.ModelComponent{RevisionID: id, PartModelRevisionID: v.PartModelRevisionID, SlotKey: v.SlotKey, Quantity: v.Quantity, Required: v.Required}
+		row := domain.ModelComponent{RevisionID: id, PartModelRevisionID: v.PartModelRevisionID, Quantity: v.Quantity, Required: v.Required}
 		row.ID = v.ID
 		if e = r.ModelComponents.Create(ctx, &row); e != nil {
 			return e
@@ -660,77 +549,27 @@ func replaceTemplates(ctx context.Context, r domain.ReceivingRepositories, id uu
 }
 func copyTemplates(ctx context.Context, r domain.ReceivingRepositories, id uuid.UUID, v revisionView) error {
 	in := revisionInput{}
-	for _, x := range v.Slots {
-		in.Slots = append(in.Slots, slotInput{StableKey: x.StableKey, Name: x.Name, Kind: x.Kind, Interface: x.Interface, FormFactor: x.FormFactor, Position: x.Position.Data()})
-	}
-	for _, x := range v.Ports {
-		in.Ports = append(in.Ports, portInput{StableKey: x.StableKey, Name: x.Name, Protocol: x.Protocol, Connector: x.Connector, SpeedMbps: x.SpeedMbps, SourceKind: x.SourceKind, SlotKey: x.SlotKey})
-	}
 	for _, x := range v.StandardComponents {
-		in.StandardComponents = append(in.StandardComponents, standardInput{PartModelRevisionID: x.PartModelRevisionID, SlotKey: x.SlotKey, Quantity: x.Quantity, Required: x.Required})
-	}
-	for _, x := range v.Compatibilities {
-		in.Compatibilities = append(in.Compatibilities, compatInput{PartModelRevisionID: x.PartModelRevisionID, SlotKey: x.SlotKey, Status: x.Status, EvidenceNote: x.EvidenceNote})
+		in.StandardComponents = append(in.StandardComponents, standardInput{PartModelRevisionID: x.PartModelRevisionID, Quantity: x.Quantity, Required: x.Required})
 	}
 	return replaceTemplates(ctx, r, id, in)
 }
-func componentCompatible(ctx context.Context, r domain.ReceivingRepositories, deviceRev, partRev uuid.UUID, slot *string) error {
-	m, p, e := catalogPublished(ctx, r, partRev, true)
-	if e != nil {
-		return e
+func componentCompatible(ctx context.Context, r domain.ReceivingRepositories, deviceRev, partRev uuid.UUID) error {
+	if _, _, err := catalogPublished(ctx, r, partRev, true); err != nil {
+		return err
 	}
-	rows, e := assetAll(ctx, r.ModelCompatibilitys, "revision_id", deviceRev)
-	if e != nil {
-		return e
+	revision, err := r.CatalogRevisions.Get(ctx, deviceRev, false)
+	if err != nil {
+		return err
 	}
-	var slots []domain.ModelSlot
-	if slot != nil {
-		slots, e = assetAll(ctx, r.ModelSlots, "revision_id", deviceRev)
-		if e != nil {
-			return e
-		}
+	q := assetQ("device_model_id", revision.ModelID)
+	q.Filters = append(q.Filters, domain.AssetFilter{Field: "part_model_revision_id", Value: partRev})
+	rows, err := r.ModelCompatibilitys.List(ctx, q)
+	if err != nil {
+		return err
 	}
-	return validateCompatibleComponent(*m, *p, rows, slots, slot)
-}
-
-func validateCompatibleComponent(m domain.CatalogModel, p domain.CatalogRevision, rows []domain.ModelCompatibility, slots []domain.ModelSlot, slot *string) error {
-	confirmed := false
-	for _, v := range rows {
-		if v.PartModelRevisionID != p.ID {
-			continue
-		}
-		same := v.SlotKey == nil && slot == nil || v.SlotKey != nil && slot != nil && *v.SlotKey == *slot
-		if same && v.Status == "incompatible" {
-			return assetErr("INCOMPATIBLE_COMPONENT", "组件与槽位明确不兼容")
-		}
-		if v.Status == "confirmed" && (same || v.SlotKey == nil) {
-			confirmed = true
-		}
+	if len(rows.Items) == 1 && rows.Items[0].Status == "confirmed" {
+		return nil
 	}
-	if !confirmed {
-		return assetErr("INCOMPATIBLE_COMPONENT", "缺少已确认的组件兼容关系")
-	}
-	if slot != nil {
-		for _, v := range slots {
-			if v.StableKey == *slot {
-				if v.Kind != m.Kind {
-					return assetErr("INCOMPATIBLE_COMPONENT", "组件类别与槽位不符")
-				}
-				spec := p.Spec.Data()
-				iface := spec.Interface
-				if m.Kind == "memory" {
-					iface = spec.MemoryGeneration
-				}
-				if v.Interface != nil && (iface == nil || *v.Interface != *iface) {
-					return assetErr("INCOMPATIBLE_COMPONENT", "组件接口与槽位不符")
-				}
-				if v.FormFactor != nil && (spec.FormFactor == nil || *v.FormFactor != *spec.FormFactor) {
-					return assetErr("INCOMPATIBLE_COMPONENT", "组件尺寸与槽位不符")
-				}
-				return nil
-			}
-		}
-		return assetErr("INCOMPATIBLE_COMPONENT", "槽位不存在")
-	}
-	return nil
+	return assetErr("INCOMPATIBLE_COMPONENT", "缺少已确认的组件兼容关系")
 }

@@ -120,7 +120,7 @@ export function ReceiptComponentsPanel({
               实收组件明细 ({total} 件)
             </CardTitle>
             <CardDescription className="text-xs">
-              按计划预填后可增删或修改实收件数与槽位；组件序列号可暂时留空，整单入库后再从组件资产页补录。
+              按计划预填后可增删或修改实收件数；组件序列号可暂时留空，整单入库后再从组件资产页补录。
             </CardDescription>
           </div>
           {canEdit && (
@@ -258,7 +258,6 @@ function ReceiptComponentRow({
   onVersionConflict: (err: unknown, summary?: string) => void
 }) {
   const [serialNumber, setSerialNumber] = useState(component.serial_number ?? "")
-  const [slotKey, setSlotKey] = useState(component.slot_key ?? "")
   const [placement, setPlacement] = useState<PlacementKind>(component.initial_placement)
   const [location, setLocation] = useState<AssetLocationInput | null>(null)
   const [dirty, setDirty] = useState(false)
@@ -266,7 +265,6 @@ function ReceiptComponentRow({
   useEffect(() => {
     if (!dirty) {
       setSerialNumber(component.serial_number ?? "")
-      setSlotKey(component.slot_key ?? "")
       setPlacement(component.initial_placement)
       setLocation(null)
     }
@@ -276,7 +274,6 @@ function ReceiptComponentRow({
     mutationFn: () =>
       receiptsService.updateComponent(receiptId, itemId, component.id, receiptVersion, {
         serial_number: serialNumber.trim() || null,
-        slot_key: placement === "installed" ? slotKey.trim() || null : null,
         initial_placement: placement,
         location: placement === "stored" ? location : null,
       }),
@@ -380,6 +377,7 @@ function ReceiptComponentRow({
         <div className="col-span-6 sm:col-span-4 space-y-1">
           <Label className="text-[11px]">放置方式</Label>
           <NativeSelect
+            className="w-full"
             disabled={!canEdit}
             value={placement}
             onChange={(e) => {
@@ -394,20 +392,7 @@ function ReceiptComponentRow({
           </NativeSelect>
         </div>
 
-        {placement === "installed" ? (
-          <div className="col-span-6 sm:col-span-4 space-y-1">
-            <Label className="text-[11px]">安装槽位 Key（可选）</Label>
-            <Input
-              disabled={!canEdit}
-              value={slotKey}
-              placeholder="如 DIMM_A1"
-              onChange={(e) => {
-                setSlotKey(e.target.value)
-                setDirty(true)
-              }}
-            />
-          </div>
-        ) : (
+        {placement === "stored" && (
           <div className="col-span-12 space-y-1">
             <Label className="text-[11px]">暂存库房 / 库位 *</Label>
             <AssetLocationPicker
@@ -475,7 +460,6 @@ function BatchAddComponentsDialog({
         serialLines.trim().length > 0
           ? Array.from({ length: quantity }, (_, i) => ({
               serial_number: trimmedLines[i] ? trimmedLines[i] : null,
-              slot_key: null,
             }))
           : undefined
 
@@ -535,7 +519,7 @@ function BatchAddComponentsDialog({
           <div className="grid grid-cols-12 gap-3">
             <div className="col-span-12 space-y-1.5">
               <Label className="text-xs">已发布组件型号版本 *</Label>
-              <NativeSelect value={partRevId} onChange={(e) => setPartRevId(e.target.value)}>
+              <NativeSelect className="w-full" value={partRevId} onChange={(e) => setPartRevId(e.target.value)}>
                 <NativeSelectOption value="">请选择组件版本</NativeSelectOption>
                 {componentRevOptions.map((opt) => (
                   <NativeSelectOption key={opt.revision.id} value={opt.revision.id}>
@@ -559,6 +543,7 @@ function BatchAddComponentsDialog({
             <div className="col-span-6 space-y-1.5">
               <Label className="text-xs">初始放置方式 *</Label>
               <NativeSelect
+                className="w-full"
                 value={placement}
                 onChange={(e) => {
                   const next = e.target.value as PlacementKind

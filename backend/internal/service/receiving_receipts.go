@@ -38,7 +38,6 @@ type receiptItemEdit struct {
 }
 type receiptPartUnit struct {
 	SerialNumber *string `json:"serial_number"`
-	SlotKey      *string `json:"slot_key"`
 }
 type receiptPartCreate struct {
 	ExpectedVersion     int64                 `json:"expected_version"`
@@ -50,7 +49,6 @@ type receiptPartCreate struct {
 }
 type receiptPartEdit struct {
 	SerialNumber     *string               `json:"serial_number"`
-	SlotKey          *string               `json:"slot_key"`
 	InitialPlacement string                `json:"initial_placement"`
 	Location         *domain.AssetLocation `json:"location"`
 }
@@ -167,7 +165,22 @@ func (s *receivingService) receipt(ctx context.Context, r domain.ReceivingReposi
 			return nil, e
 		}
 		q.Filters = []domain.AssetFilter{{Field: "receipt_id", Value: rec.ID}}
-		return r.ReceiptItems.List(ctx, q)
+		rows, e := r.ReceiptItems.List(ctx, q)
+		if e != nil {
+			return nil, e
+		}
+		out := domain.AssetRows[receiptItemView]{
+			Items: make([]receiptItemView, 0, len(rows.Items)),
+			Total: rows.Total, Page: rows.Page, PageSize: rows.PageSize,
+		}
+		for _, item := range rows.Items {
+			view, e := receiptItemDetails(ctx, r, rec, item)
+			if e != nil {
+				return nil, e
+			}
+			out.Items = append(out.Items, view)
+		}
+		return out, nil
 	case "preview":
 		in, e := assetCommandInput(c)
 		if e != nil {
@@ -283,7 +296,7 @@ func (s *receivingService) receipt(ctx context.Context, r domain.ReceivingReposi
 				return nil, assetErr("LIMIT_EXCEEDED", "单批组件数量超限")
 			}
 			for range p.Quantity {
-				v := domain.ReceiptComponent{ReceiptItemID: item.ID, PartModelRevisionID: p.PartModelRevisionID, InitialPlacement: "installed", SlotKey: p.SlotKey}
+				v := domain.ReceiptComponent{ReceiptItemID: item.ID, PartModelRevisionID: p.PartModelRevisionID, InitialPlacement: "installed"}
 				if e = r.ReceiptComponents.Create(ctx, &v); e != nil {
 					return nil, e
 				}
@@ -411,7 +424,7 @@ func (s *receivingService) receipt(ctx context.Context, r domain.ReceivingReposi
 		result := make([]domain.ReceiptComponent, 0, in.Quantity)
 		for _, u := range in.Units {
 			row := domain.ReceiptComponent{ReceiptItemID: item.ID, PartModelRevisionID: in.PartModelRevisionID}
-			if e = applyReceiptPart(ctx, r, item, &row, receiptPartEdit{SerialNumber: u.SerialNumber, SlotKey: u.SlotKey, InitialPlacement: in.InitialPlacement, Location: in.Location}); e != nil {
+			if e = applyReceiptPart(ctx, r, item, &row, receiptPartEdit{SerialNumber: u.SerialNumber, InitialPlacement: in.InitialPlacement, Location: in.Location}); e != nil {
 				return nil, e
 			}
 			if e = r.ReceiptComponents.Create(ctx, &row); e != nil {
@@ -550,14 +563,14 @@ func (s *receivingService) receipt(ctx context.Context, r domain.ReceivingReposi
 	return receiptWriteResult{Item: part, ReceiptVersion: rec.Version}, nil
 }
 func applyReceiptPart(ctx context.Context, r domain.ReceivingRepositories, item *domain.ReceiptItem, p *domain.ReceiptComponent, in receiptPartEdit) error {
-	if in.InitialPlacement != "installed" && in.InitialPlacement != "stored" || in.InitialPlacement == "installed" && in.Location != nil || in.InitialPlacement == "stored" && (in.SlotKey != nil || in.Location == nil) {
+	if in.InitialPlacement != "installed" && in.InitialPlacement != "stored" || in.InitialPlacement == "installed" && in.Location != nil || in.InitialPlacement == "stored" && in.Location == nil {
 		return assetErr("VALIDATION_FAILED", "组件安装或保管位置无效")
 	}
 	if _, _, e := catalogPublished(ctx, r, p.PartModelRevisionID, true); e != nil {
 		return e
 	}
 	if in.InitialPlacement == "installed" {
-		if e := componentCompatible(ctx, r, item.DeviceModelRevisionID, p.PartModelRevisionID, in.SlotKey); e != nil {
+		if e := componentCompatible(ctx, r, item.DeviceModelRevisionID, p.PartModelRevisionID); e != nil {
 			return e
 		}
 	}
@@ -571,7 +584,6 @@ func applyReceiptPart(ctx context.Context, r domain.ReceivingRepositories, item 
 	}
 	p.SerialNumber = sn
 	p.NormalizedSN = norm
-	p.SlotKey = in.SlotKey
 	p.InitialPlacement = in.InitialPlacement
 	p.CustodyLocationID = loc
 	return nil

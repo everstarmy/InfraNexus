@@ -176,7 +176,7 @@ func (s *receivingService) order(ctx context.Context, r domain.ReceivingReposito
 			return nil, e
 		}
 		for _, v := range components {
-			p := domain.ArrivalComponent{PurchaseLineID: line.ID, PartModelRevisionID: v.PartModelRevisionID, SlotKey: v.SlotKey, Quantity: v.Quantity, Required: v.Required}
+			p := domain.ArrivalComponent{PurchaseLineID: line.ID, PartModelRevisionID: v.PartModelRevisionID, Quantity: v.Quantity, Required: v.Required}
 			if e = r.ArrivalComponents.Create(ctx, &p); e != nil {
 				return nil, e
 			}
@@ -252,13 +252,13 @@ func (s *receivingService) order(ctx context.Context, r domain.ReceivingReposito
 			}
 		} else {
 			for _, v := range in.ExpectedComponents {
-				if v.Quantity < 1 || v.Quantity > 512 || v.SlotKey != nil && v.Quantity != 1 {
+				if v.Quantity < 1 || v.Quantity > 512 {
 					return nil, assetErr("VALIDATION_FAILED", "组件数量无效")
 				}
-				if e = componentCompatible(ctx, r, line.DeviceModelRevisionID, v.PartModelRevisionID, v.SlotKey); e != nil {
+				if e = componentCompatible(ctx, r, line.DeviceModelRevisionID, v.PartModelRevisionID); e != nil {
 					return nil, e
 				}
-				p := domain.ArrivalComponent{PurchaseLineID: line.ID, PartModelRevisionID: v.PartModelRevisionID, SlotKey: v.SlotKey, Quantity: v.Quantity, Required: v.Required}
+				p := domain.ArrivalComponent{PurchaseLineID: line.ID, PartModelRevisionID: v.PartModelRevisionID, Quantity: v.Quantity, Required: v.Required}
 				p.ID = v.ID
 				if e = r.ArrivalComponents.Create(ctx, &p); e != nil {
 					return nil, e
@@ -307,7 +307,7 @@ func (s *receivingService) order(ctx context.Context, r domain.ReceivingReposito
 				return nil, e
 			}
 			for _, p := range parts {
-				if e = componentCompatible(ctx, r, l.DeviceModelRevisionID, p.PartModelRevisionID, p.SlotKey); e != nil {
+				if e = componentCompatible(ctx, r, l.DeviceModelRevisionID, p.PartModelRevisionID); e != nil {
 					return nil, e
 				}
 			}

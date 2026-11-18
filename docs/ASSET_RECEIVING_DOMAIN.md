@@ -26,8 +26,9 @@ erDiagram
     PART_MODEL ||--o{ PART_MODEL_REVISION : revisions
     ORG_COMPANY ||--o{ AST_DEVICE_MODEL : manufactures
     AST_DEVICE_MODEL ||--o{ AST_DEVICE_MODEL_REVISION : revisions
-    AST_DEVICE_MODEL_REVISION ||--o{ AST_MODEL_SLOT_TEMPLATE : slots
     AST_DEVICE_MODEL_REVISION ||--o{ AST_MODEL_STANDARD_COMPONENT : standard
+    AST_DEVICE_MODEL ||--o{ PART_COMPATIBILITY : confirms
+    PART_MODEL_REVISION ||--o{ PART_COMPATIBILITY : approved_for
     PART_MODEL_REVISION ||--o{ AST_MODEL_STANDARD_COMPONENT : specifies
     AST_PURCHASE_BATCH ||--|{ AST_PURCHASE_LINE : plans
     AST_PURCHASE_BATCH ||--o{ AST_RECEIPT : receives
@@ -66,8 +67,8 @@ erDiagram
 | --- | --- | --- |
 | `part_model` | manufacturer_id FK org_company、part_no、normalized_key、name、kind、status、version、description、created_at、updated_at、deleted_at? | 制造商身份为 1/3；(manufacturer_id, normalized_key) 唯一，软删除不释放编号 |
 | `part_model_revision` | model_id、revision_no、state、spec_schema_version、spec JSONB、tracking_mode、unit、version、published_at?、published_by?、created_at、updated_at | (model_id, revision_no) 唯一；state=draft/published；本批 tracking_mode=individual、unit=piece |
-| `ast_device_model` | manufacturer_id、model_name、normalized_key、name、category、status、version、description、时间/软删除字段 | (manufacturer_id, normalized_key) 唯一；制造商身份为 1/3 |
-| `ast_device_model_revision` | model_id、revision_no、state、mounting_type、height_u?、rated_power_w?、spec_schema_version、spec JSONB、version、published_at?、published_by?、created_at、updated_at | mounting_type=rack/blade/standalone；rack 的 height_u 为正整数；其余不得用假 U 高占位；功率已知时 >0 |
+| `ast_device_model` | manufacturer_id、model_name、normalized_key、name、category、status、version、description、physical_spec JSONB、时间/软删除字段 | (manufacturer_id, normalized_key) 唯一；制造商身份为 1/3 |
+| `ast_device_model_revision` | model_id、revision_no、name、description、state、status、version、published_at?、published_by?、created_at、updated_at | 同型号下多个已发布且启用的配置可同时采购 |
 
 组件 kind 首批：cpu/memory/disk/nic/hba/power_supply/fan/controller/optical_module/other；设备 category：server/storage/fc_switch/network_switch/other。新增枚举需同时更新规格验证器和 API 元数据。
 
@@ -77,18 +78,16 @@ kind/category、制造商、料号/型号标识在创建后固定；错误且尚
 
 规格固定 schema v1：memory 要求 capacity_bytes、memory_generation、speed_mt_s，ecc 可空；disk 要求 capacity_bytes、interface、media_type，form_factor 可空；其余类型按字段字典返回受控属性（见 API 元数据），没有已知规格可存 schema v1 的空结构并明确未知。发布校验类型对应规则，不能通过 other 绕过已选类别的必填项。JSONB 仅保存差异化规格，参与关联、排序、唯一性及占用的字段使用普通列。
 
-### 4.2 版本子表
+### 4.2 型号级兼容与配置标配
 
 | 表 | 字段 | 约束 |
 | --- | --- | --- |
-| `ast_model_slot_template` | id、device_model_revision_id、stable_key、name、kind、interface?、form_factor?、position JSONB | (revision_id, stable_key) 唯一；位置键跨版本语义稳定，显示名可变 |
-| `ast_model_port_template` | id、device_model_revision_id、stable_key、name、protocol、connector、speed_mbps?、source_kind、slot_template_id? | source_kind=fixed/option_slot；可选卡的端口不得当固定端口生成；slot 必须属于本版本 |
-| `ast_model_standard_component` | id、device_model_revision_id、part_model_revision_id、slot_template_id?、quantity、required | 有槽位时 quantity=1，槽位本版本内唯一；无槽位 quantity>0；引用已发布组件版本 |
-| `part_compatibility` | id、device_model_revision_id、slot_template_id?、part_model_revision_id、status、evidence_note、confirmed_by?、confirmed_at? | status=pending/confirmed/incompatible；同 revision/slot/part 组合唯一，NULL 槽位也按唯一处理 |
+| `ast_model_standard_component` | id、device_model_revision_id、part_model_revision_id、quantity、required | quantity>0；引用已发布组件版本 |
+| `part_compatibility` | id、device_model_id、part_model_revision_id、status、evidence_note、confirmed_by、confirmed_at | 只记录已确认关系；设备型号 ID 与组件版本 ID 组合唯一，仅追加 |
 
-兼容关系随设备模型版本冻结；slot=NULL 表示设备级兼容，不能覆盖某个槽位明确 incompatible 的结论。实际安装和标配须有 confirmed 关系，且满足槽位接口/类型约束。无槽位但确认已装机时使用设备级 confirmed 关系。已发布版本的兼容清单需增补时创建新修订，本批不另做替代料工作流。
+型号与形态及规格是一对一关系，统一保存于型号的 `physical_spec`。安装形态为 rack/blade/standalone，机架式 U 高必填且为正整数，额定功率如填写则为正整数。首个配置发布前必须填写型号规格，发布后数据库禁止修改规格。验收基线保留验收时的型号规格快照。
 
-发布设备模型时校验全部子项、组件版本和制造商仍启用；未确认的兼容记录可以保留为不可用候选，但不能被标配使用。同一设备版本整体发布，不支持只发布一半槽位。发布后的型号停用不隐藏历史，新订单/验收提交不得新增引用。已生成资产继续查询和补录身份。
+标配、到货单替换组件和实收装机兼容校验均使用型号级兼容清单。追加新兼容组件后该型号的各配置共享，已发布标配、已保存计划明细与资产基线保持原样。已发布配置的标配不可修改，配置启停只控制新订单选用。设备实例的槽位与端口观测由后续监控采集维护。
 
 ## 5. 到货单与计划配置
 
@@ -98,9 +97,9 @@ kind/category、制造商、料号/型号标识在创建后固定；错误且尚
 | --- | --- |
 | `ast_purchase_batch` | id、number 唯一、name、supplier_id FK org_company、external_order_no?、expected_arrival_date?、state、version、description、created_by、created_at、updated_at、opened_at?、completed_at?、closed_at?、close_reason? |
 | `ast_purchase_line` | id、purchase_batch_id、line_no、device_model_revision_id、planned_quantity、accepted_quantity DEFAULT 0、version、note |
-| `ast_purchase_line_component` | id、purchase_line_id、part_model_revision_id、slot_key?、quantity、required |
+| `ast_purchase_line_component` | id、purchase_line_id、part_model_revision_id、quantity、required |
 
-行号在单内唯一；`0 <= accepted_quantity <= planned_quantity`，型号引用已发布版本。计划组件从选定模型版本复制并允许在到货单草稿内调整，作为“每台预期配置”，不随模型最新版本变化。修改型号必须明确重建计划配置，不能静默保留不兼容槽位。
+行号在单内唯一；`0 <= accepted_quantity <= planned_quantity`，型号引用已发布版本。计划组件从选定模型版本复制并允许在到货单草稿内调整，作为“每台预期配置”，不随模型最新版本变化。修改型号必须明确重建计划配置，不能静默保留不兼容组件。
 
 订单状态：draft → open → completed；open 可 close 成 closed（部分交付后结束剩余计划）；draft/open 且尚无成功验收资产时可 canceled。completed/closed/canceled 为终态。open 自动在全部明细数量满足后 completed。关闭/取消均必须先取消未完成验收草稿，不留下可提交的悬空草稿。
 
@@ -114,15 +113,15 @@ draft 才能改供应商、行项目、数量和配置；open 后冻结计划。
 | --- | --- |
 | `ast_receipt` | id、number 唯一、purchase_batch_id、state=draft/completed/canceled、version、note、created_by、created_at、updated_at、completed_by?、completed_at?、canceled_at?、cancel_reason? |
 | `ast_receipt_item` | id、receipt_id、purchase_line_id、device_model_revision_id、serial_number?、normalized_sn?、sn_rule_version、custody_location_id?、inspection_result=pending/pass/reject、inspected_at?、difference_reason?、reject_reason?、configuration_confirmed DEFAULT false、created_at、updated_at |
-| `ast_receipt_component` | id、receipt_item_id、part_model_revision_id、serial_number?、normalized_sn?、sn_rule_version、initial_placement=installed/stored、slot_key?、custody_location_id?、created_at、updated_at |
+| `ast_receipt_component` | id、receipt_item_id、part_model_revision_id、serial_number?、normalized_sn?、sn_rule_version、initial_placement=installed/stored、custody_location_id?、created_at、updated_at |
 
 验收 item 每条代表一台待核验设备，不能用 quantity=6 的一行代替 6 台 SN。草稿允许 SN/图片/库位不全；同一草稿内同制造商已知 SN 不重复。item 的设备版本固定为采购行版本，本批不支持验收时直接替换整机型号。
 
 组件批量输入数量后展开为多条 `ast_receipt_component` 草稿，有稳定草稿 ID；尚无实物 ID。编辑和删减按草稿 ID 操作，不依赖 SN 或数组下标识别。模板只用于显式初始化，后续保存不会悄悄补回删除的组件。
 
-对 pass 条目，提交时要求：设备 SN 非空；至少一张该设备的验收图片；库房/库位有效；现场核验时间 inspected_at 已填写且不晚于当前服务端时间；逐件实际配置已确认；所有引用符合版本/启停和兼容约束。零组件必须显式确认，防止遗漏输入被当作零配置。与计划在组件型号、数量、槽位或必配项上有差异时提供 difference_reason，差异允许留证验收但不能绕过不兼容或重复身份。
+对 pass 条目，提交时要求：设备 SN 非空；至少一张该设备的验收图片；库房/库位有效；现场核验时间 inspected_at 已填写且不晚于当前服务端时间；逐件实际配置已确认；所有引用符合版本/启停和兼容约束。零组件必须显式确认，防止遗漏输入被当作零配置。与计划在组件型号、数量或装机/散件状态上有差异时提供 difference_reason，差异允许留证验收但不能绕过不兼容或重复身份。
 
-组件 installed 时 custody_location_id 必须为空；已知 slot_key 必须属于本设备版本，同一设备已知槽位不重复；槽位未知允许 NULL，不生成虚假槽位。stored 表示随整机到货的散件，必须填写有效保管位置且 slot_key 为空；不算当前装机配置。
+组件 installed 时 custody_location_id 必须为空；验收不录入槽位，初始安装关系的槽位为空。stored 表示随整机到货的散件，必须填写有效保管位置；不算当前装机配置。
 
 对 reject 条目要求已知设备 SN、reject_reason、现场核验时间和至少一张证据图片；不要求通过组件配置校验或填写合格入库位置。记录拒收事实但不创建设备/组件资产、不消耗计划数量。再次送货使用新验收草稿，旧拒收记录保留；退换货物流及与既有资产的更换关联后续实现。
 
@@ -235,7 +234,7 @@ installed 只能指向本组件的有效 allocation；stored 必须没有有效 
 除字段字典中的唯一约束外，迁移必须包含：
 
 - 订单行、验收项、组件、附件的所属关系一致性：receipt_item.purchase_line 必须属于 receipt.purchase_batch；嵌套路由 ID 不得仅按子表主键更新。
-- 模型版本和槽位归属以复合 FK/约束触发器校验；已发布子项和 completed 验收子项不可变。
+- 型号版本与组件引用通过外键校验；已发布子项和 completed 验收子项不可变。
 - 一条验收项最多生成一台设备，一条组件草稿最多生成一个组件，生成资产与基线一一对应。
 - 同设备已知槽位唯一、组件有效安装唯一、当前保管位置唯一；所有事件/基线的外键禁止级联删除。
 - 订单列表 (created_at DESC,id DESC)、验收 (purchase_batch_id,created_at DESC,id DESC)、设备 (created_at DESC,id DESC)、组件 (source_receipt_component_id)；已知 SN 查找用规范化索引；有效安装按 device_id 查找；事件 (part_item_id,recorded_at,id)。

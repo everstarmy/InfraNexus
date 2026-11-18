@@ -405,7 +405,7 @@ export default function ReceiptDetailPage() {
 
       {receipt && (
         <div className="grid grid-cols-12 gap-4 md:gap-6">
-          <div className="col-span-12 lg:col-span-4 space-y-4">
+          <div className="col-span-12 lg:col-span-4 2xl:col-span-3 space-y-4">
             <Card>
               <CardHeader className="pb-3">
                 <div className="flex items-center justify-between gap-2">
@@ -505,7 +505,7 @@ export default function ReceiptDetailPage() {
             )}
           </div>
 
-          <div className="col-span-12 lg:col-span-8 space-y-4">
+          <div className="col-span-12 lg:col-span-8 2xl:col-span-9 space-y-4">
             {selectedItem ? (
               <>
                 <Card>
@@ -561,6 +561,7 @@ export default function ReceiptDetailPage() {
                         </Label>
                         <NativeSelect
                           id="field-inspection_result"
+                          className="w-full"
                           disabled={!allowEdit}
                           value={itemForm.inspection_result}
                           onChange={(e) => {
@@ -876,7 +877,7 @@ function AddReceiptItemDialog({
         >
           <div className="space-y-1.5">
             <Label className="text-xs">到货单明细行 *</Label>
-            <NativeSelect value={lineId} onChange={(e) => setLineId(e.target.value)}>
+            <NativeSelect className="w-full" value={lineId} onChange={(e) => setLineId(e.target.value)}>
               <NativeSelectOption value="">请选择明细行</NativeSelectOption>
               {lines.map((l) => (
                 <NativeSelectOption key={l.id} value={l.id}>

@@ -51,7 +51,7 @@ export function ReceiptPreviewPanel({
   const runPreview = async () => {
     setPreviewing(true)
     try {
-      const res = await receiptsService.preview(receiptId)
+      const res = await receiptsService.preview(receiptId, receiptVersion)
       setPreviewData(res.data)
       if (res.data.can_complete) {
         notify.success("预检通过，可确认完成整单验收")
@@ -59,6 +59,11 @@ export function ReceiptPreviewPanel({
         notify.warning(`预检发现 ${res.data.errors.length} 项阻塞问题，请点击定位修复`)
       }
     } catch (err) {
+      if (isVersionConflict(err)) {
+        setPreviewData(null)
+        onVersionConflict(err)
+        return
+      }
       notify.error(getErrorMessage(err, "执行预检失败"))
     } finally {
       setPreviewing(false)

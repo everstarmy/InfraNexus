@@ -46,12 +46,6 @@ type AssetSpec struct {
 	WeightKG            *float64 `json:"weight_kg,omitempty"`
 	Description         *string  `json:"description,omitempty"`
 }
-type AssetPosition struct {
-	SchemaVersion int     `json:"schema_version"`
-	Side          *string `json:"side,omitempty"`
-	Row           *int    `json:"row,omitempty"`
-	Column        *int    `json:"column,omitempty"`
-}
 type AssetLocation struct {
 	WarehouseID   uuid.UUID  `json:"warehouse_id"`
 	BinID         *uuid.UUID `json:"bin_id"`
@@ -59,19 +53,28 @@ type AssetLocation struct {
 	BinName       string     `json:"bin_name,omitempty"`
 	Path          string     `json:"path,omitempty"`
 }
+type DevicePhysicalSpec struct {
+	MountingType string    `json:"mounting_type"`
+	HeightU      *int      `json:"height_u"`
+	RatedPowerW  *int      `json:"rated_power_w"`
+	Spec         AssetSpec `json:"spec"`
+}
+
 type AssetSnapshot struct {
-	SchemaVersion    int            `json:"schema_version"`
-	Name             string         `json:"name"`
-	ManufacturerName string         `json:"manufacturer_name"`
-	ModelRevisionID  uuid.UUID      `json:"model_revision_id"`
-	SerialNumber     *string        `json:"serial_number"`
-	Spec             AssetSpec      `json:"spec"`
-	Location         *AssetLocation `json:"location,omitempty"`
+	PhysicalSpec     *DevicePhysicalSpec `json:"physical_spec,omitempty"`
+	SchemaVersion    int                 `json:"schema_version"`
+	Name             string              `json:"name"`
+	ManufacturerName string              `json:"manufacturer_name"`
+	ModelRevisionID  uuid.UUID           `json:"model_revision_id"`
+	SerialNumber     *string             `json:"serial_number"`
+	Spec             AssetSpec           `json:"spec"`
+	Location         *AssetLocation      `json:"location,omitempty"`
 }
 
 type CatalogModel struct {
-	LastRevisionNo int            `gorm:"not null;default:0" json:"-"`
-	DeletedAt      gorm.DeletedAt `gorm:"index" json:"-"`
+	PhysicalSpec   *datatypes.JSONType[DevicePhysicalSpec] `gorm:"type:jsonb" json:"physical_spec,omitempty"`
+	LastRevisionNo int                                     `gorm:"not null;default:0" json:"-"`
+	DeletedAt      gorm.DeletedAt                          `gorm:"index" json:"-"`
 	AssetRecord
 	ManufacturerID uuid.UUID `gorm:"type:uuid;not null" json:"manufacturer_id"`
 	Name           string    `gorm:"size:128;not null" json:"name"`
@@ -88,56 +91,26 @@ func (CatalogModel) TableName() string { return "ast_device_model" }
 
 type CatalogRevision struct {
 	AssetRecord
-	ModelID      uuid.UUID                     `gorm:"type:uuid;not null" json:"model_id"`
-	Name         string                        `gorm:"size:128;not null;default:''" json:"name,omitempty"`
-	Description  string                        `gorm:"size:1024;not null;default:''" json:"description,omitempty"`
-	Status       int                           `gorm:"not null;default:1" json:"status"`
-	RevisionNo   int                           `gorm:"not null" json:"revision_no"`
-	State        string                        `gorm:"size:16;not null" json:"state"`
-	TrackingMode string                        `gorm:"size:16" json:"tracking_mode,omitempty"`
-	Unit         string                        `gorm:"size:16" json:"unit,omitempty"`
-	MountingType string                        `gorm:"size:16" json:"mounting_type,omitempty"`
-	HeightU      *int                          `gorm:"default:null" json:"height_u"`
-	RatedPowerW  *int                          `gorm:"default:null" json:"rated_power_w"`
-	Spec         datatypes.JSONType[AssetSpec] `gorm:"type:jsonb;not null" json:"spec"`
-	PublishedAt  *time.Time                    `gorm:"default:null" json:"published_at"`
-	PublishedBy  *uuid.UUID                    `gorm:"type:uuid" json:"published_by"`
+	ModelID      uuid.UUID `gorm:"type:uuid;not null" json:"model_id"`
+	Name         string    `gorm:"size:128;not null;default:''" json:"name,omitempty"`
+	Description  string    `gorm:"size:1024;not null;default:''" json:"description,omitempty"`
+	Status       int       `gorm:"not null;default:1" json:"status"`
+	RevisionNo   int       `gorm:"not null" json:"revision_no"`
+	State        string    `gorm:"size:16;not null" json:"state"`
+	TrackingMode string    `gorm:"size:16" json:"tracking_mode,omitempty"`
+	Unit         string    `gorm:"size:16" json:"unit,omitempty"`
+
+	Spec        datatypes.JSONType[AssetSpec] `gorm:"type:jsonb;not null" json:"spec,omitzero"`
+	PublishedAt *time.Time                    `gorm:"default:null" json:"published_at"`
+	PublishedBy *uuid.UUID                    `gorm:"type:uuid" json:"published_by"`
 }
 
 func (CatalogRevision) TableName() string { return "ast_device_model_revision" }
-
-type ModelSlot struct {
-	AssetRecord
-	RevisionID uuid.UUID                         `gorm:"type:uuid;not null" json:"device_model_revision_id"`
-	StableKey  string                            `gorm:"size:64;not null" json:"stable_key"`
-	Name       string                            `gorm:"size:128;not null" json:"name"`
-	Kind       string                            `gorm:"size:32;not null" json:"kind"`
-	Interface  *string                           `gorm:"size:64" json:"interface"`
-	FormFactor *string                           `gorm:"size:64" json:"form_factor"`
-	Position   datatypes.JSONType[AssetPosition] `gorm:"type:jsonb;not null" json:"position"`
-}
-
-func (ModelSlot) TableName() string { return "ast_model_slot_template" }
-
-type ModelPort struct {
-	AssetRecord
-	RevisionID uuid.UUID `gorm:"type:uuid;not null" json:"device_model_revision_id"`
-	StableKey  string    `gorm:"size:64;not null" json:"stable_key"`
-	Name       string    `gorm:"size:128;not null" json:"name"`
-	Protocol   string    `gorm:"size:64;not null" json:"protocol"`
-	Connector  string    `gorm:"size:64;not null" json:"connector"`
-	SpeedMbps  *int64    `gorm:"" json:"speed_mbps"`
-	SourceKind string    `gorm:"size:16;not null" json:"source_kind"`
-	SlotKey    *string   `gorm:"size:64" json:"slot_key"`
-}
-
-func (ModelPort) TableName() string { return "ast_model_port_template" }
 
 type ModelComponent struct {
 	AssetRecord
 	RevisionID          uuid.UUID `gorm:"type:uuid;not null" json:"device_model_revision_id"`
 	PartModelRevisionID uuid.UUID `gorm:"type:uuid;not null" json:"part_model_revision_id"`
-	SlotKey             *string   `gorm:"size:64" json:"slot_key"`
 	Quantity            int       `gorm:"not null" json:"quantity"`
 	Required            bool      `gorm:"not null" json:"required"`
 }
@@ -146,9 +119,8 @@ func (ModelComponent) TableName() string { return "ast_model_standard_component"
 
 type ModelCompatibility struct {
 	AssetRecord
-	RevisionID          uuid.UUID  `gorm:"type:uuid;not null" json:"device_model_revision_id"`
+	DeviceModelID       uuid.UUID  `gorm:"type:uuid;not null" json:"device_model_id"`
 	PartModelRevisionID uuid.UUID  `gorm:"type:uuid;not null" json:"part_model_revision_id"`
-	SlotKey             *string    `gorm:"size:64" json:"slot_key"`
 	Status              string     `gorm:"size:16;not null" json:"status"`
 	EvidenceNote        string     `gorm:"size:1024;not null" json:"evidence_note"`
 	ConfirmedBy         *uuid.UUID `gorm:"type:uuid" json:"confirmed_by"`
@@ -191,7 +163,6 @@ type ArrivalComponent struct {
 	AssetRecord
 	PurchaseLineID      uuid.UUID `gorm:"type:uuid;not null" json:"purchase_line_id"`
 	PartModelRevisionID uuid.UUID `gorm:"type:uuid;not null" json:"part_model_revision_id"`
-	SlotKey             *string   `gorm:"size:64" json:"slot_key"`
 	Quantity            int       `gorm:"not null" json:"quantity"`
 	Required            bool      `gorm:"not null" json:"required"`
 }
@@ -240,7 +211,6 @@ type ReceiptComponent struct {
 	SerialNumber        *string    `gorm:"size:128" json:"serial_number"`
 	NormalizedSN        *string    `gorm:"size:128" json:"-"`
 	InitialPlacement    string     `gorm:"size:16;not null" json:"initial_placement"`
-	SlotKey             *string    `gorm:"size:64" json:"slot_key"`
 	CustodyLocationID   *uuid.UUID `gorm:"type:uuid" json:"custody_location_id"`
 }
 
@@ -441,8 +411,6 @@ type AssetRepository[T any] interface {
 type ReceivingRepositories struct {
 	CatalogModels        AssetRepository[CatalogModel]
 	CatalogRevisions     AssetRepository[CatalogRevision]
-	ModelSlots           AssetRepository[ModelSlot]
-	ModelPorts           AssetRepository[ModelPort]
 	ModelComponents      AssetRepository[ModelComponent]
 	ModelCompatibilitys  AssetRepository[ModelCompatibility]
 	ArrivalOrders        AssetRepository[ArrivalOrder]

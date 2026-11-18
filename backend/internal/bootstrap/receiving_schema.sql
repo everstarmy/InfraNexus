@@ -12,26 +12,17 @@ ALTER TABLE ast_device_model_revision ADD CONSTRAINT fk_ast_device_model_revisio
 ALTER TABLE ast_device_model_revision ADD CONSTRAINT fk_ast_device_model_revision_published_by FOREIGN KEY (published_by) REFERENCES users(id) ON DELETE RESTRICT;
 CREATE UNIQUE INDEX ux_ast_device_model_revision_model_id_revision_no ON ast_device_model_revision (model_id, revision_no);
 ALTER TABLE ast_device_model_revision ADD CONSTRAINT ck_ast_device_model_revision_state CHECK (state IN ('draft','published') AND revision_no>0 AND ((state='published')=(published_at IS NOT NULL AND published_by IS NOT NULL)));
-ALTER TABLE ast_model_slot_template ADD CONSTRAINT fk_ast_model_slot_template_revision_id FOREIGN KEY (revision_id) REFERENCES ast_device_model_revision(id) ON DELETE RESTRICT;
-ALTER TABLE ast_model_port_template ADD CONSTRAINT fk_ast_model_port_template_revision_id FOREIGN KEY (revision_id) REFERENCES ast_device_model_revision(id) ON DELETE RESTRICT;
 ALTER TABLE ast_model_standard_component ADD CONSTRAINT fk_ast_model_standard_component_revision_id FOREIGN KEY (revision_id) REFERENCES ast_device_model_revision(id) ON DELETE RESTRICT;
-ALTER TABLE part_compatibility ADD CONSTRAINT fk_part_compatibility_revision_id FOREIGN KEY (revision_id) REFERENCES ast_device_model_revision(id) ON DELETE RESTRICT;
+ALTER TABLE part_compatibility ADD CONSTRAINT fk_part_compatibility_device_model_id FOREIGN KEY (device_model_id) REFERENCES ast_device_model(id) ON DELETE RESTRICT;
 ALTER TABLE ast_model_standard_component ADD CONSTRAINT fk_ast_model_standard_component_part_model_revision_id FOREIGN KEY (part_model_revision_id) REFERENCES part_model_revision(id) ON DELETE RESTRICT;
 ALTER TABLE part_compatibility ADD CONSTRAINT fk_part_compatibility_part_model_revision_id FOREIGN KEY (part_model_revision_id) REFERENCES part_model_revision(id) ON DELETE RESTRICT;
 ALTER TABLE ast_purchase_line_component ADD CONSTRAINT fk_ast_purchase_line_component_part_model_revision_id FOREIGN KEY (part_model_revision_id) REFERENCES part_model_revision(id) ON DELETE RESTRICT;
 ALTER TABLE ast_receipt_component ADD CONSTRAINT fk_ast_receipt_component_part_model_revision_id FOREIGN KEY (part_model_revision_id) REFERENCES part_model_revision(id) ON DELETE RESTRICT;
 ALTER TABLE part_item ADD CONSTRAINT fk_part_item_part_model_revision_id FOREIGN KEY (part_model_revision_id) REFERENCES part_model_revision(id) ON DELETE RESTRICT;
 ALTER TABLE ast_receipt_baseline_item ADD CONSTRAINT fk_ast_receipt_baseline_item_part_model_revision_id FOREIGN KEY (part_model_revision_id) REFERENCES part_model_revision(id) ON DELETE RESTRICT;
-CREATE UNIQUE INDEX ux_ast_model_slot_template_revision_id_stable_key ON ast_model_slot_template (revision_id, stable_key);
-CREATE UNIQUE INDEX ux_ast_model_port_template_revision_id_stable_key ON ast_model_port_template (revision_id, stable_key);
-ALTER TABLE ast_model_slot_template ADD CONSTRAINT uq_model_slot_key UNIQUE(revision_id,stable_key);
-ALTER TABLE ast_model_port_template ADD CONSTRAINT fk_ast_model_port_template_slot FOREIGN KEY(revision_id,slot_key) REFERENCES ast_model_slot_template(revision_id,stable_key);
-ALTER TABLE ast_model_standard_component ADD CONSTRAINT fk_ast_model_standard_component_slot FOREIGN KEY(revision_id,slot_key) REFERENCES ast_model_slot_template(revision_id,stable_key);
-ALTER TABLE part_compatibility ADD CONSTRAINT fk_part_compatibility_slot FOREIGN KEY(revision_id,slot_key) REFERENCES ast_model_slot_template(revision_id,stable_key);
-CREATE UNIQUE INDEX ux_compatibility_pair ON part_compatibility(revision_id,slot_key,part_model_revision_id) NULLS NOT DISTINCT;
-CREATE UNIQUE INDEX ux_ast_model_standard_component_revision_id_slot_key ON ast_model_standard_component (revision_id, slot_key) WHERE slot_key IS NOT NULL;
-ALTER TABLE ast_model_standard_component ADD CONSTRAINT ck_ast_model_standard_component_quantity CHECK (quantity>0 AND (slot_key IS NULL OR quantity=1));
-ALTER TABLE part_compatibility ADD CONSTRAINT ck_part_compatibility_state CHECK (status IN ('pending','confirmed','incompatible'));
+CREATE UNIQUE INDEX ux_compatibility_pair ON part_compatibility(device_model_id,part_model_revision_id);
+ALTER TABLE ast_model_standard_component ADD CONSTRAINT ck_ast_model_standard_component_quantity CHECK (quantity>0);
+ALTER TABLE part_compatibility ADD CONSTRAINT ck_part_compatibility_state CHECK (status = 'confirmed' AND confirmed_by IS NOT NULL AND confirmed_at IS NOT NULL AND length(btrim(evidence_note))>0);
 ALTER TABLE part_compatibility ADD CONSTRAINT fk_part_compatibility_confirmed_by FOREIGN KEY (confirmed_by) REFERENCES users(id) ON DELETE RESTRICT;
 ALTER TABLE ast_purchase_batch ADD CONSTRAINT fk_ast_purchase_batch_supplier_id FOREIGN KEY (supplier_id) REFERENCES org_company(id) ON DELETE RESTRICT;
 ALTER TABLE ast_purchase_batch ADD CONSTRAINT fk_ast_purchase_batch_created_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT;
@@ -42,7 +33,7 @@ ALTER TABLE ast_purchase_line ADD CONSTRAINT fk_ast_purchase_line_device_model_r
 CREATE UNIQUE INDEX ux_ast_purchase_line_purchase_batch_id_line_no ON ast_purchase_line (purchase_batch_id, line_no);
 ALTER TABLE ast_purchase_line ADD CONSTRAINT ck_ast_purchase_line_quantity CHECK (planned_quantity BETWEEN 1 AND 10000 AND accepted_quantity BETWEEN 0 AND planned_quantity);
 ALTER TABLE ast_purchase_line_component ADD CONSTRAINT fk_ast_purchase_line_component_purchase_line_id FOREIGN KEY (purchase_line_id) REFERENCES ast_purchase_line(id) ON DELETE RESTRICT;
-ALTER TABLE ast_purchase_line_component ADD CONSTRAINT ck_ast_purchase_line_component_quantity CHECK (quantity>0 AND (slot_key IS NULL OR quantity=1));
+ALTER TABLE ast_purchase_line_component ADD CONSTRAINT ck_ast_purchase_line_component_quantity CHECK (quantity>0);
 ALTER TABLE ast_receipt ADD CONSTRAINT fk_ast_receipt_purchase_batch_id FOREIGN KEY (purchase_batch_id) REFERENCES ast_purchase_batch(id) ON DELETE RESTRICT;
 ALTER TABLE ast_receipt ADD CONSTRAINT fk_ast_receipt_created_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT;
 ALTER TABLE ast_receipt ADD CONSTRAINT fk_ast_receipt_completed_by FOREIGN KEY (completed_by) REFERENCES users(id) ON DELETE RESTRICT;
@@ -55,8 +46,7 @@ ALTER TABLE ast_receipt_item ADD CONSTRAINT fk_ast_receipt_item_custody_location
 ALTER TABLE ast_receipt_item ADD CONSTRAINT ck_ast_receipt_item_result CHECK (inspection_result IN ('pending','pass','reject'));
 ALTER TABLE ast_receipt_component ADD CONSTRAINT fk_ast_receipt_component_receipt_item_id FOREIGN KEY (receipt_item_id) REFERENCES ast_receipt_item(id) ON DELETE RESTRICT;
 ALTER TABLE ast_receipt_component ADD CONSTRAINT fk_ast_receipt_component_custody_location_id FOREIGN KEY (custody_location_id) REFERENCES ast_custody_location(id) ON DELETE RESTRICT;
-ALTER TABLE ast_receipt_component ADD CONSTRAINT ck_ast_receipt_component_placement CHECK ((initial_placement='installed' AND custody_location_id IS NULL) OR (initial_placement='stored' AND custody_location_id IS NOT NULL AND slot_key IS NULL));
-CREATE UNIQUE INDEX ux_ast_receipt_component_receipt_item_id_slot_key ON ast_receipt_component (receipt_item_id, slot_key) WHERE slot_key IS NOT NULL;
+ALTER TABLE ast_receipt_component ADD CONSTRAINT ck_ast_receipt_component_placement CHECK ((initial_placement='installed' AND custody_location_id IS NULL) OR (initial_placement='stored' AND custody_location_id IS NOT NULL));
 ALTER TABLE ast_custody_location ADD CONSTRAINT fk_ast_custody_location_warehouse_id FOREIGN KEY (warehouse_id) REFERENCES dc_warehouse(id) ON DELETE RESTRICT;
 ALTER TABLE ast_custody_location ADD CONSTRAINT fk_ast_custody_location_bin_id FOREIGN KEY (bin_id) REFERENCES dc_bin(id) ON DELETE RESTRICT;
 CREATE UNIQUE INDEX ux_ast_custody_location_warehouse_id ON ast_custody_location (warehouse_id) WHERE warehouse_id IS NOT NULL;
@@ -201,10 +191,27 @@ CREATE TRIGGER immutable_ast_command_receipt BEFORE UPDATE OR DELETE ON ast_comm
 CREATE TRIGGER immutable_res_object BEFORE UPDATE OR DELETE ON res_object FOR EACH ROW EXECUTE FUNCTION receiving_immutable();
 CREATE TRIGGER frozen_part_model_revision BEFORE UPDATE OR DELETE ON part_model_revision FOR EACH ROW EXECUTE FUNCTION receiving_model_frozen();
 CREATE TRIGGER frozen_ast_device_model_revision BEFORE UPDATE OR DELETE ON ast_device_model_revision FOR EACH ROW EXECUTE FUNCTION receiving_model_frozen();
-CREATE TRIGGER frozen_ast_model_slot_template BEFORE INSERT OR UPDATE OR DELETE ON ast_model_slot_template FOR EACH ROW EXECUTE FUNCTION receiving_model_frozen('child');
-CREATE TRIGGER frozen_ast_model_port_template BEFORE INSERT OR UPDATE OR DELETE ON ast_model_port_template FOR EACH ROW EXECUTE FUNCTION receiving_model_frozen('child');
 CREATE TRIGGER frozen_ast_model_standard_component BEFORE INSERT OR UPDATE OR DELETE ON ast_model_standard_component FOR EACH ROW EXECUTE FUNCTION receiving_model_frozen('child');
-CREATE TRIGGER frozen_part_compatibility BEFORE INSERT OR UPDATE OR DELETE ON part_compatibility FOR EACH ROW EXECUTE FUNCTION receiving_model_frozen('child');
+CREATE TRIGGER frozen_part_compatibility BEFORE UPDATE OR DELETE ON part_compatibility FOR EACH ROW EXECUTE FUNCTION receiving_immutable();
+CREATE FUNCTION receiving_physical_spec_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF TG_TABLE_NAME = 'ast_device_model' THEN
+  IF NEW.physical_spec IS DISTINCT FROM OLD.physical_spec AND EXISTS
+      (SELECT 1 FROM ast_device_model_revision WHERE model_id=OLD.id AND state='published') THEN
+   RAISE EXCEPTION 'published device model physical spec is immutable' USING ERRCODE='23514';
+  END IF;
+ ELSIF NEW.state = 'published' THEN
+  PERFORM 1 FROM ast_device_model WHERE id=NEW.model_id AND physical_spec IS NOT NULL FOR UPDATE;
+  IF NOT FOUND THEN
+   RAISE EXCEPTION 'published configuration requires model physical spec' USING ERRCODE='23514';
+  END IF;
+ END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER frozen_device_physical_spec BEFORE UPDATE OF physical_spec ON ast_device_model
+ FOR EACH ROW EXECUTE FUNCTION receiving_physical_spec_guard();
+CREATE TRIGGER require_device_physical_spec BEFORE INSERT OR UPDATE OF state ON ast_device_model_revision
+ FOR EACH ROW EXECUTE FUNCTION receiving_physical_spec_guard();
 CREATE TRIGGER draft_ast_receipt_item BEFORE INSERT OR UPDATE OR DELETE ON ast_receipt_item FOR EACH ROW EXECUTE FUNCTION receiving_draft_guard();
 CREATE TRIGGER draft_ast_receipt_component BEFORE INSERT OR UPDATE OR DELETE ON ast_receipt_component FOR EACH ROW EXECUTE FUNCTION receiving_draft_guard();
 CREATE TRIGGER draft_core_attachment BEFORE INSERT OR UPDATE OR DELETE ON core_attachment FOR EACH ROW EXECUTE FUNCTION receiving_draft_guard();
@@ -265,7 +272,6 @@ CREATE TRIGGER purchase_plan_frozen BEFORE UPDATE ON ast_purchase_batch FOR EACH
 CREATE TRIGGER purchase_line_frozen BEFORE INSERT OR UPDATE OR DELETE ON ast_purchase_line FOR EACH ROW EXECUTE FUNCTION receiving_order_frozen();
 CREATE TRIGGER purchase_component_frozen BEFORE INSERT OR UPDATE OR DELETE ON ast_purchase_line_component FOR EACH ROW EXECUTE FUNCTION receiving_order_frozen();
 
-CREATE UNIQUE INDEX ux_arrival_component_slot ON ast_purchase_line_component(purchase_line_id,slot_key) WHERE slot_key IS NOT NULL;
 CREATE INDEX ix_original_members ON ast_receipt_baseline_item(baseline_id,created_at DESC,id DESC);
 CREATE INDEX ix_arrival_components ON ast_purchase_line_component(purchase_line_id,created_at DESC,id DESC);
 CREATE INDEX ix_component_versions ON part_model_revision(model_id,revision_no DESC);
@@ -301,7 +307,7 @@ BEGIN
 END $$;
 CREATE CONSTRAINT TRIGGER accepted_quantity_consistent AFTER INSERT OR UPDATE ON ast_purchase_line DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION receiving_quantity_consistent();
 DO $$ DECLARE t text; BEGIN
- FOREACH t IN ARRAY ARRAY['part_model','ast_device_model','part_model_revision','ast_device_model_revision','ast_model_slot_template','ast_model_port_template','ast_model_standard_component','part_compatibility','ast_purchase_batch','ast_purchase_line','ast_purchase_line_component','ast_receipt','ast_receipt_item','ast_receipt_component','ast_custody_location','res_object','ast_device','part_item','ast_receipt_baseline','ast_receipt_baseline_item','part_slot_allocation','part_current_placement','ast_asset_action','part_movement_event','part_identity_event','core_attachment','ast_command_receipt'] LOOP
+ FOREACH t IN ARRAY ARRAY['part_model','ast_device_model','part_model_revision','ast_device_model_revision','ast_model_standard_component','part_compatibility','ast_purchase_batch','ast_purchase_line','ast_purchase_line_component','ast_receipt','ast_receipt_item','ast_receipt_component','ast_custody_location','res_object','ast_device','part_item','ast_receipt_baseline','ast_receipt_baseline_item','part_slot_allocation','part_current_placement','ast_asset_action','part_movement_event','part_identity_event','core_attachment','ast_command_receipt'] LOOP
   EXECUTE format('ALTER TABLE %I ADD CONSTRAINT version_positive CHECK(version>0)',t);
  END LOOP;
  FOREACH t IN ARRAY ARRAY['ast_receipt_item','ast_receipt_component','ast_device','part_item'] LOOP

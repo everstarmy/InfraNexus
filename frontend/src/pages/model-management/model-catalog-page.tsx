@@ -10,14 +10,14 @@ import {
   type ColumnDef,
 } from "@/components/data-table"
 import { useConfirm } from "@/components/common/confirm-dialog"
+import { ManufacturerPicker } from "@/components/common/company-picker"
 import { PageHeader } from "@/components/common/page-header"
 import {
   AssetStatusBadge,
-  filterManufacturers,
   formatSpecSummary,
   labelComponentKind,
   labelDeviceCategory,
-  useCompanyOptions,
+  useCompanyNames,
   useReceivingMetadata,
 } from "@/components/receiving/receiving-meta"
 import { ReceivingHistorySheet } from "@/components/receiving/receiving-history-sheet"
@@ -82,18 +82,6 @@ export function ModelCatalogPage({ mode }: { mode: CatalogMode }) {
   const debouncedSearch = useDebouncedValue(search.trim(), 250)
 
   const metadataQuery = useReceivingMetadata(canRead)
-  const companiesQuery = useCompanyOptions(canRead)
-  const manufacturers = useMemo(
-    () => filterManufacturers(companiesQuery.data?.data.items ?? []),
-    [companiesQuery.data],
-  )
-  const manufacturerMap = useMemo(() => {
-    const map = new Map<string, string>()
-    for (const c of companiesQuery.data?.data.items ?? []) {
-      map.set(c.id, c.name)
-    }
-    return map
-  }, [companiesQuery.data])
 
   const queryParams = useMemo(
     () => ({
@@ -113,6 +101,12 @@ export function ModelCatalogPage({ mode }: { mode: CatalogMode }) {
     queryFn: ({ signal }) => service.list(queryParams, signal),
     enabled: canRead,
   })
+
+  const manufacturerIds = useMemo(
+    () => (listQuery.data?.data.items ?? []).map((item) => item.manufacturer_id),
+    [listQuery.data],
+  )
+  const manufacturerMap = useCompanyNames(manufacturerIds, canRead)
 
   const statusMutation = useMutation({
     mutationFn: ({ record, nextStatus }: { record: CatalogModelDTO; nextStatus: number }) =>
@@ -318,7 +312,7 @@ export function ModelCatalogPage({ mode }: { mode: CatalogMode }) {
         description={
           isComponent
             ? "维护可追踪组件型号及规格版本，已发布版本供设备标配与采购到货使用。"
-            : "维护设备型号、机架形态、槽位/端口模板与标配兼容清单。"
+            : "维护设备型号、机架形态、标配与兼容清单。"
         }
         icon={isComponent ? Cpu : Server}
         actions={
@@ -363,21 +357,16 @@ export function ModelCatalogPage({ mode }: { mode: CatalogMode }) {
           isRefreshing={listQuery.isFetching}
           searchTrailing={
             <div className="flex flex-wrap items-center gap-2">
-              <NativeSelect
+              <ManufacturerPicker
                 aria-label="按制造商筛选"
-                value={manufacturerFilter}
-                onChange={(e) => {
-                  setManufacturerFilter(e.target.value)
+                emptyOptionLabel="全部制造商"
+                className="w-48"
+                value={manufacturerFilter === "all" ? null : manufacturerFilter}
+                onChange={(val) => {
+                  setManufacturerFilter(val ?? "all")
                   setPagination((p) => ({ ...p, pageIndex: 0 }))
                 }}
-              >
-                <NativeSelectOption value="all">全部制造商</NativeSelectOption>
-                {manufacturers.map((m) => (
-                  <NativeSelectOption key={m.id} value={m.id}>
-                    {m.name}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+              />
 
               <NativeSelect
                 aria-label={isComponent ? "按组件类别筛选" : "按设备类别筛选"}
@@ -416,7 +405,6 @@ export function ModelCatalogPage({ mode }: { mode: CatalogMode }) {
         mode={mode}
         target={formTarget}
         onOpenChange={(open) => !open && setFormTarget(null)}
-        manufacturers={manufacturers}
         typeOptions={typeOptions}
         onSuccess={(created) => {
           queryClient.invalidateQueries({ queryKey: allKey })
@@ -447,14 +435,12 @@ function ModelFormDialog({
   mode,
   target,
   onOpenChange,
-  manufacturers,
   typeOptions,
   onSuccess,
 }: {
   mode: CatalogMode
   target: CatalogModelDTO | "new" | null
   onOpenChange: (open: boolean) => void
-  manufacturers: Array<{ id: string; name: string }>
   typeOptions: string[]
   onSuccess: (record?: CatalogModelDTO) => void
 }) {
@@ -472,7 +458,7 @@ function ModelFormDialog({
   useEffect(() => {
     if (!target) return
     if (isNew) {
-      setManufacturerId(manufacturers[0]?.id ?? "")
+      setManufacturerId("")
       setName("")
       setCode("")
       setKindOrCategory(typeOptions[0] ?? "")
@@ -485,7 +471,7 @@ function ModelFormDialog({
       setKindOrCategory((isComponent ? editing.kind : editing.category) ?? "")
       setDescription(editing.description ?? "")
     }
-  }, [target, isNew, editing, isComponent, manufacturers, typeOptions])
+  }, [target, isNew, editing, isComponent, typeOptions])
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -564,19 +550,14 @@ function ModelFormDialog({
               <Label htmlFor="model-manufacturer" className="text-xs">
                 制造商 *
               </Label>
-              <NativeSelect
+              <ManufacturerPicker
                 id="model-manufacturer"
+                status={1}
+                allowClear={false}
                 disabled={!isNew || mutation.isPending}
-                value={manufacturerId}
-                onChange={(e) => setManufacturerId(e.target.value)}
-              >
-                <NativeSelectOption value="">请选择制造商</NativeSelectOption>
-                {manufacturers.map((m) => (
-                  <NativeSelectOption key={m.id} value={m.id}>
-                    {m.name}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+                value={manufacturerId || null}
+                onChange={(val) => setManufacturerId(val ?? "")}
+              />
             </div>
 
             <div className="col-span-12 sm:col-span-6 space-y-1.5">
@@ -585,6 +566,7 @@ function ModelFormDialog({
               </Label>
               <NativeSelect
                 id="model-type"
+                className="w-full"
                 disabled={!isNew || mutation.isPending}
                 value={kindOrCategory}
                 onChange={(e) => setKindOrCategory(e.target.value)}

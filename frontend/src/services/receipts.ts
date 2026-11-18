@@ -79,7 +79,6 @@ export interface ReceiptComponentDTO {
   part_model_revision_id: string
   serial_number: string | null
   initial_placement: PlacementKind
-  slot_key: string | null
   custody_location_id: string | null
 }
 
@@ -147,12 +146,11 @@ export interface ReceiptComponentCreateInput {
   quantity: number
   initial_placement: PlacementKind
   location: AssetLocationInput | null
-  units?: Array<{ serial_number: string | null; slot_key: string | null }>
+  units?: Array<{ serial_number: string | null }>
 }
 
 export interface ReceiptComponentUpdateInput {
   serial_number: string | null
-  slot_key: string | null
   initial_placement: PlacementKind
   location: AssetLocationInput | null
 }
@@ -263,8 +261,10 @@ export const receiptsService = {
     api.delete(`/receipts/${id}/items/${itemId}/photos/${photoId}`, {
       params: { expected_version: expectedVersion },
     }) as Promise<Envelope<{ receipt_version: number }>>,
-  preview: (id: string) =>
-    api.post(`/receipts/${id}/preview`, {}) as Promise<Envelope<ReceiptPreviewDTO>>,
+  preview: (id: string, expectedVersion: number) =>
+    api.post(`/receipts/${id}/preview`, {
+      expected_version: expectedVersion,
+    }) as Promise<Envelope<ReceiptPreviewDTO>>,
   complete: (id: string, expectedVersion: number, idempotencyKey: string) =>
     api.post(
       `/receipts/${id}/complete`,

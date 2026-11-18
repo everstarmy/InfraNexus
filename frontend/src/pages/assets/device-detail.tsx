@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/common/page-header"
 import {
   AssetStatusBadge,
   formatSpecSummary,
-  useCompanyOptions,
+  useCompanyNames,
   useReceivingMetadata,
 } from "@/components/receiving/receiving-meta"
 import { ReceivingHistorySheet } from "@/components/receiving/receiving-history-sheet"
@@ -44,12 +44,6 @@ export default function DeviceAssetDetailPage() {
   const [historyOpen, setHistoryOpen] = useState(false)
 
   const metadataQuery = useReceivingMetadata(canRead)
-  const companiesQuery = useCompanyOptions(canRead)
-  const companyMap = useMemo(() => {
-    const m = new Map<string, string>()
-    for (const c of companiesQuery.data?.data.items ?? []) m.set(c.id, c.name)
-    return m
-  }, [companiesQuery.data])
 
   const deviceQuery = useQuery({
     queryKey: queryKeys.assetDevice(id),
@@ -154,6 +148,10 @@ export default function DeviceAssetDetailPage() {
   })
 
   const device = deviceQuery.data?.data
+  const companyMap = useCompanyNames(
+    [device?.manufacturer_id, device?.supplier_id],
+    canRead,
+  )
   const original = originalQuery.data?.data
   const originalItems = originalItemsQuery.data?.data.items ?? []
   const currentSummary = currentSummaryQuery.data?.data

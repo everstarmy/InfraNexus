@@ -70,34 +70,25 @@ metadata 的 data：`spec_schemas` 按组件 kind 或统一 device 键返回 sch
 | GET `C/:id/history` | 分页审计，独立 history 权限 |
 | GET `C/:id/revisions` | 分页版本，支持 state=draft/published |
 | POST `C/:id/revisions` | from_revision_id?；有值复制该模型版本为新草稿，无值创建空草稿；返回 revision_id/revision_no/version |
-| GET `C/:id/revisions/:revisionID` | 完整版本及模板子项、兼容关系；设备单版本模板上限 4096 项 |
+| GET `C/:id/revisions/:revisionID` | 完整版本。设备配置版本含标配明细，上限 4096 项 |
 | PUT `C/:id/revisions/:revisionID` | expected_version + 完整 data，原子替换草稿配置；保留已有子项 ID，新增子项不传 ID |
 | POST `C/:id/revisions/:revisionID/publish` | expected_version；整体校验并冻结，返回已发布版本 |
 | DELETE `C/:id/revisions/:revisionID` | expected_version；只删未引用草稿，不回收已分配 revision_no |
 
 组件版本 data：`{tracking_mode:"individual",unit:"piece",spec:{schema_version:1,...}}`。
 
-设备版本 data：`{mounting_type,height_u,rated_power_w,spec,slots,ports,standard_components,compatibilities}`。子项 API 使用稳定 slot_key 引用槽位，不要求前端知道新槽位数据库 ID；服务端同事务解析并持久化 FK。spec/schema、字段长度与兼容规则见领域文档。
+设备配置草稿 data：`{name,description,standard_components}`。标配明细引用组件型号版本，必须已在设备型号的兼容清单中。复制配置只复制说明和标配。
 
-设备版本示例（省略外壳）：
+设备型号共享 API（前缀 `/model-management/device-models/:id`）：
 
-```json
-{
-  "expected_version": 1,
-  "data": {
-    "mounting_type": "rack",
-    "height_u": 2,
-    "rated_power_w": 800,
-    "spec": {"schema_version": 1},
-    "slots": [{"stable_key": "DIMM_A1", "name": "内存槽 A1", "kind": "memory", "interface": "DDR5", "form_factor": null, "position": {"schema_version": 1}}],
-    "ports": [{"stable_key": "MGMT_01", "name": "管理口", "protocol": "ethernet", "connector": "RJ45", "speed_mbps": 1000, "source_kind": "fixed", "slot_key": null}],
-    "standard_components": [{"part_model_revision_id": "<memory-revision-id>", "slot_key": "DIMM_A1", "quantity": 1, "required": true}],
-    "compatibilities": [{"part_model_revision_id": "<memory-revision-id>", "slot_key": "DIMM_A1", "status": "confirmed", "evidence_note": "厂商兼容清单版本 1"}]
-  }
-}
-```
+| 方法与路径 | 请求/返回 |
+| --- | --- |
+| GET 型号详情 | 返回 `physical_spec`，未设置时省略。 |
+| PUT `/physical-spec` | `expected_version` + `data{mounting_type,height_u,rated_power_w,spec}`。首个配置发布前可保存，发布后返回 409。 |
+| GET `/compatibilities` | 分页读取型号级已确认兼容记录，含组件版本、验证依据及确认人/时间。 |
+| POST `/compatibilities` | `{part_model_revision_id,evidence_note}`，携带 Idempotency-Key。须引用已发布且可用的组件版本，验证依据必填。确认人和时间由服务端记录。重复添加返回 409。 |
 
-confirmed_by/at 由本次有发布权限的操作者发布时记录；草稿保存者不能伪造确认人。position v1 仅允许 side?（front/rear/internal）、row?、column?，行列为非负整数；未知可省略。
+新追加的兼容记录立即供该型号下各配置选用，既有标配及到货单的计划明细保持原样。编辑规格和追加兼容项沿用设备型号操作权限。此版按空库重建，不提供旧结构数据迁移。
 
 ## 4. 到货单 API
 
@@ -116,7 +107,7 @@ confirmed_by/at 由本次有发布权限的操作者发布时记录；草稿保�
 | POST `/arrival-orders/:id/cancel` | expected_version、reason；无成功验收资产且无活动草稿 |
 | GET `/arrival-orders/:id/history` | 分页操作审计 |
 
-expected_components 每项为 `{id?,part_model_revision_id,slot_key?,quantity,required}`；完整替换，空数组合法。对已有项以 ID 匹配，不按数组序号匹配。行写入返回 `{line,order_version}`；命令和主信息写入返回订单详情。订单不提供通用 DELETE，误建使用 cancel 留痕。
+expected_components 每项为 `{id?,part_model_revision_id,quantity,required}`；完整替换，空数组合法。对已有项以 ID 匹配，不按数组序号匹配。行写入返回 `{line,order_version}`；命令和主信息写入返回订单详情。订单不提供通用 DELETE，误建使用 cancel 留痕。
 
 供应商、型号停用或计划配置不兼容时 open 拒绝。planned_quantity 为 1～10000；单张订单最大 1000 行，超限另建单。订单量不受单次验收 50 台限制。
 
@@ -128,14 +119,14 @@ expected_components 每项为 `{id?,part_model_revision_id,slot_key?,quantity,re
 | POST `/receipts` | purchase_batch_id、note?；订单必须 open，创建空 draft |
 | GET `/receipts/:id` | 主信息、version、设备/组件/判定数量、limits、allowed_actions、完成结果摘要（若有） |
 | PUT `/receipts/:id` | expected_version + data{note} |
-| GET `/receipts/:id/items` | 分页设备草稿，包含图片摘要、组件数量、校验摘要；不内嵌全部组件 |
+| GET `/receipts/:id/items` | 分页设备草稿，包含已保存的 location 和 receipt_version；未选择保管位置时 location 为 null |
 | POST `/receipts/:id/items` | expected_version、purchase_line_id、serial_number?、configuration_source="order"；创建一台草稿并展开每台计划组件，返回 item/receipt_version |
 | GET `/receipts/:id/items/:itemID` | 逐台详情及 receipt_version，含 location、inspection_result、configuration_confirmed、图片摘要和差异汇总 |
 | PUT `/receipts/:id/items/:itemID` | expected_version + data{serial_number,location,inspection_result,inspected_at,difference_reason,reject_reason,configuration_confirmed} |
 | DELETE `/receipts/:id/items/:itemID` | expected_version；只删草稿项及其草稿组件，解除草稿附件关联；不删除已冻结证据 |
 | GET `/receipts/:id/items/:itemID/components` | 分页组件草稿，支持 kind、serial_status=known/missing、placement_kind |
 | POST `/receipts/:id/items/:itemID/components` | 批量按数量添加组件草稿，见下方示例 |
-| PATCH `/receipts/:id/items/:itemID/components/:componentID` | expected_version + data，可改 serial_number、slot_key、initial_placement、location；型号错误删旧项后新增，不偷换草稿身份 |
+| PATCH `/receipts/:id/items/:itemID/components/:componentID` | expected_version + data，可改 serial_number、initial_placement、location；型号错误删旧项后新增，不偷换草稿身份 |
 | DELETE `/receipts/:id/items/:itemID/components/:componentID` | expected_version；只删草稿组件 |
 | POST `/receipts/:id/preview` | expected_version；只读预检，不修改版本、不预占资源 |
 | POST `/receipts/:id/complete` | expected_version；原子验收归档及生成实物 |
@@ -160,7 +151,7 @@ location 请求统一为 `{warehouse_id:"<uuid>",bin_id:null}` 或 `{warehouse_i
 }
 ```
 
-可额外传 units，长度必须等于 quantity，每项 `{serial_number:null,slot_key:null}`。不传 units 时服务端生成 quantity 个未知 SN/槽位的草稿组件，不复制相同序列号。响应 `{items:[{id,part_model_revision_id,serial_number,slot_key,initial_placement,location}],receipt_version}`，每项 id 稳定；数量上限 min(512,剩余单批组件额度)。修改时以返回 ID 定位，补录 SN 不依赖数组顺序。
+可额外传 units，长度必须等于 quantity，每项 `{serial_number:null}`。不传 units 时服务端生成 quantity 个未知 SN的草稿组件，不复制相同序列号。响应 `{items:[{id,part_model_revision_id,serial_number,initial_placement,location}],receipt_version}`，每项 id 稳定；数量上限 min(512,剩余单批组件额度)。修改时以返回 ID 定位，补录 SN 不依赖数组顺序。
 
 保存逐台验收信息示例：
 
@@ -179,7 +170,7 @@ location 请求统一为 `{warehouse_id:"<uuid>",bin_id:null}` 或 `{warehouse_i
 }
 ```
 
-inspection_result=reject 时必须给 reject_reason；pending 允许保存不完整数据。最终 pass/reject 均要求 inspected_at，不能晚于服务端当前时间。草稿保存仍校验类型、已知 SN 格式、有效父子关系、槽位重复等，不把所有错误推迟到 complete。
+inspection_result=reject 时必须给 reject_reason；pending 允许保存不完整数据。最终 pass/reject 均要求 inspected_at，不能晚于服务端当前时间。草稿保存仍校验类型、已知 SN 格式、有效父子关系等，不把所有错误推迟到 complete。
 
 扫码输入也走新增/编辑草稿：相同 Idempotency-Key 重试返回原 item；不同键录入本草稿已有 SN 返回 SERIAL_CONFLICT 及 existing_item_id，前端定位已有项。不同草稿中的重复已知 SN 可预警，最终由提交唯一约束裁决。
 
@@ -215,7 +206,7 @@ preview 返回 HTTP 200 的业务校验报告；请求版本已过期则 HTTP 40
 
 以上仅展示 summary 计数字段和一条提示；实际 summary 使用 ReceiptResult 结构，warnings 按组件逐条返回。
 
-缺组件 SN、已确认装机但槽位未知是提示，不阻止验收。实际与计划差异必须已填写原因且满足兼容性才可提交。所有 pending 判定、缺设备 SN、缺照片、缺位置、不兼容、超收均为 errors。
+缺组件 SN 是提示，不阻止验收。实际与计划差异必须已填写原因且满足兼容性才可提交。所有 pending 判定、缺设备 SN、缺照片、缺位置、不兼容、超收均为 errors。
 
 complete 只提交 `{expected_version:9}`，不让前端重复上传一整份已保存配置。服务端完整重检，不能信任 can_complete。成功 data：
 
@@ -286,7 +277,7 @@ SN 补录示例：
 | 409 / 409001 | ORDER_QUANTITY_EXCEEDED | 返回 line_id、remaining_quantity，请用户调整本批 |
 | 409 / 409001 | SERIAL_CONFLICT | 标明 item/component、字段；只有具备目标读取权限时返回 existing_resource_id |
 | 409 / 409001 | REFERENCE_DISABLED、MODEL_NOT_PUBLISHED、RESOURCE_REFERENCED | 提示停用/未发布/被引用原因 |
-| 409 / 409001 | INCOMPATIBLE_COMPONENT、SLOT_OCCUPIED | 定位组件/槽位，不能强行跳过 |
+| 409 / 409001 | INCOMPATIBLE_COMPONENT | 定位组件，不能强行跳过 |
 | 409 / 409001 | EVIDENCE_REQUIRED、LOCATION_REQUIRED、CONFIGURATION_UNCONFIRMED、INSPECTION_PENDING、DIFFERENCE_REASON_REQUIRED | 返回逐项问题，与 preview 同结构 |
 | 409 / 409001 | IMMUTABLE_RECORD、SERIAL_CORRECTION_REQUIRED | 不开放普通修改入口 |
 | 413 / 413000 | UPLOAD_TOO_LARGE | 缩小图片；实现时登记领域常量 |
@@ -338,12 +329,12 @@ preview 对应 receipts:complete API 权限。metadata 对应 asset-management:r
 
 ## 12. 实际响应补充
 
-- 模型版本统一返回 model_id 和 id；槽位/端口模板输出 device_model_revision_id，底层列为 revision_id。模型列表/详情另含 latest_published_revision。
+- 模型版本统一返回 model_id 和 id。模型列表/详情另含 latest_published_revision。
 - 验收项和组件草稿的 id 仅为草稿身份；结果接口中的 device_id、组件实物接口中的 id 才是最终实物身份。
 - 当前配置明细每条是安装关系（id 为 allocation ID、part_item_id 为组件 ID），当前组件信息放在 part 对象。原始明细的 snapshot 是冻结信息，current_identity 是可选的当前身份补充。
 - 上传图片响应直接包含附件 id（用作后续 attachmentID）、detected_mime、size_bytes、sha256、content_url 和 receipt_version；不返回图片字节。photos 列表返回相同元数据。
 - API 路径中的 childID 是对应 revisionID/lineID，componentID 在 photos 路径表示附件 ID；这些是路由模板参数名，不影响实际 URL。
-- 本批组件 PATCH 的 data 是该组件可编辑字段的完整对象（serial_number、slot_key、initial_placement、location），未提供必要的放置方式会被拒绝。前端先读取当前值再提交完整对象。
+- 本批组件 PATCH 的 data 是该组件可编辑字段的完整对象（serial_number、initial_placement、location），未提供必要的放置方式会被拒绝。前端先读取当前值再提交完整对象。
 - 预检响应 data.summary使用 accepted_device_count、rejected_device_count、created_part_count；逐项 errors/warnings 含 item_id、component_id、field、reason、message。缺少组件序列号按实物逐条提示。
 
 ## 13. 设备配置版本选用
@@ -355,6 +346,6 @@ preview 对应 receipts:complete API 权限。metadata 对应 asset-management:r
 | GET `/model-management/device-models/:id/revisions` | 分页，支持 `state`、`status=1/2`、`selectable=true`。选用时只返回所属型号及厂商可用、已发布且启用的版本，列表含名称、说明和标配明细。 |
 | PUT `/model-management/device-models/:id/revisions/:childID` | 版本草稿的 `data` 支持 `name`（必有值，最多 128 字节）和 `description`（最多 1024 字节）。省略时保留原值。新草稿与迁移的已有版本默认以版本号命名。 |
 | PATCH `/model-management/device-models/:id/revisions/:childID/status` | 请求 `{ "expected_version": 3, "status": 2 }`。仅已发布版本可启停，1 启用、2 停用；返回版本详情。沿用 `model-management:device-models:status`。 |
-| GET `/model-management/device-models/:id/revisions/:childID/compatible-components` | 分页，支持 `slot_key`、`kind`、`search`（组件名称或料号）。返回已确认兼容的组件型号版本、规格、可用槽位 `slot_keys` 和是否可不指定槽位 `allows_unassigned`。沿用 `model-management:device-models:read`。 |
+| GET `/model-management/device-models/:id/revisions/:childID/compatible-components` | 分页，支持 `kind`、`search`（组件名称或料号）。返回已确认兼容的组件型号版本、规格。沿用 `model-management:device-models:read`。 |
 
-指定槽位时，候选须适用于该槽位。省略槽位时，候选至少有一个可用槽位，或允许不指定槽位；前端依据返回值引导选择。保存到货行仍逐项校验兼容性。停用版本只禁止新到货明细选用，已有明细仍可查看和继续执行。已发布版本的名称、说明和配置内容仍不可变。
+兼容候选根据设备配置归属的型号读取共享清单。保存到货行仍逐项校验兼容性。停用版本只禁止新到货明细选用，已有明细仍可查看和继续执行。已发布版本的名称、说明和配置内容仍不可变。

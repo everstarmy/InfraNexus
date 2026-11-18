@@ -57,13 +57,6 @@ export interface AssetSpec {
   [key: string]: unknown
 }
 
-export interface AssetPosition {
-  schema_version: number
-  side?: string | null
-  row?: number | null
-  column?: number | null
-}
-
 export interface AssetLocation {
   warehouse_id: string
   bin_id: string | null
@@ -104,6 +97,25 @@ export interface AssetActionDTO {
 export interface ReferenceCountDTO {
   resource: string
   count: number
+}
+
+export const BYTES_PER_GB = 1024 * 1024 * 1024
+export const CAPACITY_GB_PRESETS = [4, 8, 16, 32, 64, 128, 256, 512] as const
+
+export function gbToBytes(gb: number): number | null {
+  if (!Number.isFinite(gb)) return null
+  return Math.round(gb * BYTES_PER_GB)
+}
+
+export function bytesToGB(bytes?: number | null): number | null {
+  if (bytes === undefined || bytes === null || !Number.isFinite(bytes)) return null
+  return bytes / BYTES_PER_GB
+}
+
+export function formatBytesAsGBInput(bytes?: number | null): string {
+  const gb = bytesToGB(bytes)
+  if (gb === null) return ""
+  return Number.isInteger(gb) ? String(gb) : String(Number(gb.toFixed(4)))
 }
 
 export function createIdempotencyKey(prefix = "web"): string {

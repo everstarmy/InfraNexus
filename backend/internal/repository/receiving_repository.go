@@ -55,8 +55,6 @@ func receivingRepositories(db *gorm.DB) domain.ReceivingRepositories {
 	return domain.ReceivingRepositories{
 		CatalogModels:        newAssetRepository[domain.CatalogModel](db, "ast_device_model"),
 		CatalogRevisions:     newAssetRepository[domain.CatalogRevision](db, "ast_device_model_revision"),
-		ModelSlots:           newAssetRepository[domain.ModelSlot](db, "ast_model_slot_template"),
-		ModelPorts:           newAssetRepository[domain.ModelPort](db, "ast_model_port_template"),
 		ModelComponents:      newAssetRepository[domain.ModelComponent](db, "ast_model_standard_component"),
 		ModelCompatibilitys:  newAssetRepository[domain.ModelCompatibility](db, "part_compatibility"),
 		ArrivalOrders:        newAssetRepository[domain.ArrivalOrder](db, "ast_purchase_batch"),

@@ -67,6 +67,7 @@ export function ModelRevisionShell({
   onPublishRevision,
   onToggleRevisionStatus,
   onOpenHistory,
+  modelContent,
   children,
 }: {
   backUrl: string
@@ -96,6 +97,7 @@ export function ModelRevisionShell({
   onPublishRevision: (rev: CatalogRevisionDTO) => void
   onToggleRevisionStatus?: (rev: CatalogRevisionDTO, nextStatus: number) => void
   onOpenHistory: () => void
+  modelContent?: React.ReactNode
   children: React.ReactNode
 }) {
   const navigate = useNavigate()
@@ -149,13 +151,15 @@ export function ModelRevisionShell({
         onDismiss={onDismissConflict}
       />
 
+      {modelContent}
+
       {loading ? (
         <div className="flex h-56 items-center justify-center rounded-xl border bg-card">
           <Spinner className="size-6 text-muted-foreground" />
         </div>
       ) : (
         <div className="grid grid-cols-12 gap-4 md:gap-6">
-          <div className="col-span-12 lg:col-span-3 space-y-4">
+          <div className="col-span-12 lg:col-span-4 xl:col-span-3 2xl:col-span-2 space-y-4">
             <Card>
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm">版本列表</CardTitle>
@@ -201,7 +205,7 @@ export function ModelRevisionShell({
             </Card>
           </div>
 
-          <div className="col-span-12 lg:col-span-9 space-y-4">
+          <div className="col-span-12 lg:col-span-8 xl:col-span-9 2xl:col-span-10 space-y-4">
             {selectedRevision ? (
               <Card>
                 <CardHeader className="border-b pb-4">

@@ -370,7 +370,7 @@ function ReceiptCreateDialog({
         >
           <div className="space-y-1.5">
             <Label className="text-xs">开放收货中的到货单 *</Label>
-            <NativeSelect value={orderId} onChange={(e) => setOrderId(e.target.value)}>
+            <NativeSelect className="w-full" value={orderId} onChange={(e) => setOrderId(e.target.value)}>
               <NativeSelectOption value="">请选择到货单</NativeSelectOption>
               {openOrders.map((o) => (
                 <NativeSelectOption key={o.id} value={o.id}>

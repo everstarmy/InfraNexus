@@ -16,8 +16,6 @@ var receivingSchema string
 func migrateReceiving(tx *gorm.DB) error {
 	if err := tx.AutoMigrate(&domain.CatalogModel{},
 		&domain.CatalogRevision{},
-		&domain.ModelSlot{},
-		&domain.ModelPort{},
 		&domain.ModelComponent{},
 		&domain.ModelCompatibility{},
 		&domain.ArrivalOrder{},

@@ -5,7 +5,7 @@ import { Save } from "lucide-react"
 import { useConfirm } from "@/components/common/confirm-dialog"
 import {
   labelComponentKind,
-  useCompanyOptions,
+  useCompanyName,
   useReceivingMetadata,
 } from "@/components/receiving/receiving-meta"
 import { ReceivingHistorySheet } from "@/components/receiving/receiving-history-sheet"
@@ -15,9 +15,8 @@ import {
   validateSpecAgainstSchema,
 } from "@/components/receiving/spec-schema-editor"
 import type { VersionConflictState } from "@/components/receiving/version-conflict-alert"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { getErrorMessage, getReceivingError, isVersionConflict } from "@/lib/api-error"
 import { notify } from "@/lib/notify"
 import { queryKeys } from "@/lib/query-keys"
@@ -53,7 +52,6 @@ export default function ComponentModelDetailPage() {
   const [historyOpen, setHistoryOpen] = useState(false)
 
   const metadataQuery = useReceivingMetadata(canRead)
-  const companiesQuery = useCompanyOptions(canRead)
 
   const modelQuery = useQuery({
     queryKey: queryKeys.componentModel(id),
@@ -101,10 +99,10 @@ export default function ComponentModelDetailPage() {
   const model = modelQuery.data?.data
   const schema = model?.kind ? metadataQuery.data?.data.spec_schemas[model.kind] : undefined
 
-  const manufacturerName = useMemo(() => {
-    if (!model) return "—"
-    return companiesQuery.data?.data.items.find((c) => c.id === model.manufacturer_id)?.name ?? model.manufacturer_id
-  }, [companiesQuery.data, model])
+  const manufacturerQuery = useCompanyName(model?.manufacturer_id, canRead)
+  const manufacturerName = model
+    ? (manufacturerQuery.data?.data.name ?? model.manufacturer_id)
+    : "—"
 
   const createRevisionMutation = useMutation({
     mutationFn: (fromRevisionId: string | null) =>
@@ -249,19 +247,28 @@ export default function ComponentModelDetailPage() {
       >
         {selectedRevision && (
           <div className="space-y-5">
-            <div className="grid grid-cols-12 gap-4">
-              <div className="col-span-12 sm:col-span-6 space-y-1.5">
-                <Label className="text-xs">追踪模式 (Tracking Mode)</Label>
-                <Input value="individual（逐件实物追踪）" disabled />
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/20 px-4 py-2.5 text-xs">
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+                <div className="inline-flex items-center gap-2">
+                  <span className="text-muted-foreground">追踪模式</span>
+                  <Badge variant="secondary" className="font-normal">
+                    {selectedRevision.tracking_mode || "individual"} · 逐件实物追踪
+                  </Badge>
+                </div>
+                <div className="inline-flex items-center gap-2">
+                  <span className="text-muted-foreground">计量单位</span>
+                  <Badge variant="secondary" className="font-normal">
+                    {selectedRevision.unit || "piece"} · 件
+                  </Badge>
+                </div>
               </div>
-              <div className="col-span-12 sm:col-span-6 space-y-1.5">
-                <Label className="text-xs">计量单位 (Unit)</Label>
-                <Input value="piece（件）" disabled />
-              </div>
+              <span className="text-muted-foreground">
+                {isDraft ? "草稿阶段可编辑并保存规格参数" : "已发布版本规格参数永久只读"}
+              </span>
             </div>
 
             <div className="space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-medium">组件规格参数（{labelComponentKind(model?.kind)}）</h3>
                 {isDraft && canUpdateRev && (
                   <Button
@@ -285,6 +292,7 @@ export default function ComponentModelDetailPage() {
               {isDraft ? (
                 <SpecSchemaEditor
                   schema={schema}
+                  kind={model?.kind}
                   value={specDraft}
                   disabled={!canUpdateRev || saveMutation.isPending}
                   onChange={(next) => {

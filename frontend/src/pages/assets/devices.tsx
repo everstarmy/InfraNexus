@@ -9,12 +9,11 @@ import {
   createActionsColumn,
   type ColumnDef,
 } from "@/components/data-table"
+import { ManufacturerPicker, SupplierPicker } from "@/components/common/company-picker"
 import { PageHeader } from "@/components/common/page-header"
 import {
   AssetStatusBadge,
-  filterManufacturers,
-  filterSuppliers,
-  useCompanyOptions,
+  useCompanyNames,
 } from "@/components/receiving/receiving-meta"
 import { ReceivingHistorySheet } from "@/components/receiving/receiving-history-sheet"
 import { Input } from "@/components/ui/input"
@@ -46,21 +45,6 @@ export default function DeviceAssetsPage() {
 
   const debouncedSearch = useDebouncedValue(search.trim(), 250)
   const debouncedReceiptId = useDebouncedValue(sourceReceiptId.trim(), 250)
-
-  const companiesQuery = useCompanyOptions(canRead)
-  const manufacturers = useMemo(
-    () => filterManufacturers(companiesQuery.data?.data.items ?? []),
-    [companiesQuery.data],
-  )
-  const suppliers = useMemo(
-    () => filterSuppliers(companiesQuery.data?.data.items ?? []),
-    [companiesQuery.data],
-  )
-  const companyMap = useMemo(() => {
-    const map = new Map<string, string>()
-    for (const c of companiesQuery.data?.data.items ?? []) map.set(c.id, c.name)
-    return map
-  }, [companiesQuery.data])
 
   const deviceModelsQuery = useQuery({
     queryKey: queryKeys.deviceModels({ page: 1, page_size: 100 }),
@@ -105,6 +89,15 @@ export default function DeviceAssetsPage() {
     queryFn: ({ signal }) => assetsService.listDevices(queryParams, signal),
     enabled: canRead,
   })
+
+  const companyIds = useMemo(() => {
+    const ids: string[] = []
+    for (const d of listQuery.data?.data.items ?? []) {
+      ids.push(d.manufacturer_id, d.supplier_id)
+    }
+    return ids
+  }, [listQuery.data])
+  const companyMap = useCompanyNames(companyIds, canRead)
 
   const columns = useMemo<ColumnDef<AssetDeviceDTO>[]>(
     () => [
@@ -235,37 +228,27 @@ export default function DeviceAssetsPage() {
                 </NativeSelect>
               )}
 
-              <NativeSelect
+              <ManufacturerPicker
                 aria-label="按制造商筛选"
-                value={manufacturerFilter}
-                onChange={(e) => {
-                  setManufacturerFilter(e.target.value)
+                emptyOptionLabel="全部制造商"
+                className="w-44"
+                value={manufacturerFilter === "all" ? null : manufacturerFilter}
+                onChange={(val) => {
+                  setManufacturerFilter(val ?? "all")
                   setPagination((p) => ({ ...p, pageIndex: 0 }))
                 }}
-              >
-                <NativeSelectOption value="all">全部制造商</NativeSelectOption>
-                {manufacturers.map((m) => (
-                  <NativeSelectOption key={m.id} value={m.id}>
-                    {m.name}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+              />
 
-              <NativeSelect
+              <SupplierPicker
                 aria-label="按供应商筛选"
-                value={supplierFilter}
-                onChange={(e) => {
-                  setSupplierFilter(e.target.value)
+                emptyOptionLabel="全部供应商"
+                className="w-44"
+                value={supplierFilter === "all" ? null : supplierFilter}
+                onChange={(val) => {
+                  setSupplierFilter(val ?? "all")
                   setPagination((p) => ({ ...p, pageIndex: 0 }))
                 }}
-              >
-                <NativeSelectOption value="all">全部供应商</NativeSelectOption>
-                {suppliers.map((s) => (
-                  <NativeSelectOption key={s.id} value={s.id}>
-                    {s.name}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+              />
 
               <NativeSelect
                 aria-label="按所在库房筛选"

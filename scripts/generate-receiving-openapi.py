@@ -97,6 +97,8 @@ def request(op):
     if op.startswith('model.'):
         component = '.component.' in op
         action = '.'.join(op.split('.')[2:])
+        if action == 'physical-spec.update': return edited(ref('DevicePhysicalSpec'))
+        if action == 'compatibilities.create': return ref('appendDeviceCompatibilityInput')
         if action == 'create':
             fields = ['manufacturer_id', 'name', 'part_no', 'kind'] if component else ['manufacturer_id', 'name', 'model_name', 'category']
             return selected('catalogInput', fields + ['description'], fields)
@@ -107,7 +109,7 @@ def request(op):
         if action == 'revisions.create':
             return obj({'from_revision_id': {**uuid, 'nullable': True}})
         if action == 'revisions.update':
-            fields = ['tracking_mode', 'unit', 'spec'] if component else ['mounting_type', 'height_u', 'rated_power_w', 'spec', 'slots', 'ports', 'standard_components', 'compatibilities']
+            fields = ['tracking_mode', 'unit', 'spec'] if component else ['standard_components']
             return edited(selected('revisionInput', fields if component else fields + ['name', 'description'], fields))
         return command
     if op == 'order.create':
@@ -150,6 +152,8 @@ def result(op):
             return obj({'revisions': {'type':'integer'}}, ['revisions'])
         if op.endswith('.delete'):
             return obj({'deleted': {'type':'boolean'}}, ['deleted'])
+        if op == 'model.device.compatibilities.list': return page(ref('ModelCompatibility'))
+        if op == 'model.device.compatibilities.create': return ref('ModelCompatibility')
         if op == 'model.device.revisions.compatible.list': return page(ref('compatibleComponentOption'))
         if op == 'model.device.revisions.list': return page(ref('deviceRevisionOption'))
         if '.revisions.' in op:
@@ -163,7 +167,7 @@ def result(op):
     if op == 'receipt.preview': return ref('ReceiptPreview')
     if op in ('receipt.complete','receipt.result'): return ref('ReceiptResult')
     if op == 'receipt.result.items.list': return page(ref('receiptResultItem'))
-    if op == 'receipt.items.list': return page(ref('ReceiptItem'))
+    if op == 'receipt.items.list': return page(ref('receiptItemView'))
     if op == 'receipt.items.get': return ref('receiptItemView')
     if op == 'receipt.components.list': return page(ref('ReceiptComponent'))
     if op == 'receipt.photos.list': return page(ref('AssetAttachment'))
@@ -203,7 +207,7 @@ for method, path, op, permission in routes:
         elif op=='asset.devices.list': filters=['manufacturer_id','supplier_id','lifecycle_state','device_model_id','warehouse_id','source_receipt_id','search']
         elif op=='asset.components.list': filters=['part_model_id','source_device_id','current_device_id','warehouse_id','placement_kind','serial_status','search']
         elif op=='receipt.components.list': filters=['serial_status','kind','placement_kind']
-        elif op=='model.device.revisions.compatible.list': filters=['kind','slot_key','search']
+        elif op=='model.device.revisions.compatible.list': filters=['kind','search']
         elif op=='model.device.revisions.list': filters=['state','status','selectable']
         elif op.endswith('revisions.list'): filters=['state']
         if op.startswith('asset.devices.current.') or op=='asset.devices.diff': filters+=['expected_configuration_version']

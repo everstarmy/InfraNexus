@@ -1,9 +1,18 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest"
 import { getReceivingError, isNetworkOrUnknownError, isVersionConflict } from "@/lib/api-error"
-import { normalizeSpecPayload, toLocationInput, type SpecSchemaDTO } from "@/services/receiving-metadata"
+import {
+  BYTES_PER_GB,
+  CAPACITY_GB_PRESETS,
+  bytesToGB,
+  formatBytesAsGBInput,
+  gbToBytes,
+  normalizeSpecPayload,
+  toLocationInput,
+  type SpecSchemaDTO,
+} from "@/services/receiving-metadata"
 import { formatCompatibleComponentLabel, formatRevisionTitle } from "@/services/receiving-models"
-import { hasAllowedAction } from "./receiving-meta"
+import { hasAllowedAction, labelSpecField } from "./receiving-meta"
 import { validateSpecAgainstSchema } from "./spec-schema-editor"
 
 const memorySchema: SpecSchemaDTO = {
@@ -107,9 +116,18 @@ describe("Receiving domain helpers", () => {
         kind: "memory",
         revision_no: 2,
         spec: { schema_version: 1 },
-        slot_keys: ["DIMM01"],
-        allows_unassigned: false,
       }),
     ).toBe("Samsung DDR5 32G (M321R4GA3BB0) · v2")
+  })
+
+  it("converts capacity between GB input and bytes payload", () => {
+    expect(CAPACITY_GB_PRESETS).toEqual([4, 8, 16, 32, 64, 128, 256, 512])
+    expect(labelSpecField(memorySchema.fields[1])).toBe("容量 (GB)")
+    expect(gbToBytes(32)).toBe(32 * BYTES_PER_GB)
+    expect(gbToBytes(512)).toBe(512 * BYTES_PER_GB)
+    expect(bytesToGB(68719476736)).toBe(64)
+    expect(formatBytesAsGBInput(34359738368)).toBe("32")
+    expect(formatBytesAsGBInput(null)).toBe("")
+    expect(validateSpecAgainstSchema({ schema_version: 1, capacity_bytes: 0 }, memorySchema)).toContain("必须大于 0")
   })
 })

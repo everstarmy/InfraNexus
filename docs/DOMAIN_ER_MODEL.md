@@ -44,7 +44,7 @@ v1.3.2（2026-11-06）补充开发契约包并收敛重复物理字段表；v1.3
    - 数据库使用 PostgreSQL 原生 `uuid` 类型；
    - 外键使用强类型 UUID 字段关联，禁止使用自增 ID，杜绝跨库合并冲突。
 6. **强类型 JSONB 字段与元数据扩展**：
-   - 复杂结构（如型号规格、端口模板、工单执行参数、配置快照）统一使用 `gorm.io/datatypes.JSONType[T]` 强类型泛型绑定；
+   - 复杂结构（如型号规格、工单执行参数、配置快照）统一使用 `gorm.io/datatypes.JSONType[T]` 强类型泛型绑定；
    - 底层映射为 PostgreSQL 原生 `jsonb`，可使用 GIN 索引。
 7. **软删除与历史分离**：
    - 可停用字典按需软删除；资产、资源身份及已发生业务关系不得因软删除释放身份唯一性。流程状态与停用状态不以删除代替；
@@ -167,7 +167,7 @@ erDiagram
 ### 模块 2：设备台账、型号模板与资产工单
 
 #### 2.1 `ast_device_model` (设备型号模板)
-`ast_device_model` 稳定身份与 `ast_device_model_revision` 发布版本拆分，槽位/端口/标准组件/兼容关系绑定版本。字段、发布与冻结规则见 [专项设计 §4](ASSET_RECEIVING_DOMAIN.md#4-模型聚合)，仍需在实现阶段形成并验证迁移。
+`ast_device_model` 稳定身份与 `ast_device_model_revision` 发布版本拆分，标配组件绑定配置版本，形态规格和兼容清单归设备型号。字段、发布与冻结规则见 [专项设计 §4](ASSET_RECEIVING_DOMAIN.md#4-模型聚合)，仍需在实现阶段形成并验证迁移。
 
 > **复合唯一约束**：`uk_ast_model_mfr_name (manufacturer_id, model_name)`
 
@@ -239,7 +239,7 @@ erDiagram
 - `part_reservation`: `id`, `ticket_item_id`, `bucket_id`, `part_item_id?`, `quantity`, `status`, `expires_at?`, `version`。原子将可用量转预留量，领取转已领；重复取消只释放一次，已领后必须实际退回并验收。
 - `part_inventory_tx`: `id`, `action_id`, `line_no`, `part_item_id?`, `batch_id`, `from_bucket_id?`, `to_bucket_id?`, `quantity`（正数）, `tx_type`, `ticket_item_id`, `actor_id`, `effective_at`, `recorded_at`, `scope_snapshot`。`(action_id, line_no)` 唯一，追加写；内部转移两端同事务减增，外部入/出必须有收货/退厂/处置依据。
 - 数量件安装时从已领用桶转已安装桶并创建内部实物 ID，通过 `part_materialization`（库存流水、批次、实物、数量）关联；不再次扣可用桶。拆回沿用原 ID；转为逐件管理后的数量仍在同一批次守恒体系中，盘点不能重复算数量件和实物。
-- `part_compatibility`：型号/替代料/适用槽位、验证状态、证据、版本；兼容必须已确认。`part_stock_policy`：料号/库位/产权维度的安全库存阈值；`part_stocktake` 及明细：基准时刻、期间流水截止、实盘、差异和审批动作，仅用调账流水修正。
+- `part_compatibility`：设备型号/组件型号版本、验证状态、证据、版本；兼容必须已确认。`part_stock_policy`：料号/库位/产权维度的安全库存阈值；`part_stocktake` 及明细：基准时刻、期间流水截止、实盘、差异和审批动作，仅用调账流水修正。
 
 ---
 

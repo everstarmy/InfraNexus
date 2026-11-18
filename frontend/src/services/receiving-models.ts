@@ -2,44 +2,12 @@ import { api } from "./api"
 import {
   idempotencyHeaders,
   type AssetActionDTO,
-  type AssetPosition,
   type AssetSpec,
 } from "./receiving-metadata"
 import type { Envelope, PageData } from "./types"
 
 export type ModelRevisionState = "draft" | "published"
 export type MountingType = "rack" | "blade" | "standalone"
-export type PortSourceKind = "fixed" | "option_slot"
-export type CompatibilityStatus = "pending" | "confirmed" | "incompatible"
-
-export interface ModelSlotDTO {
-  id: string
-  version: number
-  created_at: string
-  updated_at: string
-  device_model_revision_id: string
-  stable_key: string
-  name: string
-  kind: string
-  interface: string | null
-  form_factor: string | null
-  position: AssetPosition
-}
-
-export interface ModelPortDTO {
-  id: string
-  version: number
-  created_at: string
-  updated_at: string
-  device_model_revision_id: string
-  stable_key: string
-  name: string
-  protocol: string
-  connector: string
-  speed_mbps: number | null
-  source_kind: PortSourceKind
-  slot_key: string | null
-}
 
 export interface ModelStandardComponentDTO {
   id: string
@@ -48,7 +16,6 @@ export interface ModelStandardComponentDTO {
   updated_at: string
   device_model_revision_id: string
   part_model_revision_id: string
-  slot_key: string | null
   quantity: number
   required: boolean
 }
@@ -58,10 +25,9 @@ export interface ModelCompatibilityDTO {
   version: number
   created_at: string
   updated_at: string
-  device_model_revision_id: string
+  device_model_id: string
   part_model_revision_id: string
-  slot_key: string | null
-  status: CompatibilityStatus
+  status: "confirmed"
   evidence_note: string
   confirmed_by?: string | null
   confirmed_at?: string | null
@@ -80,16 +46,10 @@ export interface CatalogRevisionDTO {
   state: ModelRevisionState
   tracking_mode?: string
   unit?: string
-  mounting_type?: MountingType | ""
-  height_u: number | null
-  rated_power_w: number | null
   spec: AssetSpec
   published_at: string | null
   published_by: string | null
-  slots?: ModelSlotDTO[]
-  ports?: ModelPortDTO[]
   standard_components?: ModelStandardComponentDTO[]
-  compatibilities?: ModelCompatibilityDTO[]
 }
 
 export interface CompatibleComponentOptionDTO {
@@ -101,14 +61,11 @@ export interface CompatibleComponentOptionDTO {
   kind: string
   revision_no: number
   spec: AssetSpec
-  slot_keys: string[]
-  allows_unassigned: boolean
 }
 
 export interface CompatibleComponentListParams {
   page?: number
   page_size?: number
-  slot_key?: string
   kind?: string
   search?: string
 }
@@ -121,7 +78,15 @@ export interface DeviceRevisionListParams {
   selectable?: boolean
 }
 
+export interface DevicePhysicalSpec {
+  mounting_type: MountingType
+  height_u: number | null
+  rated_power_w: number | null
+  spec: AssetSpec
+}
+
 export interface CatalogModelDTO {
+  physical_spec?: DevicePhysicalSpec | null
   id: string
   version: number
   created_at: string
@@ -158,40 +123,15 @@ export interface CatalogModelUpdateInput {
   description: string
 }
 
-export interface ModelSlotInput {
-  id?: string
-  stable_key: string
-  name: string
-  kind: string
-  interface: string | null
-  form_factor: string | null
-  position: AssetPosition
-}
-
-export interface ModelPortInput {
-  id?: string
-  stable_key: string
-  name: string
-  protocol: string
-  connector: string
-  speed_mbps: number | null
-  source_kind: PortSourceKind
-  slot_key: string | null
-}
-
 export interface ModelStandardComponentInput {
   id?: string
   part_model_revision_id: string
-  slot_key: string | null
   quantity: number
   required: boolean
 }
 
 export interface ModelCompatibilityInput {
-  id?: string
   part_model_revision_id: string
-  slot_key: string | null
-  status: CompatibilityStatus
   evidence_note: string
 }
 
@@ -204,14 +144,7 @@ export interface ComponentRevisionUpdateInput {
 export interface DeviceRevisionUpdateInput {
   name: string
   description: string
-  mounting_type: MountingType
-  height_u: number | null
-  rated_power_w: number | null
-  spec: AssetSpec
-  slots: ModelSlotInput[]
-  ports: ModelPortInput[]
   standard_components: ModelStandardComponentInput[]
-  compatibilities: ModelCompatibilityInput[]
 }
 
 export interface ModelListParams {
@@ -282,6 +215,18 @@ const baseDeviceModelsClient = createCatalogClient<DeviceModelCreateInput, Devic
 
 export const deviceModelsService = {
   ...baseDeviceModelsClient,
+  updatePhysicalSpec: (id: string, expectedVersion: number, data: DevicePhysicalSpec) =>
+    api.put(`/model-management/device-models/${id}/physical-spec`, {
+      expected_version: expectedVersion, data,
+    }) as Promise<Envelope<CatalogModelDTO>>,
+  listCompatibilities: (id: string, page: number, signal?: AbortSignal) =>
+    api.get(`/model-management/device-models/${id}/compatibilities`, {
+      params: { page, page_size: 100 }, signal,
+    }) as Promise<Envelope<PageData<ModelCompatibilityDTO>>>,
+  appendCompatibility: (id: string, data: ModelCompatibilityInput, idempotencyKey: string) =>
+    api.post(`/model-management/device-models/${id}/compatibilities`, data, {
+      headers: idempotencyHeaders(idempotencyKey),
+    }) as Promise<Envelope<ModelCompatibilityDTO>>,
   listRevisions: (id: string, params?: DeviceRevisionListParams, signal?: AbortSignal) =>
     api.get(`/model-management/device-models/${id}/revisions`, { params, signal }) as Promise<
       Envelope<PageData<CatalogRevisionDTO>>

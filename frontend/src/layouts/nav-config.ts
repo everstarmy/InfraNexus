@@ -108,7 +108,7 @@ export const navGroups: NavGroup[] = [
             url: "/model-management/device-models",
             icon: Server,
             permission: "model-management:device-models",
-            description: "服务器、存储与网络设备型号、槽位端口及兼容清单",
+            description: "服务器、存储与网络设备型号、标配和兼容清单",
           },
         ],
       },

@@ -4,7 +4,7 @@
 
 ## 已实现
 
-- 组件与设备模型档案、草稿版本、发布冻结、标准配置、槽位及兼容关系。
+- 组件与设备模型档案、草稿版本、发布冻结、型号共享形态规格与兼容清单、独立采购配置及标配。
 - 到货单及计划行、开放收货、分批逐台验收、拒收、预检和最终提交。
 - 设备 SN、JPEG/PNG 验收照片、库房/库位、实际组件配置；通过验收后按实际数量生成独立设备与组件资产。
 - 不可变原始配置、当前安装关系、当前位置、按实物 ID 比较配置差异；组件 SN 可后补，保留补录审计。
@@ -14,6 +14,8 @@
 实现导航：[领域实体](../backend/internal/domain/receiving.go)、[路由](../backend/internal/domain/receiving_routes.go)、[服务入口](../backend/internal/service/receiving_service.go)、[数据库约束](../backend/internal/bootstrap/receiving_schema.sql)、[API 契约](ASSET_RECEIVING_API.md)。
 
 ## 存储与上线边界
+
+设备型号、到货计划和验收不录入槽位或端口模板。此版调整新库迁移，由空数据库重建；设备实物的安装关系仍可承载后续运维使用的槽位信息。
 
 新增迁移 `20261114_v13_asset_receiving` 由现有启动迁移流程执行。本次仅在独立临时 PostgreSQL 中执行验证，未迁移开发或生产数据库。
 

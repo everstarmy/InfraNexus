@@ -9,12 +9,12 @@ import {
   createActionsColumn,
   type ColumnDef,
 } from "@/components/data-table"
+import { SupplierPicker } from "@/components/common/company-picker"
 import { PageHeader } from "@/components/common/page-header"
 import {
   AssetStatusBadge,
-  filterSuppliers,
   hasAllowedAction,
-  useCompanyOptions,
+  useCompanyNames,
 } from "@/components/receiving/receiving-meta"
 import { ReceivingHistorySheet } from "@/components/receiving/receiving-history-sheet"
 import { Button } from "@/components/ui/button"
@@ -66,19 +66,6 @@ export default function ArrivalOrdersPage() {
 
   const debouncedSearch = useDebouncedValue(search.trim(), 250)
 
-  const companiesQuery = useCompanyOptions(canRead)
-  const suppliers = useMemo(
-    () => filterSuppliers(companiesQuery.data?.data.items ?? []),
-    [companiesQuery.data],
-  )
-  const supplierMap = useMemo(() => {
-    const map = new Map<string, string>()
-    for (const c of companiesQuery.data?.data.items ?? []) {
-      map.set(c.id, c.name)
-    }
-    return map
-  }, [companiesQuery.data])
-
   const queryParams = useMemo(
     () => ({
       search: debouncedSearch || undefined,
@@ -97,6 +84,12 @@ export default function ArrivalOrdersPage() {
     queryFn: ({ signal }) => arrivalOrdersService.list(queryParams, signal),
     enabled: canRead,
   })
+
+  const supplierIds = useMemo(
+    () => (listQuery.data?.data.items ?? []).map((item) => item.supplier_id),
+    [listQuery.data],
+  )
+  const supplierMap = useCompanyNames(supplierIds, canRead)
 
   const launchReceiptMutation = useMutation({
     mutationFn: (order: ArrivalOrderDTO) =>
@@ -271,21 +264,16 @@ export default function ArrivalOrdersPage() {
                 <NativeSelectOption value="canceled">已取消 (canceled)</NativeSelectOption>
               </NativeSelect>
 
-              <NativeSelect
+              <SupplierPicker
                 aria-label="按供应商筛选"
-                value={supplierFilter}
-                onChange={(e) => {
-                  setSupplierFilter(e.target.value)
+                emptyOptionLabel="全部供应商"
+                className="w-48"
+                value={supplierFilter === "all" ? null : supplierFilter}
+                onChange={(val) => {
+                  setSupplierFilter(val ?? "all")
                   setPagination((p) => ({ ...p, pageIndex: 0 }))
                 }}
-              >
-                <NativeSelectOption value="all">全部供应商</NativeSelectOption>
-                {suppliers.map((s) => (
-                  <NativeSelectOption key={s.id} value={s.id}>
-                    {s.name}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+              />
 
               <Input
                 type="date"
@@ -315,7 +303,6 @@ export default function ArrivalOrdersPage() {
       <ArrivalOrderCreateDialog
         open={createOpen}
         onOpenChange={setCreateOpen}
-        suppliers={suppliers}
         onCreated={(order) => {
           queryClient.invalidateQueries({ queryKey: queryKeys.arrivalOrdersAll })
           navigate(`/arrival-orders/${order.id}`)
@@ -338,12 +325,10 @@ export default function ArrivalOrdersPage() {
 function ArrivalOrderCreateDialog({
   open,
   onOpenChange,
-  suppliers,
   onCreated,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  suppliers: Array<{ id: string; name: string }>
   onCreated: (order: ArrivalOrderDTO) => void
 }) {
   const [name, setName] = useState("")
@@ -356,12 +341,12 @@ function ArrivalOrderCreateDialog({
   useEffect(() => {
     if (!open) return
     setName("")
-    setSupplierId(suppliers[0]?.id ?? "")
+    setSupplierId("")
     setExternalOrderNo("")
     setExpectedDate("")
     setDescription("")
     setIdemKey(createIdempotencyKey("arr"))
-  }, [open, suppliers])
+  }, [open])
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -421,19 +406,14 @@ function ArrivalOrderCreateDialog({
               <Label htmlFor="arr-supplier" className="text-xs">
                 供应商 *
               </Label>
-              <NativeSelect
+              <SupplierPicker
                 id="arr-supplier"
+                status={1}
+                allowClear={false}
                 disabled={mutation.isPending}
-                value={supplierId}
-                onChange={(e) => setSupplierId(e.target.value)}
-              >
-                <NativeSelectOption value="">请选择供应商</NativeSelectOption>
-                {suppliers.map((s) => (
-                  <NativeSelectOption key={s.id} value={s.id}>
-                    {s.name}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+                value={supplierId || null}
+                onChange={(val) => setSupplierId(val ?? "")}
+              />
             </div>
 
             <div className="col-span-12 sm:col-span-6 space-y-1.5">

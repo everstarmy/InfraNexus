@@ -1,9 +1,18 @@
+import { useEffect, useState } from "react"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea"
-import type { AssetSpec, SpecSchemaDTO, SpecSchemaFieldDTO } from "@/services/receiving-metadata"
+import {
+  BYTES_PER_GB,
+  CAPACITY_GB_PRESETS,
+  formatBytesAsGBInput,
+  gbToBytes,
+  type AssetSpec,
+  type SpecSchemaDTO,
+  type SpecSchemaFieldDTO,
+} from "@/services/receiving-metadata"
 import { formatBytes, labelSpecField } from "./receiving-meta"
 
 export function validateSpecAgainstSchema(
@@ -28,9 +37,18 @@ export function validateSpecAgainstSchema(
         return `规格字段「${labelSpecField(field)}」必须为整数`
       }
       if (field.minimum !== undefined && n < field.minimum) {
+        if (field.unit === "bytes" && field.minimum === 1) {
+          return `规格字段「${labelSpecField(field)}」必须大于 0`
+        }
+        if (field.unit === "bytes") {
+          return `规格字段「${labelSpecField(field)}」不能小于 ${formatBytesAsGBInput(field.minimum)} GB`
+        }
         return `规格字段「${labelSpecField(field)}」不能小于 ${field.minimum}`
       }
       if (field.maximum !== undefined && n > field.maximum) {
+        if (field.unit === "bytes") {
+          return `规格字段「${labelSpecField(field)}」不能大于 ${Math.floor(field.maximum / BYTES_PER_GB)} GB`
+        }
         return `规格字段「${labelSpecField(field)}」不能大于 ${field.maximum}`
       }
     }
@@ -46,6 +64,113 @@ export function validateSpecAgainstSchema(
   return null
 }
 
+function ByteSizeSelect({
+  id,
+  field,
+  value,
+  disabled,
+  onChange,
+}: {
+  id: string
+  field: SpecSchemaFieldDTO
+  value: unknown
+  disabled?: boolean
+  onChange: (nextBytes: number | null) => void
+}) {
+  const numericBytes = typeof value === "number" && Number.isFinite(value) ? value : null
+  const isPreset =
+    numericBytes !== null && CAPACITY_GB_PRESETS.some((gb) => gb * BYTES_PER_GB === numericBytes)
+
+  return (
+    <NativeSelect
+      id={id}
+      className="w-full"
+      disabled={disabled}
+      value={numericBytes !== null ? String(numericBytes) : ""}
+      onChange={(e) => {
+        const raw = e.target.value
+        if (!raw) {
+          onChange(null)
+          return
+        }
+        const n = Number(raw)
+        onChange(Number.isFinite(n) ? n : null)
+      }}
+    >
+      <NativeSelectOption value="">{field.required ? "请选择" : "未指定"}</NativeSelectOption>
+      {numericBytes !== null && !isPreset && (
+        <NativeSelectOption value={String(numericBytes)}>
+          {formatBytesAsGBInput(numericBytes)} GB
+        </NativeSelectOption>
+      )}
+      {CAPACITY_GB_PRESETS.map((gb) => {
+        const presetBytes = gb * BYTES_PER_GB
+        return (
+          <NativeSelectOption key={gb} value={String(presetBytes)}>
+            {gb} GB
+          </NativeSelectOption>
+        )
+      })}
+    </NativeSelect>
+  )
+}
+
+function ByteSizeInput({
+  id,
+  field,
+  value,
+  disabled,
+  onChange,
+}: {
+  id: string
+  field: SpecSchemaFieldDTO
+  value: unknown
+  disabled?: boolean
+  onChange: (nextBytes: number | string | null) => void
+}) {
+  const numericBytes = typeof value === "number" && Number.isFinite(value) ? value : null
+  const [text, setText] = useState(() => formatBytesAsGBInput(numericBytes))
+
+  useEffect(() => {
+    const currentBytes = text.trim() === "" ? null : gbToBytes(Number(text))
+    if (numericBytes !== currentBytes) {
+      setText(formatBytesAsGBInput(numericBytes))
+    }
+  }, [numericBytes, text])
+
+  return (
+    <div className="relative">
+      <Input
+        id={id}
+        type="number"
+        step="any"
+        min={field.minimum === 0 ? 0 : undefined}
+        disabled={disabled}
+        className="pr-10"
+        value={text}
+        placeholder="请输入 GB"
+        onChange={(e) => {
+          const raw = e.target.value
+          setText(raw)
+          if (raw.trim() === "") {
+            onChange(null)
+            return
+          }
+          const parsedGb = Number(raw)
+          if (!Number.isFinite(parsedGb)) {
+            onChange(raw)
+            return
+          }
+          onChange(gbToBytes(parsedGb))
+        }}
+      />
+      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+        GB
+      </span>
+    </div>
+  )
+}
+
 function renderSpecValue(field: SpecSchemaFieldDTO, value: unknown): string {
   if (value === undefined || value === null || value === "") return "—"
   if (field.type === "boolean") return value ? "是" : "否"
@@ -56,11 +181,13 @@ function renderSpecValue(field: SpecSchemaFieldDTO, value: unknown): string {
 
 export function SpecSchemaEditor({
   schema,
+  kind,
   value,
   onChange,
   disabled,
 }: {
   schema?: SpecSchemaDTO
+  kind?: string
   value: AssetSpec
   onChange: (next: AssetSpec) => void
   disabled?: boolean
@@ -73,7 +200,15 @@ export function SpecSchemaEditor({
     )
   }
 
+  const isMemorySchema = kind === "memory" || schema.fields.some((f) => f.name === "memory_generation")
   const editableFields = schema.fields.filter((f) => f.name !== "schema_version")
+  const regularFieldCount = editableFields.filter((f) => f.name !== "description").length
+  const regularColClass =
+    regularFieldCount >= 4
+      ? "col-span-12 sm:col-span-6 lg:col-span-4 xl:col-span-3 space-y-1.5"
+      : regularFieldCount === 3
+        ? "col-span-12 sm:col-span-6 lg:col-span-4 space-y-1.5"
+        : "col-span-12 sm:col-span-6 xl:col-span-4 space-y-1.5"
 
   const setField = (name: string, nextVal: unknown) => {
     onChange({
@@ -93,7 +228,7 @@ export function SpecSchemaEditor({
         return (
           <div
             key={field.name}
-            className={isTextarea ? "col-span-12 space-y-1.5" : "col-span-12 sm:col-span-6 lg:col-span-4 space-y-1.5"}
+            className={isTextarea ? "col-span-12 space-y-1.5" : regularColClass}
           >
             <Label htmlFor={fieldId} className="text-xs font-medium flex items-center gap-1">
               <span>{labelSpecField(field)}</span>
@@ -101,7 +236,7 @@ export function SpecSchemaEditor({
             </Label>
 
             {field.type === "boolean" ? (
-              <div className="flex h-9 items-center gap-2 rounded-md border border-input bg-background px-3">
+              <div className="flex h-8 items-center gap-2 rounded-lg border border-input bg-background px-2.5">
                 <Checkbox
                   id={fieldId}
                   checked={Boolean(current)}
@@ -115,6 +250,7 @@ export function SpecSchemaEditor({
             ) : field.enum && field.enum.length > 0 ? (
               <NativeSelect
                 id={fieldId}
+                className="w-full"
                 value={typeof current === "string" ? current : ""}
                 disabled={disabled}
                 onChange={(e) => setField(field.name, e.target.value || null)}
@@ -135,6 +271,22 @@ export function SpecSchemaEditor({
                 value={typeof current === "string" ? current : ""}
                 placeholder="可选补充说明"
                 onChange={(e) => setField(field.name, e.target.value || null)}
+              />
+            ) : field.unit === "bytes" && field.name === "capacity_bytes" && isMemorySchema ? (
+              <ByteSizeSelect
+                id={fieldId}
+                field={field}
+                value={current}
+                disabled={disabled}
+                onChange={(nextBytes) => setField(field.name, nextBytes)}
+              />
+            ) : field.unit === "bytes" ? (
+              <ByteSizeInput
+                id={fieldId}
+                field={field}
+                value={current}
+                disabled={disabled}
+                onChange={(nextBytes) => setField(field.name, nextBytes)}
               />
             ) : field.type === "integer" || field.type === "number" ? (
               <Input
@@ -198,10 +350,17 @@ export function SpecSummaryGrid({
   }
 
   const fields = schema.fields.filter((f) => f.name !== "schema_version")
+  const summaryColClass =
+    fields.filter((f) => f.name !== "description").length >= 4
+      ? "col-span-6 md:col-span-4 xl:col-span-3 rounded-md border bg-muted/20 p-2.5"
+      : "col-span-6 md:col-span-4 rounded-md border bg-muted/20 p-2.5"
   return (
     <div className="grid grid-cols-12 gap-3 text-xs">
       {fields.map((field) => (
-        <div key={field.name} className="col-span-6 md:col-span-4 rounded-md border bg-muted/20 p-2.5">
+        <div
+          key={field.name}
+          className={field.name === "description" ? "col-span-12 rounded-md border bg-muted/20 p-2.5" : summaryColClass}
+        >
           <div className="text-muted-foreground">{labelSpecField(field)}</div>
           <div className="mt-1 font-medium text-foreground">{renderSpecValue(field, spec[field.name])}</div>
         </div>

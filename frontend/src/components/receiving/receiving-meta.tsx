@@ -1,4 +1,5 @@
-import { useQuery } from "@tanstack/react-query"
+import { useMemo } from "react"
+import { useQueries, useQuery } from "@tanstack/react-query"
 import { Badge } from "@/components/ui/badge"
 import { queryKeys } from "@/lib/query-keys"
 import {
@@ -17,21 +18,43 @@ export function useReceivingMetadata(enabled = true) {
   })
 }
 
-export function useCompanyOptions(enabled = true) {
+export function useCompanyName(companyId?: string | null, enabled = true) {
   return useQuery({
-    queryKey: queryKeys.companies({ page: 1, page_size: 100, status: 1 }),
-    queryFn: ({ signal }) => companiesService.list({ page: 1, page_size: 100, status: 1 }, signal),
-    enabled,
+    queryKey: queryKeys.company(companyId ?? ""),
+    queryFn: ({ signal }) => companiesService.get(companyId!, signal),
+    enabled: enabled && Boolean(companyId),
     staleTime: 60 * 1000,
+    retry: false,
   })
 }
 
-export function filterManufacturers<T extends { type: number }>(companies: T[]): T[] {
-  return companies.filter((c) => c.type === 1 || c.type === 3)
-}
+export function useCompanyNames(companyIds: ReadonlyArray<string | null | undefined>, enabled = true) {
+  const key = Array.from(
+    new Set(companyIds.filter((id): id is string => Boolean(id && id.trim()))),
+  )
+    .sort()
+    .join(",")
+  const stableIds = useMemo(() => (key ? key.split(",") : []), [key])
 
-export function filterSuppliers<T extends { type: number }>(companies: T[]): T[] {
-  return companies.filter((c) => c.type === 2 || c.type === 3)
+  return useQueries({
+    queries: stableIds.map((id) => ({
+      queryKey: queryKeys.company(id),
+      queryFn: ({ signal }: { signal: AbortSignal }) => companiesService.get(id, signal),
+      enabled,
+      staleTime: 60 * 1000,
+      retry: false,
+    })),
+    combine: (results) => {
+      const map = new Map<string, string>()
+      stableIds.forEach((id, index) => {
+        const name = results[index]?.data?.data.name
+        if (name) {
+          map.set(id, name)
+        }
+      })
+      return map
+    },
+  })
 }
 
 export function hasAllowedAction(
@@ -71,7 +94,7 @@ export const MOUNTING_TYPE_LABELS: Record<string, string> = {
 
 export const SPEC_FIELD_LABELS: Record<string, string> = {
   schema_version: "规范版本",
-  capacity_bytes: "容量 (Bytes)",
+  capacity_bytes: "容量 (GB)",
   memory_generation: "内存代数",
   speed_mt_s: "速率 (MT/s)",
   ecc: "ECC 校验",
@@ -87,7 +110,7 @@ export const SPEC_FIELD_LABELS: Record<string, string> = {
   speed_mbps: "速率 (Mbps)",
   rated_power_w: "额定功率 (W)",
   input_type: "输入类型",
-  cache_bytes: "缓存容量 (Bytes)",
+  cache_bytes: "缓存容量 (GB)",
   has_nonvolatile_cache: "掉电保护缓存",
   connector: "接口连接器",
   wavelength_nm: "波长 (nm)",
@@ -109,6 +132,7 @@ export function labelDeviceCategory(category?: string): string {
 
 export function labelSpecField(field: SpecSchemaFieldDTO): string {
   const base = SPEC_FIELD_LABELS[field.name] ?? field.name
+  if (field.unit === "bytes") return base
   return field.unit && !base.includes(field.unit) ? `${base} (${field.unit})` : base
 }
 
