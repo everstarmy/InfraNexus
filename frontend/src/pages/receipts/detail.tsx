@@ -1,3 +1,4 @@
+import { useDraftSwitch } from "@/components/receiving/use-draft-switch"
 import { useEffect, useMemo, useState } from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
@@ -270,9 +271,9 @@ export default function ReceiptDetailPage() {
 
   const deleteItemMutation = useMutation({
     mutationFn: (item: ReceiptItemDTO) => receiptsService.deleteItem(receipt!.id, item.id, receipt!.version),
-    onSuccess: async () => {
+    onSuccess: async (_, deleted) => {
       notify.success("设备台次已从本批草稿移除")
-      setItemDirty(false)
+      if (deleted.id === selectedItemId) setItemDirty(false)
       setConflict(null)
       await refreshReceipt()
     },
@@ -310,26 +311,35 @@ export default function ReceiptDetailPage() {
   const allowCancel = hasAllowedAction(receipt?.allowed_actions, "cancel", canCancel)
   const maxDevices = metadataQuery.data?.data.limits.max_receipt_devices ?? 50
 
-  const handleLocateIssue = (issue: ReceiptIssueDTO) => {
-    setFocusedIssue({
-      itemId: issue.item_id,
-      componentId: issue.component_id,
-      field: issue.field,
-    })
-    if (issue.item_id) {
-      setSelectedItemId(issue.item_id)
-      setItemDirty(false)
+  const draftSwitch = useDraftSwitch(itemDirty, saveItemMutation.isPending, async () => {
+    try {
+      await saveItemMutation.mutateAsync()
+      return true
+    } catch {
+      return false
     }
-    setTimeout(() => {
-      const targetId = issue.component_id
-        ? `component-row-${issue.component_id}`
-        : `field-${issue.field}`
-      const el = document.getElementById(targetId)
-      el?.scrollIntoView({ behavior: "smooth", block: "center" })
-      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
-        el.focus()
+  })
+
+  const handleLocateIssue = (issue: ReceiptIssueDTO) => {
+    const locate = () => {
+      if (issue.item_id && issue.item_id !== selectedItemId) {
+        setSelectedItemId(issue.item_id)
+        setItemDirty(false)
       }
-    }, 80)
+      setFocusedIssue({ itemId: issue.item_id, componentId: issue.component_id, field: issue.field })
+      setTimeout(() => {
+        const targetId = issue.component_id
+          ? `component-row-${issue.component_id}`
+          : `field-${issue.field}`
+        const el = document.getElementById(targetId)
+        el?.scrollIntoView({ behavior: "smooth", block: "center" })
+        if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+          el.focus()
+        }
+      }, 80)
+    }
+    if (issue.item_id && issue.item_id !== selectedItemId) draftSwitch.request(locate)
+    else locate()
   }
 
   if (receiptQuery.isLoading) {
@@ -381,6 +391,7 @@ export default function ReceiptDetailPage() {
         }
       />
 
+      {draftSwitch.dialog}
       <VersionConflictAlert
         conflict={conflict}
         onDismiss={() => setConflict(null)}
@@ -421,7 +432,7 @@ export default function ReceiptDetailPage() {
                     <Button
                       size="sm"
                       disabled={items.length >= maxDevices || lines.length === 0}
-                      onClick={() => setAddItemOpen(true)}
+                      onClick={() => draftSwitch.request(() => setAddItemOpen(true))}
                     >
                       <Plus className="mr-1 size-4" />
                       添加设备
@@ -446,9 +457,13 @@ export default function ReceiptDetailPage() {
                           active ? "border-primary bg-primary/5" : "hover:bg-muted/40",
                         )}
                         onClick={() => {
-                          setSelectedItemId(item.id)
-                          setItemDirty(false)
-                          setFocusedIssue(null)
+                          if (active) return
+                          draftSwitch.request(() => {
+                            setSelectedItemId(item.id)
+                            setItemDirty(false)
+                            setFocusedIssue(null)
+                            setConflict(null)
+                          })
                         }}
                       >
                         <div className="flex items-center justify-between gap-2">
@@ -540,7 +555,7 @@ export default function ReceiptDetailPage() {
                         </Label>
                         <Input
                           id="field-serial_number"
-                          disabled={!allowEdit}
+                          disabled={!allowEdit || saveItemMutation.isPending}
                           className={
                             focusedIssue?.field === "serial_number" && !focusedIssue.componentId
                               ? "border-destructive ring-2 ring-destructive/20"
@@ -562,7 +577,7 @@ export default function ReceiptDetailPage() {
                         <NativeSelect
                           id="field-inspection_result"
                           className="w-full"
-                          disabled={!allowEdit}
+                          disabled={!allowEdit || saveItemMutation.isPending}
                           value={itemForm.inspection_result}
                           onChange={(e) => {
                             setItemForm((p) => ({
@@ -585,7 +600,7 @@ export default function ReceiptDetailPage() {
                         <Input
                           id="field-inspected_at"
                           type="datetime-local"
-                          disabled={!allowEdit}
+                          disabled={!allowEdit || saveItemMutation.isPending}
                           value={itemForm.inspected_at_local}
                           onChange={(e) => {
                             setItemForm((p) => ({ ...p, inspected_at_local: e.target.value }))
@@ -607,7 +622,7 @@ export default function ReceiptDetailPage() {
                       <Label className="text-xs font-medium">入库保管位置（库房 / 库位）*</Label>
                       <AssetLocationPicker
                         value={itemForm.location}
-                        disabled={!allowEdit}
+                        disabled={!allowEdit || saveItemMutation.isPending}
                         showLabels={false}
                         idPrefix="item-loc"
                         onChange={(loc) => {
@@ -657,7 +672,7 @@ export default function ReceiptDetailPage() {
                         <Textarea
                           id="field-difference_reason"
                           rows={2}
-                          disabled={!allowEdit}
+                          disabled={!allowEdit || saveItemMutation.isPending}
                           className={focusedIssue?.field === "difference_reason" ? "border-destructive" : undefined}
                           value={itemForm.difference_reason}
                           placeholder="如 供应商分批补发，本批实装 8 根内存"
@@ -675,7 +690,7 @@ export default function ReceiptDetailPage() {
                         <Textarea
                           id="field-reject_reason"
                           rows={2}
-                          disabled={!allowEdit || itemForm.inspection_result !== "reject"}
+                          disabled={!allowEdit || saveItemMutation.isPending || itemForm.inspection_result !== "reject"}
                           className={focusedIssue?.field === "reject_reason" ? "border-destructive" : undefined}
                           value={itemForm.reject_reason}
                           placeholder="仅拒收时填写原因"
@@ -696,7 +711,7 @@ export default function ReceiptDetailPage() {
                     >
                       <Checkbox
                         checked={itemForm.configuration_confirmed}
-                        disabled={!allowEdit}
+                        disabled={!allowEdit || saveItemMutation.isPending}
                         onCheckedChange={(checked) => {
                           setItemForm((p) => ({ ...p, configuration_confirmed: Boolean(checked) }))
                           setItemDirty(true)
@@ -719,10 +734,7 @@ export default function ReceiptDetailPage() {
                   componentRevLabelMap={componentRevMap}
                   highlightedComponentId={focusedIssue?.componentId}
                   highlightedField={focusedIssue?.field}
-                  onVersionUpdate={() => {
-                    setItemDirty(false)
-                    refreshReceipt()
-                  }}
+                  onVersionUpdate={() => refreshReceipt()}
                   onVersionConflict={(err, summary) => handleVersionConflict(err, summary)}
                 />
 
@@ -759,9 +771,9 @@ export default function ReceiptDetailPage() {
             deviceRevMap={deviceRevMap}
             onConflict={(err) => handleVersionConflict(err)}
             onAdded={async (newItemId) => {
+              await refreshReceipt()
               setSelectedItemId(newItemId)
               setItemDirty(false)
-              await refreshReceipt()
             }}
           />
 

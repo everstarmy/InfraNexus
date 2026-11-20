@@ -1,4 +1,6 @@
-import { useDeferredValue, useEffect, useMemo, useState } from "react"
+import { SearchPicker } from "@/components/receiving/search-picker"
+import { useDebouncedValue } from "@/hooks/use-debounced-value"
+import { useEffect, useMemo, useState } from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
@@ -697,7 +699,7 @@ function AddArrivalLineDialog({
   const [selectedModel, setSelectedModel] = useState<CatalogModelDTO | null>(null)
   const [modelSearch, setModelSearch] = useState("")
   const [modelPage, setModelPage] = useState(1)
-  const deferredModelSearch = useDeferredValue(modelSearch)
+  const deferredModelSearch = useDebouncedValue(modelSearch.trim(), 200)
   const deviceModelId = selectedModel?.id ?? ""
   const [deviceRevId, setDeviceRevId] = useState("")
   const [plannedQty, setPlannedQty] = useState(1)
@@ -731,6 +733,8 @@ function AddArrivalLineDialog({
   useEffect(() => {
     if (!open) return
     setSelectedModel(null)
+    setModelSearch("")
+    setModelPage(1)
     setDeviceRevId("")
     setPlannedQty(1)
     setNote("")
@@ -786,35 +790,38 @@ function AddArrivalLineDialog({
         >
           <div className="space-y-1.5">
             <Label className="text-xs" htmlFor="arrival-device-model">设备型号 *</Label>
-            <Input aria-label="搜索可供设备型号" placeholder="搜索可供设备型号" value={modelSearch}
-              onChange={(event) => { setModelSearch(event.target.value); setModelPage(1) }} />
-            {deviceModelsQuery.isError && <p role="alert" className="text-sm text-destructive">{getErrorMessage(deviceModelsQuery.error, "可供型号加载失败")}</p>}
-            {deviceModelsQuery.isSuccess && deviceModels.length === 0 && <p className="text-sm text-muted-foreground">当前没有符合条件的可供型号。</p>}
-            <NativeSelect
-              className="w-full"
+            <SearchPicker
               id="arrival-device-model"
-              value={deviceModelId}
-              onChange={(e) => {
-                setSelectedModel(deviceModels.find((model) => model.id === e.target.value) ?? null)
+              label="搜索供应商可供的设备型号"
+              disabled={!canReadDeviceModels}
+              valueLabel={selectedModel ? [selectedModel.name, selectedModel.model_name].filter(Boolean).join(" · ") : undefined}
+              options={deviceModels.map(model => ({ id: model.id, label: model.name, detail: model.model_name }))}
+              search={modelSearch}
+              onSearch={value => { setModelSearch(value); setModelPage(1) }}
+              onSelect={modelId => {
+                const next = deviceModels.find(model => model.id === modelId)
+                if (!next || next.id === deviceModelId) return
+                setSelectedModel(next)
                 setDeviceRevId("")
               }}
-            >
-              <NativeSelectOption value="">
-                {deviceModelsQuery.isLoading ? "加载设备型号..." : "请选择设备型号"}
-              </NativeSelectOption>
-              {selectedModel && !deviceModels.some((model) => model.id === selectedModel.id) && (
-                <NativeSelectOption value={selectedModel.id}>{selectedModel.name}</NativeSelectOption>
+              message={deviceModelsQuery.isError ? (
+                <div role="alert" className="p-3 text-sm">
+                  {getErrorMessage(deviceModelsQuery.error, "可供型号加载失败")}
+                  <Button type="button" variant="ghost" size="xs" onClick={() => void deviceModelsQuery.refetch()}>重试</Button>
+                </div>
+              ) : deviceModelsQuery.isLoading || modelSearch.trim() !== deferredModelSearch ? (
+                <p role="status" className="p-3 text-sm">正在加载型号…</p>
+              ) : deviceModels.length === 0 ? (
+                <p className="p-3 text-sm">{deferredModelSearch ? "未找到匹配型号" : "供应商暂无可供型号"}</p>
+              ) : undefined}
+              footer={(modelPage > 1 || (deviceModelsQuery.data?.data.total ?? 0) > 20) && (
+                <div className="flex items-center justify-between gap-2 border-t p-2">
+                  <Button type="button" variant="ghost" size="xs" disabled={modelPage <= 1} onClick={() => setModelPage(page => page - 1)}>上一页</Button>
+                  <span className="text-xs">第 {modelPage} 页{deviceModelsQuery.data && ` · 共 ${deviceModelsQuery.data.data.total} 项`}</span>
+                  <Button type="button" variant="ghost" size="xs" disabled={modelPage * 20 >= (deviceModelsQuery.data?.data.total ?? 0)} onClick={() => setModelPage(page => page + 1)}>下一页</Button>
+                </div>
               )}
-              {deviceModels.map((m) => (
-                <NativeSelectOption key={m.id} value={m.id}>
-                  {m.name} ({m.model_name || labelDeviceCategory(m.category)})
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-            <div className="flex items-center gap-2">
-              <Button type="button" variant="outline" size="sm" disabled={modelPage === 1} onClick={() => setModelPage(modelPage - 1)}>上一页</Button>
-              <Button type="button" variant="outline" size="sm" disabled={modelPage * 20 >= (deviceModelsQuery.data?.data.total ?? 0)} onClick={() => setModelPage(modelPage + 1)}>下一页</Button>
-            </div>
+            />
           </div>
 
           <div className="space-y-1.5">

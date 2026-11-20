@@ -90,6 +90,7 @@ export type ComponentRevisionPickerProps = ComponentRevisionPickerBaseProps &
       }
     | {
         multiple: true
+        confirmAddition?: boolean
         value: string[]
         valueLabels?: Record<string, string>
         onChange: (revisionIds: string[], options: ComponentRevisionPickerOption[]) => void
@@ -121,7 +122,10 @@ export function ComponentRevisionPicker(props: ComponentRevisionPickerProps) {
   const resolvedPlaceholder =
     placeholder ?? (isMultiple ? "选择已发布的组件版本（可多选）" : "选择已发布的组件版本")
 
+  const [pendingIds, setPendingIds] = useState<string[]>([])
+  const confirmAddition = props.multiple && props.confirmAddition
   const selectedIds = useMemo(() => {
+    if (confirmAddition) return pendingIds
     if (props.multiple === true) {
       const seen = new Set<string>()
       const out: string[] = []
@@ -136,7 +140,7 @@ export function ComponentRevisionPicker(props: ComponentRevisionPickerProps) {
     }
     const trimmed = props.value?.trim()
     return trimmed ? [trimmed] : []
-  }, [props.multiple, props.value])
+  }, [confirmAddition, pendingIds, props.multiple, props.value])
 
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds])
   const normalizedPageSize = Math.min(Math.max(pageSize, 1), 100)
@@ -243,7 +247,7 @@ export function ComponentRevisionPicker(props: ComponentRevisionPickerProps) {
   }
 
   const hasSelection = selectedIds.length > 0
-  const displayLabel = !hasSelection
+  const displayLabel = confirmAddition || !hasSelection
     ? resolvedPlaceholder
     : selectedIds.length === 1
       ? resolveLabel(selectedIds[0])
@@ -257,6 +261,7 @@ export function ComponentRevisionPicker(props: ComponentRevisionPickerProps) {
     if (disabled) return
     setOpen(nextOpen)
     if (!nextOpen) {
+      setPendingIds([])
       setSearch("")
       setSelectedKind("")
     }
@@ -272,6 +277,10 @@ export function ComponentRevisionPicker(props: ComponentRevisionPickerProps) {
       const nextIds = exists
         ? selectedIds.filter((id) => id !== option.revisionId)
         : [...selectedIds, option.revisionId]
+      if (confirmAddition) {
+        setPendingIds(nextIds)
+        return
+      }
       const nextOptions = nextIds
         .map((id) => (id === option.revisionId ? option : resolveOption(id)))
         .filter((item): item is ComponentRevisionPickerOption => Boolean(item))
@@ -506,14 +515,15 @@ export function ComponentRevisionPicker(props: ComponentRevisionPickerProps) {
                       )}
                     </Button>
                   )}
+                  {confirmAddition && <Button type="button" size="xs" variant="ghost" onClick={() => handleOpenChange(false)}>取消</Button>}
                   {isMultiple && (
-                    <Button
-                      type="button"
-                      size="xs"
-                      className="h-6 px-2 text-[11px]"
-                      onClick={() => handleOpenChange(false)}
-                    >
-                      完成
+                    <Button type="button" size="xs" disabled={confirmAddition && !selectedIds.length} onClick={() => {
+                      if (props.multiple && props.confirmAddition) {
+                        props.onChange(selectedIds, selectedIds.flatMap(id => resolveOption(id) ?? []))
+                      }
+                      handleOpenChange(false)
+                    }}>
+                      {confirmAddition ? `添加所选（${selectedIds.length}）` : "完成"}
                     </Button>
                   )}
                 </div>

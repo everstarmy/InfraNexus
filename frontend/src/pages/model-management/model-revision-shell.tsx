@@ -1,3 +1,4 @@
+import { SearchPicker } from "@/components/receiving/search-picker"
 import type React from "react"
 import { useNavigate } from "react-router-dom"
 import { ArrowLeft, CopyPlus, History, Lock, Plus, Power, PowerOff, Send, Trash2 } from "lucide-react"
@@ -136,7 +137,7 @@ export function ModelRevisionShell({
       : formatRevisionTitle(rev)
 
   return (
-    <div className="split-workspace gap-3">
+    <div className="split-workspace flex min-w-0 flex-col gap-3">
       <div className="space-y-2.5">
         <PageHeader
           title={model ? `${model.name}` : `${titlePrefix}详情`}
@@ -192,21 +193,21 @@ export function ModelRevisionShell({
         {modelContent}
 
         {(hasSharedTab || supplyContent) && (
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0 overflow-x-auto">
             <Tabs
               value={activeTab}
               onValueChange={(next) => onWorkspaceTabChange?.(next as ModelWorkspaceTab)}
             >
               <TabsList className="h-9">
                 <TabsTrigger value="revisions" className="px-3 text-xs sm:text-sm">
-                  {revisionsTabLabel ?? `${itemNoun}工作台 (${revisions.length})`}
+                  <span className="sm:hidden">配置</span><span className="hidden sm:inline-flex">{revisionsTabLabel ?? `${itemNoun}工作台 (${revisions.length})`}</span>
                 </TabsTrigger>
                 {hasSharedTab && <TabsTrigger value="shared" className="px-3 text-xs sm:text-sm">
-                  {sharedTabLabel ?? "型号形态与兼容清单"}
+                  <span className="sm:hidden">形态与兼容</span><span className="hidden sm:inline-flex">{sharedTabLabel ?? "型号形态与兼容清单"}</span>
                 </TabsTrigger>}
                 {supplyContent && (
                   <TabsTrigger value="supply" className="px-3 text-xs sm:text-sm">
-                    {supplyTabLabel ?? "可供货供应商"}
+                    <span className="sm:hidden">供应商</span><span className="hidden sm:inline-flex">{supplyTabLabel ?? "可供货供应商"}</span>
                   </TabsTrigger>
                 )}
               </TabsList>
@@ -229,7 +230,18 @@ export function ModelRevisionShell({
         </div>
       ) : (
         <div className="split-workspace-body grid grid-cols-12 gap-4">
-          <div className="col-span-12 lg:col-span-4 xl:col-span-3 split-workspace-pane">
+          <div className="col-span-12 min-w-0 lg:hidden">
+            {revisions.length > 0 && <SearchPicker
+              label={`搜索${itemNoun}名称或编号`}
+              valueLabel={selectedRevision ? `${getItemTitle(selectedRevision)} · ${selectedRevision.state === "draft" ? "草稿" : "已发布"}` : undefined}
+              options={revisions.map(rev => ({
+                id: rev.id, label: getItemTitle(rev),
+                detail: `#${rev.revision_no} · ${rev.state === "draft" ? "草稿" : "已发布"}`,
+              }))}
+              onSelect={onSelectRevision}
+            />}
+          </div>
+          <div className="hidden lg:block lg:col-span-4 xl:col-span-3 split-workspace-pane">
             <Card className="overflow-hidden">
               <CardHeader className="border-b pb-3">
                 <div className="flex items-center justify-between gap-2">
@@ -390,8 +402,8 @@ export function ModelRevisionShell({
               <Card className="overflow-hidden">
                 <CardContent className="flex flex-1 items-center justify-center py-16 text-center text-sm text-muted-foreground">
                   {isConfig
-                    ? "请选择左侧配置或新建一个配置草稿开始维护。"
-                    : "请选择左侧版本或新建一个草稿版本开始配置规格。"}
+                    ? "请选择配置或新建配置草稿。"
+                    : "请选择版本或新建草稿版本。"}
                 </CardContent>
               </Card>
             )}

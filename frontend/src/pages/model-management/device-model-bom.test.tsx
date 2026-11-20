@@ -152,6 +152,7 @@ describe("DeviceModelBom", () => {
               onExpandKinds={vi.fn()}
               onChangeComponent={vi.fn()}
               onChangeQuantity={vi.fn()}
+              onValidateQuantity={vi.fn()}
               onChangeRequired={vi.fn()}
               onRemove={vi.fn()}
             />
@@ -212,6 +213,7 @@ describe("DeviceModelBom", () => {
               onExpandKinds={vi.fn()}
               onChangeComponent={vi.fn()}
               onChangeQuantity={vi.fn()}
+              onValidateQuantity={vi.fn()}
               onChangeRequired={vi.fn()}
               onRemove={vi.fn()}
             />
@@ -220,7 +222,7 @@ describe("DeviceModelBom", () => {
       )
     })
 
-    expect(host.querySelectorAll('input[type="number"]')).toHaveLength(1)
+    expect(host.querySelector<HTMLInputElement>('#bom-quantity-0')?.value).toBe('2')
     expect(host.textContent).toContain("Intel")
     expect(host.textContent).toContain("TEST-CPU-64C")
     expect(host.textContent).toContain("规格：64C · 128T")

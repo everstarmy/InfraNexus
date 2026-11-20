@@ -4,7 +4,7 @@ import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
-import { DeviceModelSharedSettings } from "./device-model-shared-settings"
+import { DeviceModelSharedSettings as SharedSettings, useSharedSettingsDraft } from "./device-model-shared-settings"
 import type {
   CatalogModelDTO,
   ModelCompatibilityDTO,
@@ -18,6 +18,10 @@ vi.mock("@/lib/notify", () => ({
     error: vi.fn(),
   },
 }))
+
+function DeviceModelSharedSettings(props: Omit<React.ComponentProps<typeof SharedSettings>, "draft">) {
+  return <SharedSettings {...props} draft={useSharedSettingsDraft()} />
+}
 
 function setInputValue(el: HTMLInputElement, val: string) {
   const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set

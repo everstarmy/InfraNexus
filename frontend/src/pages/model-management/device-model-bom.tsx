@@ -28,12 +28,20 @@ import type {
 
 const KIND_ORDER = Object.keys(COMPONENT_KIND_LABELS)
 
+export type BomDraftItem = ModelStandardComponentInput & { quantityText?: string; quantityError?: boolean }
+
+export function parseBomQuantity(text: string): number | null {
+  if (!/^\d+$/.test(text)) return null
+  const value = Number(text)
+  return value >= 1 && value <= 512 ? value : null
+}
+
 export interface StandardComponentGroup {
   kind: string
   totalQty: number
   capabilitySummary?: string
   items: Array<{
-    item: ModelStandardComponentInput
+    item: BomDraftItem
     index: number
     option?: PublishedRevisionOption
     manufacturerName?: string
@@ -50,7 +58,7 @@ export interface BomSummaryData {
 }
 
 export function buildBomSummary(
-  components: ModelStandardComponentInput[],
+  components: BomDraftItem[],
   optionMap: Map<string, PublishedRevisionOption>,
   companyMap: Map<string, string>,
 ): BomSummaryData {
@@ -223,6 +231,7 @@ export function DeviceModelBomAccordion({
   onExpandKinds,
   onChangeComponent,
   onChangeQuantity,
+  onValidateQuantity,
   onChangeRequired,
   onRemove,
 }: {
@@ -234,7 +243,8 @@ export function DeviceModelBomAccordion({
   componentRevLabelMap: Map<string, string>
   onExpandKinds: (kinds: string[]) => void
   onChangeComponent: (index: number, nextRevisionId: string) => void
-  onChangeQuantity: (index: number, nextQty: number) => void
+  onChangeQuantity: (index: number, nextQty: string) => void
+  onValidateQuantity: (index: number) => void
   onChangeRequired: (index: number, nextRequired: boolean) => void
   onRemove: (index: number) => void
 }) {
@@ -334,6 +344,8 @@ export function DeviceModelBomAccordion({
                       <ComponentRevisionPicker
                         allowClear={false}
                         options={selectableComponentPickerOptions}
+                        disabledRevisionIds={groups.flatMap(g => g.items.filter(entry => entry.index !== index && entry.item.part_model_revision_id !== item.part_model_revision_id).map(entry => entry.item.part_model_revision_id))}
+                        disabledBadgeText="已添加"
                         value={item.part_model_revision_id || null}
                         valueLabel={componentRevLabelMap.get(item.part_model_revision_id)}
                         onChange={(val, opt) => {
@@ -358,19 +370,19 @@ export function DeviceModelBomAccordion({
                     </div>
 
                     <div className="col-span-6 md:col-span-2 space-y-1.5">
-                      <Label className="text-[11px]">每台数量 *</Label>
+                      <Label htmlFor={`bom-quantity-${index}`} className="text-[11px]">每台数量 *</Label>
                       <Input
-                        type="number"
-                        min={1}
-                        max={512}
-                        value={item.quantity}
-                        onChange={(e) =>
-                          onChangeQuantity(
-                            index,
-                            Math.max(1, Math.trunc(Number(e.target.value) || 1)),
-                          )
-                        }
+                        id={`bom-quantity-${index}`}
+                        inputMode="numeric"
+                        value={item.quantityText ?? String(item.quantity)}
+                        aria-invalid={item.quantityError}
+                        onBlur={() => onValidateQuantity(index)}
+                        aria-describedby={item.quantityError ? `bom-quantity-error-${index}` : undefined}
+                        onChange={(e) => onChangeQuantity(index, e.target.value)}
                       />
+                      {item.quantityError && (
+                        <p id={`bom-quantity-error-${index}`} className="text-xs text-destructive">请输入 1–512 的整数</p>
+                      )}
                     </div>
 
                     <div className="col-span-6 md:col-span-3 flex flex-wrap items-center justify-between gap-2 pt-6">

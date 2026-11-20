@@ -1,3 +1,4 @@
+import { useDraftSwitch } from "@/components/receiving/use-draft-switch"
 import { useEffect, useMemo, useState } from "react"
 import { useParams } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
@@ -36,6 +37,10 @@ import { ModelRevisionShell } from "./model-revision-shell"
 
 export default function ComponentModelDetailPage() {
   const { id = "" } = useParams<{ id: string }>()
+  return <ComponentModelDetail key={id} id={id} />
+}
+
+function ComponentModelDetail({ id }: { id: string }) {
   const queryClient = useQueryClient()
   const confirm = useConfirm()
   const { can } = useAuth()
@@ -109,12 +114,12 @@ export default function ComponentModelDetailPage() {
   const createRevisionMutation = useMutation({
     mutationFn: (fromRevisionId: string | null) =>
       componentModelsService.createRevision(id, fromRevisionId, createIdempotencyKey("comp-rev")),
-    onSuccess: (res) => {
+    onSuccess: async (res) => {
       notify.success(`已创建草稿版本 v${res.data.revision_no}`)
       setDirty(false)
       setConflict(null)
+      await queryClient.invalidateQueries({ queryKey: queryKeys.componentModelsAll })
       setSelectedRevisionId(res.data.id)
-      queryClient.invalidateQueries({ queryKey: queryKeys.componentModelsAll })
     },
     onError: (err) => {
       notify.error(getErrorMessage(err, "创建版本失败"))
@@ -190,6 +195,29 @@ export default function ComponentModelDetailPage() {
   const activeRevision = model?.latest_published_revision
   const activeTokens = getSpecHighlightTokens(activeRevision?.spec)
 
+  const saveDraft = async () => {
+    const error = validateSpecAgainstSchema(specDraft, schema)
+    if (error) {
+      notify.warning(error)
+      return false
+    }
+    try {
+      await saveMutation.mutateAsync()
+      return true
+    } catch {
+      return false // The mutation reports conflicts and request failures.
+    }
+  }
+  const draftSwitch = useDraftSwitch(dirty, saveMutation.isPending || createRevisionMutation.isPending, saveDraft)
+  const selectRevision = (nextId: string) => {
+    if (nextId === selectedRevisionId) return
+    draftSwitch.request(() => {
+      setSelectedRevisionId(nextId)
+      setDirty(false)
+      setConflict(null)
+    })
+  }
+
   const headerBottom = model ? (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/20 px-3.5 py-2 text-xs">
       <div className="flex flex-wrap items-center gap-2">
@@ -225,11 +253,7 @@ export default function ComponentModelDetailPage() {
           variant="ghost"
           size="xs"
           className="h-6 px-2 text-xs text-primary"
-          onClick={() => {
-            setSelectedRevisionId(activeRevision.id)
-            setDirty(false)
-            setConflict(null)
-          }}
+          onClick={() => selectRevision(activeRevision.id)}
         >
           查看当前生效版本 v{activeRevision.revision_no}
         </Button>
@@ -263,12 +287,8 @@ export default function ComponentModelDetailPage() {
         canHistory={canHistory}
         creatingRevision={createRevisionMutation.isPending}
         publishingRevision={publishRevisionMutation.isPending}
-        onSelectRevision={(revId) => {
-          setSelectedRevisionId(revId)
-          setDirty(false)
-          setConflict(null)
-        }}
-        onCreateRevision={(fromId) => createRevisionMutation.mutate(fromId)}
+        onSelectRevision={selectRevision}
+        onCreateRevision={(fromId) => draftSwitch.request(() => createRevisionMutation.mutate(fromId))}
         onDeleteRevision={(rev) => {
           confirm({
             title: `删除草稿版本 v${rev.revision_no}`,
@@ -316,14 +336,7 @@ export default function ComponentModelDetailPage() {
                 size="sm"
                 variant={dirty ? "default" : "outline"}
                 disabled={saveMutation.isPending}
-                onClick={() => {
-                  const err = validateSpecAgainstSchema(specDraft, schema)
-                  if (err) {
-                    notify.warning(err)
-                    return
-                  }
-                  saveMutation.mutate()
-                }}
+                onClick={() => void saveDraft()}
               >
                 <Save className="mr-1.5 size-3.5" />
                 {saveMutation.isPending ? "保存中..." : "保存规格草稿"}
@@ -378,6 +391,7 @@ export default function ComponentModelDetailPage() {
         )}
       </ModelRevisionShell>
 
+      {draftSwitch.dialog}
       <ReceivingHistorySheet
         open={historyOpen}
         onOpenChange={setHistoryOpen}

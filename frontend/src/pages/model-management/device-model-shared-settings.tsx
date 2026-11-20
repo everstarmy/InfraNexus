@@ -45,22 +45,7 @@ const defaultPhysicalSpec: DevicePhysicalSpec = {
 
 const KIND_ORDER = Object.keys(COMPONENT_KIND_LABELS)
 
-export function DeviceModelSharedSettings({
-  model,
-  schema,
-  canEdit,
-  options,
-  compatibilities,
-  compatibilityError,
-}: {
-  model: CatalogModelDTO
-  schema?: SpecSchemaDTO
-  canEdit: boolean
-  options: PublishedRevisionOption[]
-  compatibilities?: ModelCompatibilityDTO[]
-  compatibilityError: boolean
-}) {
-  const queryClient = useQueryClient()
+export function useSharedSettingsDraft() {
   const [physicalDraft, setPhysicalDraft] = useState<{
     expectedVersion: number
     data: DevicePhysicalSpec
@@ -68,6 +53,28 @@ export function DeviceModelSharedSettings({
   const [partRevisionIds, setPartRevisionIds] = useState<string[]>([])
   const [pickedOptions, setPickedOptions] = useState<Record<string, ComponentRevisionPickerOption>>({})
   const [evidence, setEvidence] = useState("")
+  return { physicalDraft, setPhysicalDraft, partRevisionIds, setPartRevisionIds, pickedOptions, setPickedOptions, evidence, setEvidence }
+}
+
+export function DeviceModelSharedSettings({
+  model,
+  schema,
+  canEdit,
+  options,
+  compatibilities,
+  compatibilityError,
+  draft,
+}: {
+  model: CatalogModelDTO
+  schema?: SpecSchemaDTO
+  canEdit: boolean
+  options: PublishedRevisionOption[]
+  compatibilities?: ModelCompatibilityDTO[]
+  compatibilityError: boolean
+  draft: ReturnType<typeof useSharedSettingsDraft>
+}) {
+  const queryClient = useQueryClient()
+  const { physicalDraft, setPhysicalDraft, partRevisionIds, setPartRevisionIds, pickedOptions, setPickedOptions, evidence, setEvidence } = draft
   const [compatSearch, setCompatSearch] = useState("")
   const [collapsedKinds, setCollapsedKinds] = useState<Set<string>>(() => new Set())
 

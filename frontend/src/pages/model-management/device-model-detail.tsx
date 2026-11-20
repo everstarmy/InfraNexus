@@ -1,3 +1,5 @@
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes"
+import { useDraftSwitch } from "@/components/receiving/use-draft-switch"
 import { SupplyModelsPanel } from "@/components/receiving/supply-models-panel"
 import {
   supplyManagePermission,
@@ -8,7 +10,7 @@ import {
 import { useEffect, useMemo, useState } from "react"
 import { useParams } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ArrowRight, ChevronsDownUp, ChevronsUpDown, Plus, Save } from "lucide-react"
+import { ArrowRight, ChevronsDownUp, ChevronsUpDown, Save } from "lucide-react"
 import { useConfirm } from "@/components/common/confirm-dialog"
 import {
   ComponentRevisionPicker,
@@ -39,7 +41,7 @@ import {
   listPublishedComponentRevisions,
   type CatalogRevisionDTO,
   type ModelCompatibilityDTO,
-  type ModelStandardComponentInput,
+
   type PublishedRevisionOption,
 } from "@/services/receiving-models"
 import { useAuth } from "@/stores/auth-context"
@@ -47,14 +49,16 @@ import {
   DeviceModelBomAccordion,
   DeviceModelBomOverview,
   buildBomSummary,
+  parseBomQuantity,
+  type BomDraftItem,
 } from "./device-model-bom"
-import { DeviceModelSharedSettings } from "./device-model-shared-settings"
+import { DeviceModelSharedSettings, useSharedSettingsDraft } from "./device-model-shared-settings"
 import { ModelRevisionShell, type ModelWorkspaceTab } from "./model-revision-shell"
 
 interface DeviceRevisionFormState {
   name: string
   description: string
-  standard_components: ModelStandardComponentInput[]
+  standard_components: BomDraftItem[]
 }
 
 const KIND_ORDER = Object.keys(COMPONENT_KIND_LABELS)
@@ -74,6 +78,10 @@ function toFormState(rev: CatalogRevisionDTO): DeviceRevisionFormState {
 
 export default function DeviceModelDetailPage() {
   const { id = "" } = useParams<{ id: string }>()
+  return <DeviceModelDetail key={id} id={id} />
+}
+
+function DeviceModelDetail({ id }: { id: string }) {
   const queryClient = useQueryClient()
   const confirm = useConfirm()
   const { can } = useAuth()
@@ -99,6 +107,10 @@ export default function DeviceModelDetailPage() {
   const [conflict, setConflict] = useState<VersionConflictState | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [collapsedStandardKinds, setCollapsedStandardKinds] = useState<Set<string>>(() => new Set())
+
+  const sharedDraft = useSharedSettingsDraft()
+  useUnsavedChanges(Boolean(sharedDraft.physicalDraft || sharedDraft.partRevisionIds.length || sharedDraft.evidence),
+    "型号规格或兼容清单尚未保存。离开后这些修改将丢失。")
 
   const metadataQuery = useReceivingMetadata(canRead)
 
@@ -276,13 +288,28 @@ export default function DeviceModelDetailPage() {
     setDirty(true)
   }
 
+  const validateQuantity = (index: number) => {
+    setForm(prev => {
+      const item = prev.standard_components[index]
+      if (!item || parseBomQuantity(item.quantityText ?? String(item.quantity)) !== null || item.quantityError) return prev
+      const next = [...prev.standard_components]
+      next[index] = { ...item, quantityError: true }
+      return { ...prev, standard_components: next }
+    })
+  }
+
   const validateDraft = (): string | null => {
     if (!form.name.trim()) {
       return "请填写配置名称"
     }
-    for (const c of form.standard_components) {
+    for (const [index, c] of form.standard_components.entries()) {
       if (!c.part_model_revision_id) return "标配组件必须选择已发布的组件版本"
-      if (c.quantity < 1 || c.quantity > 512) return "标配组件数量需在 1 ~ 512 之间"
+      if (parseBomQuantity(c.quantityText ?? String(c.quantity)) === null) {
+        expandKinds([componentRevKindMap.get(c.part_model_revision_id) ?? "other"])
+        validateQuantity(index)
+        requestAnimationFrame(() => document.getElementById(`bom-quantity-${index}`)?.focus())
+        return "请输入 1–512 的整数"
+      }
     }
     return null
   }
@@ -290,14 +317,14 @@ export default function DeviceModelDetailPage() {
   const createRevisionMutation = useMutation({
     mutationFn: (fromRevisionId: string | null) =>
       deviceModelsService.createRevision(id, fromRevisionId, createIdempotencyKey("dev-rev")),
-    onSuccess: (res) => {
+    onSuccess: async (res) => {
       const label = res.data.name?.trim() || `配置 #${res.data.revision_no}`
       notify.success(`已创建设备配置草稿「${label}」`)
       setDirty(false)
       setConflict(null)
+      await queryClient.invalidateQueries({ queryKey: queryKeys.deviceModelsAll })
       setSelectedRevisionId(res.data.id)
       setWorkspaceTab("revisions")
-      queryClient.invalidateQueries({ queryKey: queryKeys.deviceModelsAll })
     },
     onError: (err) => notify.error(getErrorMessage(err, "创建配置失败")),
   })
@@ -410,6 +437,29 @@ export default function DeviceModelDetailPage() {
   const editable = Boolean(isDraft && canUpdateRev)
   const physicalSpec = model?.physical_spec
 
+  const saveDraft = async () => {
+    const error = validateDraft()
+    if (error) {
+      notify.warning(error)
+      return false
+    }
+    try {
+      await saveMutation.mutateAsync()
+      return true
+    } catch {
+      return false // The mutation reports conflicts and request failures.
+    }
+  }
+  const draftSwitch = useDraftSwitch(dirty, saveMutation.isPending || createRevisionMutation.isPending, saveDraft)
+  const selectRevision = (nextId: string) => {
+    if (nextId === selectedRevisionId) return
+    draftSwitch.request(() => {
+      setSelectedRevisionId(nextId)
+      setDirty(false)
+      setConflict(null)
+    })
+  }
+
   const headerBottom = model ? (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/20 px-3.5 py-2 text-xs">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
@@ -519,6 +569,7 @@ export default function DeviceModelDetailPage() {
           model && (
             <DeviceModelSharedSettings
               key={model.id}
+              draft={sharedDraft}
               model={model}
               schema={deviceSchema}
               canEdit={canUpdateRev}
@@ -550,12 +601,8 @@ export default function DeviceModelDetailPage() {
         creatingRevision={createRevisionMutation.isPending}
         publishingRevision={publishRevisionMutation.isPending}
         togglingRevisionStatus={toggleRevisionStatusMutation.isPending}
-        onSelectRevision={(revId) => {
-          setSelectedRevisionId(revId)
-          setDirty(false)
-          setConflict(null)
-        }}
-        onCreateRevision={(fromId) => createRevisionMutation.mutate(fromId)}
+        onSelectRevision={selectRevision}
+        onCreateRevision={(fromId) => draftSwitch.request(() => createRevisionMutation.mutate(fromId))}
         onDeleteRevision={(rev) => {
           const label = rev.name?.trim() || `配置 #${rev.revision_no}`
           confirm({
@@ -647,14 +694,7 @@ export default function DeviceModelDetailPage() {
                 size="sm"
                 variant={dirty ? "default" : "outline"}
                 disabled={saveMutation.isPending}
-                onClick={() => {
-                  const err = validateDraft()
-                  if (err) {
-                    notify.warning(err)
-                    return
-                  }
-                  saveMutation.mutate()
-                }}
+                onClick={() => void saveDraft()}
               >
                 <Save className="mr-1.5 size-3.5" />
                 {saveMutation.isPending ? "保存中..." : "保存草稿"}
@@ -664,7 +704,7 @@ export default function DeviceModelDetailPage() {
         }
       >
         {selectedRevision && (
-          <div className="space-y-5">
+          <fieldset disabled={saveMutation.isPending || createRevisionMutation.isPending} className="min-w-0 space-y-5">
             {editable ? (
               <div className="grid grid-cols-12 gap-3 rounded-lg border bg-muted/15 p-3.5">
                 <div className="col-span-12 md:col-span-5 space-y-1.5">
@@ -745,67 +785,27 @@ export default function DeviceModelDetailPage() {
                   )}
 
                   {editable && (
-                    <>
-                      <ComponentRevisionPicker
-                        multiple
-                        allowClear={false}
-                        disabled={selectableComponentRevOptions.length === 0}
-                        options={selectableComponentPickerOptions}
-                        value={form.standard_components
-                          .map((c) => c.part_model_revision_id)
-                          .filter(Boolean)}
-                        valueLabels={Object.fromEntries(componentRevLabelMap)}
-                        placeholder="勾选标配组件（可多选）"
-                        className="w-56"
-                        onChange={(nextIds, selectedOpts) => {
-                          expandKinds(selectedOpts.map((opt) => opt.kind))
-                          patchForm((prev) => {
-                            const nextIdSet = new Set(nextIds)
-                            const kept = prev.standard_components.filter(
-                              (c) =>
-                                !c.part_model_revision_id ||
-                                nextIdSet.has(c.part_model_revision_id),
-                            )
-                            const keptIds = new Set(kept.map((c) => c.part_model_revision_id))
-                            const added = nextIds
-                              .filter((revId) => !keptIds.has(revId))
-                              .map((revId) => ({
-                                part_model_revision_id: revId,
-                                quantity: 1,
-                                required: true,
-                              }))
-                            return {
-                              ...prev,
-                              standard_components: [...kept, ...added],
-                            }
-                          })
-                        }}
-                      />
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={selectableComponentRevOptions.length === 0}
-                        onClick={() => {
-                          const defaultId = selectableComponentRevOptions[0]?.revision.id ?? ""
-                          const defaultKind = componentRevKindMap.get(defaultId)
-                          if (defaultKind) expandKinds([defaultKind])
-                          patchForm((prev) => ({
-                            ...prev,
-                            standard_components: [
-                              ...prev.standard_components,
-                              {
-                                part_model_revision_id: defaultId,
-                                quantity: 1,
-                                required: true,
-                              },
-                            ],
+                    <ComponentRevisionPicker
+                      multiple
+                      confirmAddition
+                      allowClear={false}
+                      disabled={selectableComponentRevOptions.length === 0}
+                      options={selectableComponentPickerOptions}
+                      value={[]}
+                      disabledRevisionIds={form.standard_components.map(c => c.part_model_revision_id)}
+                      disabledBadgeText="已添加"
+                      placeholder="添加标配组件"
+                      onChange={(ids, options) => {
+                        expandKinds(options.map(option => option.kind))
+                        patchForm(prev => {
+                          const existing = new Set(prev.standard_components.map(c => c.part_model_revision_id))
+                          const additions = ids.filter(id => !existing.has(id)).map(id => ({
+                            part_model_revision_id: id, quantity: 1, required: true,
                           }))
-                        }}
-                      >
-                        <Plus className="mr-1.5 size-3.5" />
-                        新增标配组件
-                      </Button>
-                    </>
+                          return { ...prev, standard_components: [...prev.standard_components, ...additions] }
+                        })
+                      }}
+                    />
                   )}
                 </div>
               </div>
@@ -822,7 +822,7 @@ export default function DeviceModelDetailPage() {
                     {selectableComponentRevOptions.length === 0
                       ? "请先在「型号形态与兼容清单」中添加兼容组件"
                       : editable
-                        ? "可在右上角勾选或新增标配组件"
+                        ? "请选择「添加标配组件」"
                         : "该配置为空机框配置"}
                     ）
                   </div>
@@ -859,10 +859,11 @@ export default function DeviceModelDetailPage() {
                       return { ...prev, standard_components: next }
                     })
                   }
+                  onValidateQuantity={validateQuantity}
                   onChangeQuantity={(index, nextQty) =>
                     patchForm((prev) => {
                       const next = [...prev.standard_components]
-                      next[index] = { ...next[index], quantity: nextQty }
+                      next[index] = { ...next[index], quantityText: nextQty, quantity: parseBomQuantity(nextQty) ?? 0, quantityError: false }
                       return { ...prev, standard_components: next }
                     })
                   }
@@ -882,10 +883,11 @@ export default function DeviceModelDetailPage() {
                 />
               )}
             </div>
-          </div>
+          </fieldset>
         )}
       </ModelRevisionShell>
 
+      {draftSwitch.dialog}
       <ReceivingHistorySheet
         open={historyOpen}
         onOpenChange={setHistoryOpen}
