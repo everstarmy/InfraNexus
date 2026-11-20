@@ -321,7 +321,7 @@ export function LdapConfigTable({
 
   return (
     <DataTable
-      viewport={{ mode: "max-height", maxHeight: "55svh", mobileContent: true }}
+      viewport={{ mode: "fill", mobileContent: true }}
       layoutControls={{ fullscreen: true }}
       toolbarTitle={
         <div className="flex min-w-0 items-center gap-2">

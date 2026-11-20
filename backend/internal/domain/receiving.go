@@ -129,7 +129,47 @@ type ModelCompatibility struct {
 
 func (ModelCompatibility) TableName() string { return "part_compatibility" }
 
+const OrderAdminRoleCode = "order-admin"
+
+type WarrantyTerms struct {
+	Months    int        `json:"months" gorm:"not null;default:0"`
+	StartDate *AssetDate `json:"start_date" gorm:"type:date"`
+	EndDate   *AssetDate `json:"end_date" gorm:"type:date"`
+	Provider  string     `json:"provider" gorm:"size:128;not null;default:''"`
+}
+
+type OrderContract struct {
+	AssetRecord
+	PurchaseBatchID uuid.UUID `gorm:"type:uuid;not null" json:"purchase_batch_id"`
+	Revision        int       `json:"revision"`
+	Kind            string    `json:"kind"`
+	Filename        string    `json:"filename"`
+	UploadedBy      uuid.UUID `gorm:"type:uuid" json:"uploaded_by"`
+	Content         []byte    `gorm:"type:bytea" json:"-"`
+}
+
+func (OrderContract) TableName() string { return "ast_order_contract" }
+
+type SupplierSpend struct {
+	SupplierID    uuid.UUID `json:"supplier_id"`
+	SupplierName  string    `json:"supplier_name"`
+	OrderCount    int64     `json:"order_count"`
+	UnpricedLines int64     `json:"unpriced_lines"`
+	OrderedCents  string    `json:"ordered_cents"`
+	AcceptedCents string    `json:"accepted_cents"`
+	PendingCents  string    `json:"pending_cents"`
+	ClosedCents   string    `json:"closed_cents"`
+}
+
+type ProcurementRepository interface {
+	SupplierSpend(context.Context, AssetQuery, *uuid.UUID) (AssetRows[SupplierSpend], error)
+	ContractContent(context.Context, uuid.UUID, uuid.UUID) ([]byte, error)
+}
+
 type ArrivalOrder struct {
+	ContractNo          *string    `gorm:"size:128" json:"contract_no"`
+	SubmittedContractID *uuid.UUID `gorm:"type:uuid" json:"submitted_contract_id"`
+	SubmittedBy         *uuid.UUID `gorm:"type:uuid" json:"submitted_by"`
 	AssetRecord
 	Number              string     `gorm:"size:64;not null" json:"number"`
 	Name                string     `gorm:"size:128;not null" json:"name"`
@@ -148,6 +188,8 @@ type ArrivalOrder struct {
 func (ArrivalOrder) TableName() string { return "ast_purchase_batch" }
 
 type ArrivalLine struct {
+	UnitPriceCents *int64        `json:"-"`
+	Warranty       WarrantyTerms `gorm:"embedded;embeddedPrefix:warranty_" json:"warranty"`
 	AssetRecord
 	PurchaseBatchID       uuid.UUID `gorm:"type:uuid;not null" json:"purchase_batch_id"`
 	LineNo                int       `gorm:"not null" json:"line_no"`
@@ -233,7 +275,9 @@ type AssetObject struct {
 func (AssetObject) TableName() string { return "res_object" }
 
 type AssetDevice struct {
-	SNRuleVersion int `gorm:"not null;default:1" json:"sn_rule_version"`
+	AcquisitionCents *int64        `json:"-"`
+	Warranty         WarrantyTerms `gorm:"embedded;embeddedPrefix:warranty_" json:"warranty"`
+	SNRuleVersion    int           `gorm:"not null;default:1" json:"sn_rule_version"`
 	AssetRecord
 	AssetCode                string    `gorm:"size:64;not null" json:"asset_code"`
 	DeviceModelRevisionID    uuid.UUID `gorm:"type:uuid;not null" json:"device_model_revision_id"`
@@ -432,6 +476,8 @@ type SupplyModelRepository interface {
 }
 
 type ReceivingRepositories struct {
+	Procurement          ProcurementRepository
+	OrderContracts       AssetRepository[OrderContract]
 	SupplyModels         SupplyModelRepository
 	CatalogModels        AssetRepository[CatalogModel]
 	CatalogRevisions     AssetRepository[CatalogRevision]

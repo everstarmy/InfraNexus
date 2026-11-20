@@ -113,7 +113,7 @@ export const navGroups: NavGroup[] = [
         ],
       },
       {
-        title: "到货单",
+        title: "采购订单",
         url: "/arrival-orders",
         icon: PackageCheck,
         permission: "arrival-orders",

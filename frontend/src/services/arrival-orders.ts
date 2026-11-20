@@ -1,10 +1,11 @@
+import type { Warranty } from "./procurement"
 import type { CatalogModelDTO } from "./receiving-models"
 import { api } from "./api"
 import { idempotencyHeaders, type AssetActionDTO } from "./receiving-metadata"
 import type { Envelope, PageData } from "./types"
 
 export type ArrivalOrderState = "draft" | "open" | "completed" | "closed" | "canceled"
-export type ArrivalOrderAllowedAction = "update" | "open" | "close" | "cancel" | "receive"
+export type ArrivalOrderAllowedAction = "update" | "submit" | "close" | "cancel" | "receive"
 
 export interface ArrivalOrderDTO {
   id: string
@@ -14,6 +15,8 @@ export interface ArrivalOrderDTO {
   number: string
   name: string
   supplier_id: string
+  contract_no: string | null
+  submitted_contract_id: string | null
   external_order_no: string | null
   expected_arrival_date: string | null
   description: string
@@ -41,6 +44,7 @@ export interface ArrivalComponentDTO {
 }
 
 export interface ArrivalLineDTO {
+  warranty?: Warranty
   id: string
   version: number
   created_at: string
@@ -64,6 +68,7 @@ export interface ArrivalOrderInput {
 }
 
 export interface ArrivalLineCreateInput {
+  warranty?: Warranty
   expected_version: number
   device_model_revision_id: string
   planned_quantity: number
@@ -79,6 +84,7 @@ export interface ArrivalComponentEditInput {
 }
 
 export interface ArrivalLineUpdateInput {
+  warranty?: Warranty
   planned_quantity: number
   note: string
   expected_components: ArrivalComponentEditInput[]
@@ -122,12 +128,6 @@ export const arrivalOrdersService = {
     api.delete(`/arrival-orders/${id}/lines/${lineId}`, {
       params: { expected_version: expectedVersion },
     }) as Promise<Envelope<{ order_version: number }>>,
-  open: (id: string, expectedVersion: number, idempotencyKey: string) =>
-    api.post(
-      `/arrival-orders/${id}/open`,
-      { expected_version: expectedVersion },
-      { headers: idempotencyHeaders(idempotencyKey) },
-    ) as Promise<Envelope<ArrivalOrderDTO>>,
   close: (id: string, expectedVersion: number, reason: string, idempotencyKey: string) =>
     api.post(
       `/arrival-orders/${id}/close`,

@@ -90,7 +90,7 @@ metadata 的 data：`spec_schemas` 按组件 kind 或统一 device 键返回 sch
 
 新追加的兼容记录立即供该型号下各配置选用，既有标配及到货单的计划明细保持原样。编辑规格和追加兼容项沿用设备型号操作权限。此版按空库重建，不提供旧结构数据迁移。
 
-## 4. 到货单 API
+## 4. 采购订单 API（沿用 arrival-orders 路径）
 
 | 方法与路径 | 请求/返回 |
 | --- | --- |
@@ -102,7 +102,8 @@ metadata 的 data：`spec_schemas` 按组件 kind 或统一 device 键返回 sch
 | POST `/arrival-orders/:id/lines` | expected_version、device_model_revision_id、planned_quantity、configuration_source="model"、note?；复制标准组件为计划配置 |
 | PUT `/arrival-orders/:id/lines/:lineID` | 父订单 expected_version + data{planned_quantity,note,expected_components}；型号不可改，草稿可删行重建 |
 | DELETE `/arrival-orders/:id/lines/:lineID` | 父订单 expected_version；仅 draft |
-| POST `/arrival-orders/:id/open` | expected_version；确认计划、开放收货 |
+| POST `/arrival-orders/:id/submit` | expected_version、prices；一次提交全部订单行价格并开放收货 |
+| POST `/arrival-orders/:id/open` | 兼容路径，与 submit 的输入、鉴权及冻结规则相同 |
 | POST `/arrival-orders/:id/close` | expected_version、reason；结束未交付余量，保留已收资产 |
 | POST `/arrival-orders/:id/cancel` | expected_version、reason；无成功验收资产且无活动草稿 |
 | GET `/arrival-orders/:id/history` | 分页操作审计 |
@@ -110,6 +111,41 @@ metadata 的 data：`spec_schemas` 按组件 kind 或统一 device 键返回 sch
 expected_components 每项为 `{id?,part_model_revision_id,quantity,required}`；完整替换，空数组合法。对已有项以 ID 匹配，不按数组序号匹配。行写入返回 `{line,order_version}`；命令和主信息写入返回订单详情。订单不提供通用 DELETE，误建使用 cancel 留痕。
 
 供应商、型号停用或计划配置不兼容时 open 拒绝。planned_quantity 为 1～10000；单张订单最大 1000 行，超限另建单。订单量不受单次验收 50 台限制。
+
+### 4.1 合同、价格与正式提交
+
+一个供应商的同一合同编号只对应一张采购订单。首次上传时确定合同编号及签约供应商，此后两者均锁定。每次上传产生不可修改的新文件版本。以下路径均位于 `/api/v1`，写命令携带 `Idempotency-Key`。合同原件与验收照片分别存储、分别鉴权。
+
+| 方法和路径 | 输入或响应 |
+|---|---|
+| POST `/arrival-orders/:id/contracts` | multipart：`expected_version`、`contract_no`、`file`。PDF，最大 10 MiB。返回 `{contract,order_version}`。草稿上传 original；正式提交后仅可追加 supplement，已取消单不可追加。 |
+| GET `/arrival-orders/:id/contracts` | 分页合同版本列表，包含文件 ID、revision、kind、filename、uploaded_by 与时间。 |
+| GET `/arrival-orders/:id/contracts/:childID/content` | 校验订单与文件归属后下载 PDF，attachment、private/no-store。 |
+| POST `/arrival-orders/:id/submit` | 含明细的草稿、已上传合同；完整覆盖本订单所有行。返回普通订单 DTO，含 `submitted_by`、`opened_at` 和冻结的 `submitted_contract_id`。 |
+| GET `/arrival-orders/:id/pricing` | `currency=CNY`，lines 按行号排序，含 quantity、unit_price_cents、amount_cents。total_cents 为全单完整金额。草稿、旧单缺价返回 null，unpriced_lines 标示缺价行数。 |
+| GET `/assets/devices/:id/acquisition-cost` | `{currency:"CNY", acquisition_cents:整数或null}`；仅验收通过生成实物时记录该台设备采购价，缺价不按零元处理。 |
+| GET `/reports/supplier-procurement` | 按供应商分页，可用 supplier_id、created_from/to（RFC3339，按订单 opened_at 闭区间筛选）。order_count、unpriced_lines 及 ordered_cents、accepted_cents、pending_cents、closed_cents。汇总金额均为**十进制整数字符串，单位为分**，避免跨订单合计超出前端安全整数范围。 |
+
+正式提交示例：
+
+```json
+{"expected_version":4,"prices":[{"line_id":"018f2a51-55b2-7f19-9000-000000000001","unit_price_cents":128050}]}
+```
+
+金额统一为人民币含税价，单价为 0 至 900000000 分的整数，必须显式提供。漏行、重复行、其他订单行、负数或小数返回 400。提交同时校验供货关系、型号、兼容明细和合同。失败整体回滚，版本冲突返回 409。成功提交后冻结已选合同原件、价格、订购数量及配置；开放、关闭、取消或重试均不能重定价。同一路径、用户、幂等键及相同输入重放返回原结果。
+
+只有系统管理员（admin）、订单管理员（order-admin）且具有对应 API 权限才能读取价格、统计和合同文件；正式提交和合同上传分别使用独立权限。普通订单、验收、资产和操作历史响应不返回金额或合同内容。订单管理员角色自动初始化，不自动给既有用户授予角色。旧单保留编号、状态及历史数据；已开放旧单可继续收货，金额保持未知。
+
+供应商统计排除草稿和取消单。每个已提交订单的计划数量乘成交单价计入订购额，已通过验收数量计入已验收额。未交付差额仅在 open 时计入待交付，在 closed 时计入关闭未交付。所有指标采用**同一订单群**的当前履约情况。已验收额不是期间收款额；已含价整机的 BOM 不重复计价。缺价行计入数量，金额列仅汇总已知价格。
+
+### 4.2 维保条款
+
+订单行创建、编辑的 data（创建时为顶层对象）支持可选 `warranty`。编辑省略该字段保留原值；传空对象清除草稿条款。两种起算方式如下。
+
+- `{"months":36,"provider":"原厂服务"}`：每台设备在验收完成时按 UTC 日历日期起算；到期日为加 36 个自然月的对应日期，目标月份没有对应日时取月末。
+- `{"start_date":"2027-01-01","end_date":"2029-12-31","provider":"合同指定服务商"}`：固定日期必须成对、起日不晚于止日，不能同时设置非零月份。验收批次不改变固定期限。
+
+期限为 0～600 个自然月。无条款的历史数据对应月份 0、空日期和空服务商。普通设备详情中的 warranty 可供运维查看。资产采购价、维保快照和资产生成在同一验收事务完成。
 
 ## 5. 验收草稿 API
 
@@ -306,7 +342,7 @@ SN 补录示例：
 | 权限前缀 | action 与覆盖范围 |
 | --- | --- |
 | `model-management:component-models` / `model-management:device-models` | read=列表/详情/版本读取/引用；create=档案及版本创建；update=档案及草稿版本编辑；publish=发布；status=启停；delete=误建档案/草稿删除；history=审计 |
-| `arrival-orders` | read=主单/行查询；create=创建主单；update=主单/行新增编辑删除；open=开放收货；close=提前关闭；cancel=取消；history=审计 |
+| `arrival-orders` | read=主单/行查询；create=创建主单；update=主单/行新增编辑删除；submit=正式提交（含旧 open 路径）；pricing=受限金额查询；contract-read/manage=合同原件读取/维护；close=提前关闭；cancel=取消；history=审计 |
 | `receipts` | read=主单/项/组件/照片列表/完成结果；create=创建主单；update=主单/项/组件编辑增删；evidence=上传/解除照片；complete=最终提交；cancel=取消；history=审计 |
 | `assets:devices` | read=设备/原始/当前/差异；history=设备历史 |
 | `assets:components` | read=组件及来源/当前位置；serial=补录 SN；history=组件历史 |

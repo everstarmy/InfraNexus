@@ -54,7 +54,7 @@ func arrivalDetails(ctx context.Context, r domain.ReceivingRepositories, o domai
 	out.RemainingQuantity = out.PlannedQuantity - out.AcceptedQuantity
 	switch o.State {
 	case "draft":
-		out.AllowedActions = []string{"update", "open", "cancel"}
+		out.AllowedActions = []string{"update", "submit", "cancel"}
 	case "open":
 		out.AllowedActions = []string{"receive", "close"}
 		if out.AcceptedQuantity == 0 {

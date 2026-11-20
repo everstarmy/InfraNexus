@@ -1,3 +1,7 @@
+import { OrderCommercial } from "./commercial"
+import { WarrantyFields, validWarranty } from "@/components/receiving/warranty-fields"
+import { hasProcurementRole, warrantyLabel } from "@/lib/procurement"
+import type { Warranty } from "@/services/procurement"
 import { SearchPicker } from "@/components/receiving/search-picker"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
 import { useEffect, useMemo, useState } from "react"
@@ -6,7 +10,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   ArrowLeft,
   Ban,
-  CheckCircle2,
   ClipboardCheck,
   History,
   Lock,
@@ -21,6 +24,7 @@ import { PageHeader } from "@/components/common/page-header"
 import { ReasonPromptDialog } from "@/components/receiving/reason-dialog"
 import {
   AssetStatusBadge,
+  COMPONENT_KIND_LABELS,
   MOUNTING_TYPE_LABELS,
   hasAllowedAction,
   labelComponentKind,
@@ -45,6 +49,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { getErrorMessage, getReceivingError, isVersionConflict } from "@/lib/api-error"
@@ -67,6 +72,8 @@ import {
   type CatalogModelDTO,
   type CatalogRevisionDTO,
   type CompatibleComponentOptionDTO,
+  type PublishedRevisionOption,
+  type ModelStandardComponentDTO,
 } from "@/services/receiving-models"
 import { useAuth } from "@/stores/auth-context"
 
@@ -81,11 +88,10 @@ export default function ArrivalOrderDetailPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const confirm = useConfirm()
-  const { can } = useAuth()
+  const { can, user } = useAuth()
 
   const canRead = can("arrival-orders:read")
   const canUpdate = can("arrival-orders:update")
-  const canOpen = can("arrival-orders:open")
   const canClose = can("arrival-orders:close")
   const canCancel = can("arrival-orders:cancel")
   const canHistory = can("arrival-orders:history")
@@ -113,8 +119,18 @@ export default function ArrivalOrderDetailPage() {
   })
 
   const linesQuery = useQuery({
-    queryKey: queryKeys.arrivalOrderLines(id),
-    queryFn: ({ signal }) => arrivalOrdersService.listLines(id, { page: 1, page_size: 100 }, signal),
+    queryKey: [...queryKeys.arrivalOrderLines(id), "all"],
+    queryFn: async ({ signal }) => {
+      const first = await arrivalOrdersService.listLines(id, { page: 1, page_size: 100 }, signal)
+      const remaining = Math.max(0, Math.ceil(first.data.total / 100) - 1)
+      const pages = await Promise.all(
+        Array.from({ length: remaining }, (_, i) =>
+          arrivalOrdersService.listLines(id, { page: i + 2, page_size: 100 }, signal),
+        ),
+      )
+      const items = [first, ...pages].flatMap(res => res.data.items).sort((a, b) => a.line_no - b.line_no)
+      return { ...first, data: { ...first.data, items } }
+    },
     enabled: canRead && Boolean(id),
   })
 
@@ -184,7 +200,7 @@ export default function ArrivalOrderDetailPage() {
     if (isVersionConflict(err)) {
       const info = getReceivingError(err)
       setConflict({
-        message: getErrorMessage(err, "到货单已被他人更新"),
+        message: getErrorMessage(err, "采购订单已被他人更新"),
         currentVersion: info?.current_version,
         localSummary: summary,
       })
@@ -205,7 +221,7 @@ export default function ArrivalOrderDetailPage() {
       })
     },
     onSuccess: () => {
-      notify.success("到货单基本资料已更新")
+      notify.success("采购订单基本资料已更新")
       setHeaderDirty(false)
       setConflict(null)
       invalidateOrder()
@@ -213,20 +229,6 @@ export default function ArrivalOrderDetailPage() {
     onError: (err) => {
       if (!handleVersionConflict(err, "已保留主单据表单修改")) {
         notify.error(arrivalErrorMessage(err, "保存基本资料失败"))
-      }
-    },
-  })
-
-  const openMutation = useMutation({
-    mutationFn: () => arrivalOrdersService.open(order!.id, order!.version, createIdempotencyKey("arr-open")),
-    onSuccess: () => {
-      notify.success("到货单已开放收货，可发起分批验收")
-      setConflict(null)
-      invalidateOrder()
-    },
-    onError: (err) => {
-      if (!handleVersionConflict(err)) {
-        notify.error(arrivalErrorMessage(err, "开放收货失败"))
       }
     },
   })
@@ -239,7 +241,7 @@ export default function ArrivalOrderDetailPage() {
       return arrivalOrdersService.cancel(order!.id, order!.version, reason, createIdempotencyKey("arr-cancel"))
     },
     onSuccess: (_res, vars) => {
-      notify.success(vars.mode === "close" ? "到货单已提前关闭" : "到货单已取消")
+      notify.success(vars.mode === "close" ? "采购订单已提前关闭" : "采购订单已取消")
       setReasonMode(null)
       setConflict(null)
       invalidateOrder()
@@ -268,7 +270,7 @@ export default function ArrivalOrderDetailPage() {
 
   const launchReceiptMutation = useMutation({
     mutationFn: () =>
-      receiptsService.create(order!.id, `来自到货单 ${order!.number}`, createIdempotencyKey("rcpt-create")),
+      receiptsService.create(order!.id, `来自采购订单 ${order!.number}`, createIdempotencyKey("rcpt-create")),
     onSuccess: (res) => {
       notify.success(`已创建验收单 ${res.data.number}`)
       queryClient.invalidateQueries({ queryKey: queryKeys.receiptsAll })
@@ -278,7 +280,6 @@ export default function ArrivalOrderDetailPage() {
   })
 
   const allowEdit = hasAllowedAction(order?.allowed_actions, "update", canUpdate)
-  const allowOpen = hasAllowedAction(order?.allowed_actions, "open", canOpen)
   const allowClose = hasAllowedAction(order?.allowed_actions, "close", canClose)
   const allowCancel = hasAllowedAction(order?.allowed_actions, "cancel", canCancel)
   const allowReceive = hasAllowedAction(order?.allowed_actions, "receive", canCreateReceipt)
@@ -294,7 +295,7 @@ export default function ArrivalOrderDetailPage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title={order ? `${order.number} · ${order.name}` : "到货单详情"}
+        title={order ? `${order.number} · ${order.name}` : "采购订单详情"}
         description={
           order
             ? `供应商：${supplierName} · 外部单号：${order.external_order_no || "无"} · 单据版本 v${order.version}`
@@ -313,26 +314,6 @@ export default function ArrivalOrderDetailPage() {
                 操作历史
               </Button>
             )}
-            {allowOpen && (
-              <Button
-                size="sm"
-                onClick={() => {
-                  if (headerDirty) {
-                    notify.warning("主单据存在未保存更改，请先保存后再开放收货")
-                    return
-                  }
-                  confirm({
-                    title: `开放到货单「${order?.number}」收货`,
-                    description: "开放后计划配置将被锁定为只读，随后即可创建分批验收单。",
-                    confirmText: "确认开放",
-                    onConfirm: () => openMutation.mutateAsync(),
-                  })
-                }}
-              >
-                <CheckCircle2 className="mr-1.5 size-4" />
-                开放收货
-              </Button>
-            )}
             {allowReceive && (
               <Button size="sm" disabled={launchReceiptMutation.isPending} onClick={() => launchReceiptMutation.mutate()}>
                 <ClipboardCheck className="mr-1.5 size-4" />
@@ -348,7 +329,7 @@ export default function ArrivalOrderDetailPage() {
             {allowCancel && (
               <Button size="sm" variant="outline" className="text-destructive" onClick={() => setReasonMode("cancel")}>
                 <Ban className="mr-1.5 size-4" />
-                取消到货单
+                取消采购订单
               </Button>
             )}
           </div>
@@ -434,7 +415,7 @@ export default function ArrivalOrderDetailPage() {
               <SupplierPicker
                 status={1}
                 allowClear={false}
-                disabled={!allowEdit}
+                disabled={!allowEdit || Boolean(order.contract_no)}
                 value={headerForm.supplier_id || null}
                 onChange={(val) => {
                   setHeaderForm((p) => ({ ...p, supplier_id: val ?? "" }))
@@ -499,7 +480,7 @@ export default function ArrivalOrderDetailPage() {
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          {lines.length === 0 ? (
+          {linesQuery.isError ? <Button variant="outline" onClick={()=>linesQuery.refetch()}>设备明细加载失败，重试</Button> : linesQuery.isLoading ? <Spinner /> : lines.length === 0 ? (
             <div className="rounded-lg border border-dashed p-8 text-center text-xs text-muted-foreground">
               暂无设备明细，请点击右上角「添加设备明细」选择已发布的设备型号版本。
             </div>
@@ -518,6 +499,7 @@ export default function ArrivalOrderDetailPage() {
                     </div>
                     <div className="text-xs text-muted-foreground">
                       计划 {line.planned_quantity} 台 · 已收 {line.accepted_quantity} 台 · 剩余 {line.remaining_quantity} 台
+                       · 维保：{warrantyLabel(line.warranty)}
                       {line.note ? ` · 备注：${line.note}` : ""}
                     </div>
                   </div>
@@ -583,6 +565,16 @@ export default function ArrivalOrderDetailPage() {
         </CardContent>
       </Card>
 
+      {order && hasProcurementRole(user) && (
+        <OrderCommercial
+          key={order.id}
+          order={order}
+          lines={lines}
+          ready={linesQuery.isSuccess && !linesQuery.isFetching && lines.length === linesQuery.data.data.total}
+          dirty={headerDirty}
+          names={deviceRevMap}
+        />
+      )}
       {canReadReceipts && (relatedReceiptsQuery.data?.data.items.length ?? 0) > 0 && (
         <Card>
           <CardHeader className="pb-3">
@@ -624,7 +616,7 @@ export default function ArrivalOrderDetailPage() {
             supplierId={order.supplier_id}
             orderVersion={order.version}
             canReadDeviceModels={canReadDeviceModels}
-            componentRevMap={componentRevMap}
+            componentOptions={componentRevisionsQuery.data}
             onConflict={(err) => handleVersionConflict(err)}
             onAdded={() => invalidateOrder()}
           />
@@ -644,11 +636,11 @@ export default function ArrivalOrderDetailPage() {
           <ReasonPromptDialog
             open={reasonMode !== null}
             onOpenChange={(open) => !open && setReasonMode(null)}
-            title={reasonMode === "close" ? `提前关闭到货单 ${order.number}` : `取消到货单 ${order.number}`}
+            title={reasonMode === "close" ? `提前关闭采购订单 ${order.number}` : `取消采购订单 ${order.number}`}
             description={
               reasonMode === "close"
                 ? "提前关闭后将不能继续发起新的验收，已入库资产保留。"
-                : "仅未入库任何设备时允许取消到货单。"
+                : "仅未入库任何设备时允许取消采购订单。"
             }
             destructive={reasonMode === "cancel"}
             pending={closeOrCancelMutation.isPending}
@@ -663,7 +655,7 @@ export default function ArrivalOrderDetailPage() {
           <ReceivingHistorySheet
             open={historyOpen}
             onOpenChange={setHistoryOpen}
-            title="到货单"
+            title="采购订单"
             recordLabel={order.number}
             recordId={order.id}
             queryKey={(page) => queryKeys.arrivalOrderHistory(order.id, page)}
@@ -682,7 +674,7 @@ function AddArrivalLineDialog({
   supplierId,
   orderVersion,
   canReadDeviceModels,
-  componentRevMap,
+  componentOptions,
   onConflict,
   onAdded,
 }: {
@@ -692,7 +684,7 @@ function AddArrivalLineDialog({
   supplierId: string
   orderVersion: number
   canReadDeviceModels: boolean
-  componentRevMap: Map<string, string>
+  componentOptions?: PublishedRevisionOption[]
   onConflict: (err: unknown) => boolean
   onAdded: () => void
 }) {
@@ -703,6 +695,7 @@ function AddArrivalLineDialog({
   const deviceModelId = selectedModel?.id ?? ""
   const [deviceRevId, setDeviceRevId] = useState("")
   const [plannedQty, setPlannedQty] = useState(1)
+  const [warranty, setWarranty] = useState<Warranty>({})
   const [note, setNote] = useState("")
   const [idemKey, setIdemKey] = useState(() => createIdempotencyKey("arr-line"))
 
@@ -730,6 +723,20 @@ function AddArrivalLineDialog({
     [selectableRevisions, deviceRevId],
   )
 
+  const groups = useMemo(() => {
+    const catalog = new Map(componentOptions?.map(option => [option.revision.id, option]))
+    const byKind = new Map<string, { item: ModelStandardComponentDTO; option?: PublishedRevisionOption }[]>()
+    for (const item of selectedRevision?.standard_components ?? []) {
+      const option = catalog.get(item.part_model_revision_id)
+      const kind = option?.model.kind || "other"
+      const group = byKind.get(kind) ?? []
+      group.push({ item, option })
+      byKind.set(kind, group)
+    }
+    return [...new Set([...Object.keys(COMPONENT_KIND_LABELS), ...byKind.keys()])]
+      .flatMap(kind => byKind.has(kind) ? [{ kind, rows: byKind.get(kind)! }] : [])
+  }, [componentOptions, selectedRevision])
+
   useEffect(() => {
     if (!open) return
     setSelectedModel(null)
@@ -737,6 +744,7 @@ function AddArrivalLineDialog({
     setModelPage(1)
     setDeviceRevId("")
     setPlannedQty(1)
+    setWarranty({})
     setNote("")
     setIdemKey(createIdempotencyKey("arr-line"))
   }, [open])
@@ -750,6 +758,7 @@ function AddArrivalLineDialog({
           device_model_revision_id: deviceRevId,
           planned_quantity: plannedQty,
           configuration_source: "model",
+          warranty,
           note: note.trim(),
         },
         idemKey,
@@ -770,21 +779,23 @@ function AddArrivalLineDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg max-h-[88vh] flex flex-col">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[90svh] flex-col sm:max-w-2xl">
+        <DialogHeader className="shrink-0 pr-6">
           <DialogTitle>添加设备明细</DialogTitle>
           <DialogDescription className="text-xs">
-            先选择设备型号，再选择该型号已发布且启用的设备配置。同一设备型号可添加多行以选用不同配置。
+            选择供应商可供的型号和已发布配置，核对每台标配后填写到货数量。
           </DialogDescription>
         </DialogHeader>
         <form
-          className="flex-1 overflow-y-auto space-y-4 pr-1"
+          id="arrival-add-line-form"
+          className="min-h-0 space-y-4 overflow-y-auto p-1"
           onSubmit={(e) => {
             e.preventDefault()
             if (!deviceModelId || !deviceRevId || plannedQty < 1) {
               notify.warning("请选择设备型号、设备配置并输入有效计划数量")
               return
             }
+            if (!validWarranty(warranty)) return notify.warning("请填写有效的维保期限")
             mutation.mutate()
           }}
         >
@@ -794,7 +805,7 @@ function AddArrivalLineDialog({
               id="arrival-device-model"
               label="搜索供应商可供的设备型号"
               disabled={!canReadDeviceModels}
-              valueLabel={selectedModel ? [selectedModel.name, selectedModel.model_name].filter(Boolean).join(" · ") : undefined}
+              valueLabel={selectedModel ? [...new Set([selectedModel.name, selectedModel.model_name].filter(Boolean))].join(" · ") : undefined}
               options={deviceModels.map(model => ({ id: model.id, label: model.name, detail: model.model_name }))}
               search={modelSearch}
               onSearch={value => { setModelSearch(value); setModelPage(1) }}
@@ -825,29 +836,31 @@ function AddArrivalLineDialog({
           </div>
 
           <div className="space-y-1.5">
-            <Label className="text-xs">设备配置 *</Label>
-            <NativeSelect
-              className="w-full"
-              disabled={!deviceModelId || selectableRevisionsQuery.isLoading}
-              value={deviceRevId}
-              onChange={(e) => setDeviceRevId(e.target.value)}
+            <Label className="text-xs" htmlFor="arrival-device-config">设备配置 *</Label>
+            <Select
+              value={deviceRevId || null}
+              onValueChange={value => setDeviceRevId(value ?? "")}
+              disabled={!selectableRevisions.length || selectableRevisionsQuery.isError}
             >
-              <NativeSelectOption value="">
-                {!deviceModelId
-                  ? "请先选择设备型号"
-                  : selectableRevisionsQuery.isLoading
-                    ? "加载可选设备配置..."
-                    : selectableRevisions.length === 0
-                      ? "暂无可用（已发布且启用）设备配置"
-                      : "请选择设备配置"}
-              </NativeSelectOption>
-              {selectableRevisions.map((rev) => (
-                <NativeSelectOption key={rev.id} value={rev.id}>
-                  {rev.name?.trim() || `配置 #${rev.revision_no}`}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-            {deviceModelId && !selectableRevisionsQuery.isLoading && selectableRevisions.length === 0 && (
+              <SelectTrigger id="arrival-device-config" className="w-full">
+                <SelectValue placeholder={!deviceModelId ? "请先选择设备型号" : selectableRevisionsQuery.isLoading ? "加载设备配置…" : "请选择设备配置"}>
+                  {selectedRevision && (selectedRevision.name?.trim() || `配置 #${selectedRevision.revision_no}`)}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent align="start" alignItemWithTrigger={false} className="bg-popover">
+                {selectableRevisions.map(rev => (
+                  <SelectItem key={rev.id} value={rev.id}>
+                    <span className="whitespace-normal break-words">{rev.name?.trim() || `配置 #${rev.revision_no}`}</span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {selectableRevisionsQuery.isError && (
+              <p role="alert" className="text-xs text-destructive">设备配置加载失败
+                <Button type="button" variant="link" size="xs" onClick={() => void selectableRevisionsQuery.refetch()}>重试</Button>
+              </p>
+            )}
+            {deviceModelId && selectableRevisionsQuery.isSuccess && selectableRevisions.length === 0 && (
               <p className="text-[11px] text-amber-600 dark:text-amber-400">
                 该设备型号当前没有处于「已发布 · 启用」状态的配置，请先在设备型号详情页发布或启用配置。
               </p>
@@ -855,56 +868,33 @@ function AddArrivalLineDialog({
           </div>
 
           {selectedRevision && (
-            <div className="rounded-lg border bg-muted/30 p-3 space-y-2.5 text-xs">
+            <section aria-label="每台标配预览" className="space-y-3 rounded-lg border p-3 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-semibold">
-                  {selectedRevision.name?.trim() || `配置 #${selectedRevision.revision_no}`}
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <Badge variant="outline" className="font-mono text-[11px]">
-                    配置 #{selectedRevision.revision_no}
-                  </Badge>
-                  {physicalSpec?.mounting_type && (
-                    <Badge variant="secondary" className="text-[11px]">
-                      {MOUNTING_TYPE_LABELS[physicalSpec?.mounting_type] ?? physicalSpec?.mounting_type}
-                      {physicalSpec.height_u ? ` ${physicalSpec.height_u}U` : ""}
-                    </Badge>
-                  )}
+                <h3 className="font-semibold">每台标配 · {selectedRevision.standard_components?.length ?? 0} 项</h3>
+                <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
+                  <span>配置 #{selectedRevision.revision_no}</span>
+                  {physicalSpec && <span>{MOUNTING_TYPE_LABELS[physicalSpec.mounting_type]} {physicalSpec.height_u ? `${physicalSpec.height_u}U` : ""}</span>}
                 </div>
               </div>
-              {selectedRevision.description && (
-                <p className="text-muted-foreground">{selectedRevision.description}</p>
-              )}
-              <div className="space-y-1.5 pt-1 border-t">
-                <div className="font-medium text-muted-foreground">
-                  每台标配预览（{selectedRevision.standard_components?.length ?? 0} 项）
-                </div>
-                {(selectedRevision.standard_components?.length ?? 0) === 0 ? (
-                  <div className="text-muted-foreground">无标配组件（空机框）</div>
-                ) : (
-                  <div className="space-y-1">
-                    {selectedRevision.standard_components?.map((comp) => (
-                      <div
-                        key={comp.id}
-                        className="flex items-center justify-between gap-2 rounded border bg-background px-2.5 py-1.5"
-                      >
-                        <div className="min-w-0">
-                          <div className="font-medium truncate">
-                            {componentRevMap.get(comp.part_model_revision_id) ?? comp.part_model_revision_id}
-                          </div>
-                          <div className="text-[11px] text-muted-foreground">
-                            {comp.required ? "必配" : "选配"}
-                          </div>
+              {selectedRevision.description && <p className="text-muted-foreground">{selectedRevision.description}</p>}
+              {groups.length === 0 && <p className="text-muted-foreground">无标配组件（空机框）</p>}
+              {groups.map(({ kind, rows }) => (
+                <section key={kind} aria-label={labelComponentKind(kind)}>
+                  <h4 className="rounded bg-muted px-2 py-1 font-medium">{labelComponentKind(kind)}</h4>
+                  <ul className="divide-y">
+                    {rows.map(({ item, option }) => (
+                      <li key={item.id} className="flex items-start justify-between gap-3 px-2 py-1.5">
+                        <div className="min-w-0 break-words">
+                          <div className="font-medium">{option?.model.name ?? item.part_model_revision_id}</div>
+                          <div className="text-muted-foreground">{[option?.model.part_no, option && `v${option.revision.revision_no}`, item.required ? "必配" : "选配"].filter(Boolean).join(" · ")}</div>
                         </div>
-                        <Badge variant="secondary" className="shrink-0 font-mono text-[11px]">
-                          x {comp.quantity}
-                        </Badge>
-                      </div>
+                        <span className="shrink-0 font-mono tabular-nums">× {item.quantity}</span>
+                      </li>
                     ))}
-                  </div>
-                )}
-              </div>
-            </div>
+                  </ul>
+                </section>
+              ))}
+            </section>
           )}
 
           <div className="grid grid-cols-12 gap-3">
@@ -924,15 +914,16 @@ function AddArrivalLineDialog({
             </div>
           </div>
 
-          <DialogFooter className="pt-2 border-t">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              取消
-            </Button>
-            <Button type="submit" disabled={mutation.isPending || !deviceRevId}>
-              {mutation.isPending ? "添加中..." : "确认添加"}
-            </Button>
-          </DialogFooter>
+          <WarrantyFields value={warranty} onChange={setWarranty}/>
         </form>
+        <DialogFooter className="shrink-0">
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            取消
+          </Button>
+          <Button type="submit" form="arrival-add-line-form" disabled={mutation.isPending || !selectedRevision}>
+            {mutation.isPending ? "添加中..." : "确认添加"}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   )
@@ -972,6 +963,7 @@ function EditArrivalLineDialog({
   const componentKinds = metadataQuery.data?.data.component_kinds ?? []
 
   const [plannedQty, setPlannedQty] = useState(1)
+  const [warranty, setWarranty] = useState<Warranty>({})
   const [note, setNote] = useState("")
   const [components, setComponents] = useState<EditableArrivalComponent[]>([])
   const [kindFilter, setKindFilter] = useState("")
@@ -1001,6 +993,7 @@ function EditArrivalLineDialog({
   useEffect(() => {
     if (!line) return
     setPlannedQty(line.planned_quantity)
+    setWarranty(line.warranty?.months || line.warranty?.start_date ? line.warranty : {})
     setNote(line.note ?? "")
     setKindFilter("")
     setSearchFilter("")
@@ -1020,6 +1013,7 @@ function EditArrivalLineDialog({
       arrivalOrdersService.updateLine(orderId, line!.id, orderVersion, {
         planned_quantity: plannedQty,
         note: note.trim(),
+        warranty,
         expected_components: components.map((c) => ({
           ...(c.id ? { id: c.id } : {}),
           part_model_revision_id: c.part_model_revision_id,
@@ -1041,6 +1035,7 @@ function EditArrivalLineDialog({
   })
 
   const handleSubmit = () => {
+    if (!validWarranty(warranty)) return notify.warning("请填写有效的维保期限")
     for (let i = 0; i < components.length; i += 1) {
       const comp = components[i]
       if (!comp.part_model_revision_id) {
@@ -1084,6 +1079,7 @@ function EditArrivalLineDialog({
             </div>
           </div>
 
+          <WarrantyFields value={warranty} onChange={setWarranty}/>
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Label className="text-xs font-medium">每台计划组件明细</Label>

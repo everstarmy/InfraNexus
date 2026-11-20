@@ -5,6 +5,13 @@ type ReceivingRoute struct{ Method, Path, Operation, Permission string }
 
 func ReceivingRoutes() []ReceivingRoute {
 	return []ReceivingRoute{
+		{Method: "POST", Path: "/arrival-orders/:id/submit", Operation: "order.submit", Permission: "arrival-orders:submit"},
+		{Method: "GET", Path: "/arrival-orders/:id/pricing", Operation: "order.pricing.get", Permission: "arrival-orders:pricing"},
+		{Method: "GET", Path: "/arrival-orders/:id/contracts", Operation: "order.contracts.list", Permission: "arrival-orders:contract-read"},
+		{Method: "POST", Path: "/arrival-orders/:id/contracts", Operation: "order.contracts.create", Permission: "arrival-orders:contract-manage"},
+		{Method: "GET", Path: "/arrival-orders/:id/contracts/:childID/content", Operation: "order.contracts.content", Permission: "arrival-orders:contract-read"},
+		{Method: "GET", Path: "/assets/devices/:id/acquisition-cost", Operation: "procurement.cost.get", Permission: "arrival-orders:pricing"},
+		{Method: "GET", Path: "/reports/supplier-procurement", Operation: "procurement.spend.list", Permission: "arrival-orders:pricing"},
 		{Method: "GET", Path: "/model-management/device-models/:id/suppliers", Operation: "supply.model.list", Permission: "model-management:device-models:supply-read"},
 		{Method: "POST", Path: "/model-management/device-models/:id/suppliers", Operation: "supply.model.create", Permission: "model-management:device-models:supply-manage"},
 		{Method: "PATCH", Path: "/model-management/device-models/:id/suppliers/:childID", Operation: "supply.model.update", Permission: "model-management:device-models:supply-manage"},
@@ -54,7 +61,7 @@ func ReceivingRoutes() []ReceivingRoute {
 		{Method: "POST", Path: "/arrival-orders/:id/lines", Operation: "order.lines.create", Permission: "arrival-orders:update"},
 		{Method: "PUT", Path: "/arrival-orders/:id/lines/:childID", Operation: "order.lines.update", Permission: "arrival-orders:update"},
 		{Method: "DELETE", Path: "/arrival-orders/:id/lines/:childID", Operation: "order.lines.delete", Permission: "arrival-orders:update"},
-		{Method: "POST", Path: "/arrival-orders/:id/open", Operation: "order.open", Permission: "arrival-orders:open"},
+		{Method: "POST", Path: "/arrival-orders/:id/open", Operation: "order.open", Permission: "arrival-orders:submit"},
 		{Method: "POST", Path: "/arrival-orders/:id/close", Operation: "order.close", Permission: "arrival-orders:close"},
 		{Method: "POST", Path: "/arrival-orders/:id/cancel", Operation: "order.cancel", Permission: "arrival-orders:cancel"},
 		{Method: "GET", Path: "/receipts", Operation: "receipt.list", Permission: "receipts:read"},

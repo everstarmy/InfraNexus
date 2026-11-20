@@ -59,6 +59,51 @@ func receivingOK[T any](t *testing.T, app *fiber.App, method, path, token string
 	return decode[T](t, res.Data)
 }
 
+func testPrices(version int64, line uuid.UUID) map[string]any {
+	return map[string]any{"expected_version": version, "prices": []any{map[string]any{"line_id": line, "unit_price_cents": 123456}}}
+}
+
+func uploadTestContract(t *testing.T, app *fiber.App, token string, order uuid.UUID, version int64) int64 {
+	t.Helper()
+	var body bytes.Buffer
+	w := multipart.NewWriter(&body)
+	for k, v := range map[string]string{"expected_version": strconv.FormatInt(version, 10), "contract_no": "CT-" + order.String()} {
+		if err := w.WriteField(k, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f, err := w.CreateFormFile("file", "contract.pdf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = io.WriteString(f, "%PDF-1.7\n%%EOF"); err != nil {
+		t.Fatal(err)
+	}
+	if err = w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest("POST", "/api/v1/arrival-orders/"+order.String()+"/contracts", &body)
+	req.Header.Set("Authorization", token)
+	req.Header.Set("Idempotency-Key", uuid.NewString())
+	req.Header.Set("Content-Type", w.FormDataContentType())
+	res, err := app.Test(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	raw, err := io.ReadAll(res.Body)
+	if err != nil || res.StatusCode != 200 {
+		t.Fatalf("contract upload: status=%d err=%v body=%s", res.StatusCode, err, raw)
+	}
+	var out response.Envelope[struct {
+		OrderVersion int64 `json:"order_version"`
+	}]
+	if err = json.Unmarshal(raw, &out); err != nil {
+		t.Fatal(err)
+	}
+	return out.Data.OrderVersion
+}
+
 type receivingFixture struct {
 	container          *AppContainer
 	app                *fiber.App
@@ -95,7 +140,8 @@ func newReceivingFixture(t *testing.T, quantity int) receivingFixture {
 		Line         domain.ArrivalLine `json:"line"`
 		OrderVersion int64              `json:"order_version"`
 	}](t, app, "POST", "/arrival-orders/"+order.ID.String()+"/lines", token, map[string]any{"expected_version": order.Version, "device_model_revision_id": dr.ID, "planned_quantity": quantity, "configuration_source": "model"})
-	order = receivingOK[domain.ArrivalOrder](t, app, "POST", "/arrival-orders/"+order.ID.String()+"/open", token, map[string]any{"expected_version": lineResult.OrderVersion})
+	version := uploadTestContract(t, app, token, order.ID, lineResult.OrderVersion)
+	order = receivingOK[domain.ArrivalOrder](t, app, "POST", "/arrival-orders/"+order.ID.String()+"/submit", token, testPrices(version, lineResult.Line.ID))
 	if order.ExpectedArrivalDate == nil || *order.ExpectedArrivalDate != "2026-11-14" {
 		t.Fatalf("arrival date did not round trip: %v", order.ExpectedArrivalDate)
 	}

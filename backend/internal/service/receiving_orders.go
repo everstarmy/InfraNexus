@@ -18,16 +18,18 @@ type arrivalInput struct {
 	Description         string    `json:"description"`
 }
 type arrivalLineInput struct {
-	ExpectedVersion       int64     `json:"expected_version"`
-	DeviceModelRevisionID uuid.UUID `json:"device_model_revision_id"`
-	PlannedQuantity       int       `json:"planned_quantity"`
-	ConfigurationSource   string    `json:"configuration_source"`
-	Note                  string    `json:"note"`
+	Warranty              *domain.WarrantyTerms `json:"warranty,omitempty"`
+	ExpectedVersion       int64                 `json:"expected_version"`
+	DeviceModelRevisionID uuid.UUID             `json:"device_model_revision_id"`
+	PlannedQuantity       int                   `json:"planned_quantity"`
+	ConfigurationSource   string                `json:"configuration_source"`
+	Note                  string                `json:"note"`
 }
 type arrivalLineEdit struct {
-	PlannedQuantity    int             `json:"planned_quantity"`
-	Note               string          `json:"note"`
-	ExpectedComponents []standardInput `json:"expected_components"`
+	Warranty           *domain.WarrantyTerms `json:"warranty,omitempty"`
+	PlannedQuantity    int                   `json:"planned_quantity"`
+	Note               string                `json:"note"`
+	ExpectedComponents []standardInput       `json:"expected_components"`
 }
 type arrivalLineView struct {
 	domain.ArrivalLine
@@ -91,6 +93,10 @@ func (s *receivingService) order(ctx context.Context, r domain.ReceivingReposito
 		return nil, e
 	}
 	switch op {
+	case "pricing.get":
+		return orderPricing(ctx, r, order.ID)
+	case "contracts.list", "contracts.create", "contracts.content":
+		return orderContract(ctx, r, c, order)
 	case "get":
 		return arrivalDetails(ctx, r, *order)
 	case "history":
@@ -146,6 +152,9 @@ func (s *receivingService) order(ctx context.Context, r domain.ReceivingReposito
 			return nil, e
 		}
 		if in.SupplierID != order.SupplierID {
+			if order.ContractNo != nil {
+				return nil, assetErr("STATE_CONFLICT", "上传合同后不能更换供应商")
+			}
 			lines, e := assetAll(ctx, r.ArrivalLines, "purchase_batch_id", order.ID)
 			if e != nil {
 				return nil, e
@@ -201,6 +210,9 @@ func (s *receivingService) order(ctx context.Context, r domain.ReceivingReposito
 			next = max(next, l.LineNo+1)
 		}
 		line := domain.ArrivalLine{PurchaseBatchID: order.ID, LineNo: next, DeviceModelRevisionID: in.DeviceModelRevisionID, PlannedQuantity: in.PlannedQuantity, Note: in.Note}
+		if e = applyWarranty(&line, in.Warranty); e != nil {
+			return nil, e
+		}
 		if e = r.ArrivalLines.Create(ctx, &line); e != nil {
 			return nil, e
 		}
@@ -299,6 +311,9 @@ func (s *receivingService) order(ctx context.Context, r domain.ReceivingReposito
 			}
 			line.PlannedQuantity = in.PlannedQuantity
 			line.Note = in.Note
+			if e = applyWarranty(line, in.Warranty); e != nil {
+				return nil, e
+			}
 			line.Version++
 			if e = r.ArrivalLines.Save(ctx, line); e != nil {
 				return nil, e
@@ -312,7 +327,14 @@ func (s *receivingService) order(ctx context.Context, r domain.ReceivingReposito
 			OrderVersion int64 `json:"order_version"`
 		}{order.Version}, nil
 	}
-	in, e := assetCommandInput(c)
+	var in assetCommand
+	var submission submitOrderInput
+	if op == "submit" || op == "open" {
+		submission, e = assetDecode[submitOrderInput](c.Body)
+		in.ExpectedVersion = submission.ExpectedVersion
+	} else {
+		in, e = assetCommandInput(c)
+	}
 	if e != nil {
 		return nil, e
 	}
@@ -324,7 +346,7 @@ func (s *receivingService) order(ctx context.Context, r domain.ReceivingReposito
 		return nil, e
 	}
 	switch op {
-	case "open":
+	case "open", "submit":
 		if order.State != "draft" || len(lines) == 0 {
 			return nil, assetErr("STATE_CONFLICT", "需要含明细的草稿到货单")
 		}
@@ -347,6 +369,9 @@ func (s *receivingService) order(ctx context.Context, r domain.ReceivingReposito
 					return nil, e
 				}
 			}
+		}
+		if e = freezePurchase(ctx, r, order, lines, submission, c.ActorID); e != nil {
+			return nil, e
 		}
 		order.State = "open"
 		order.OpenedAt = new(time.Now().UTC())

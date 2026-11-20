@@ -90,17 +90,21 @@ async function mockReceiving(page: Page) {
     if (path.endsWith("/component-models"))
       return json(
         list(
-          ["A", "B"].map((part) => ({
+          ["A", "B", "Disk"].map((part) => ({
             id: `processor-${part}`,
             name: `测试处理器 ${part}`,
             part_no: `CPU-${part}`,
             status: 1,
-            kind: "cpu",
-            latest_published_revision: { ...component, id: part === "A" ? "cpu" : "cpu-b" },
+            kind: part === "Disk" ? "disk" : "cpu",
+            latest_published_revision: {
+              ...component,
+              id: part === "A" ? "cpu" : part === "Disk" ? "disk" : "cpu-b",
+            },
           })),
         ),
       )
     if (path.endsWith("/processor-A/revisions")) return json(list([component]))
+    if (path.endsWith("/processor-Disk/revisions")) return json(list([{ ...component, id: "disk" }]))
     if (path.endsWith("/processor-B/revisions")) return json(list([{ ...component, id: "cpu-b" }]))
     if (path.endsWith("/server/compatibilities"))
       return json(list([{ id: "compat", part_model_revision_id: "cpu", evidence_note: "test" }]))
@@ -206,20 +210,117 @@ test("receipt switch keeps the original SN on cancellation and failed save", asy
   expect(writes).toHaveLength(1)
 })
 
-test("arrival model can be selected across pages and changing it clears the configuration", async ({
-  page,
-}) => {
+for (const width of [390, 1280]) {
+  test(`arrival configuration menu stays usable above a grouped preview at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 740 })
+    await mockReceiving(page)
+    const parts = ["cpu", "disk", "cpu-b"].map((id, index) => ({
+      id: `row-${id}`,
+      part_model_revision_id: id,
+      quantity: index + 1,
+      required: index !== 2,
+    }))
+    await page.route("**/device-models/server/revisions?**", (route) =>
+      route.fulfill({
+        json: {
+          code: 200000,
+          data: {
+            items: Array.from({ length: 20 }, (_, i) => ({
+              id: String(i + 1),
+              revision_no: i + 1,
+              name: `配置样本 ${i + 1}`,
+              state: "published",
+              standard_components: parts,
+            })),
+            total: 20,
+          },
+        },
+      }),
+    )
+    await page.goto("/arrival-orders/order")
+    await page.getByRole("button", { name: "添加设备明细" }).click()
+    const picker = page.locator("#arrival-device-model")
+    await picker.click()
+    await page.getByRole("button", { name: "下一页" }).click()
+    await page.getByRole("option", { name: /型号乙/ }).click()
+    const configuration = page.getByRole("combobox", { name: "设备配置" })
+    await configuration.click()
+    await page.getByRole("option", { name: "配置样本 1", exact: true }).click()
+    const preview = page.getByRole("region", { name: "每台标配预览" })
+    const cpu = preview.getByRole("region", { name: "处理器 (CPU)", exact: true })
+    await expect(cpu.getByRole("listitem")).toHaveCount(2)
+    await expect(cpu).toContainText("选配")
+    await expect(preview.getByRole("region", { name: "硬盘 (Disk)" })).toContainText("× 2")
+    await configuration.click()
+    await page.getByRole("option", { name: "配置样本 20", exact: true }).click()
+    await expect(configuration).toContainText("配置样本 20")
+    await expect(page.getByRole("button", { name: "确认添加" })).toBeInViewport()
+    await picker.click()
+    await page.getByRole("button", { name: "上一页" }).click()
+    await page.getByRole("option", { name: /型号甲/ }).click()
+    await expect(configuration).toContainText("请选择设备配置")
+    await expect(preview).toHaveCount(0)
+  })
+}
+
+test("合同上传后核价提交，冻结零元价格", async ({ page }) => {
   await mockReceiving(page)
+  let version = 1
+  let number: string | null = null
+  let submitted = false
+  const line = { id:"line", line_no:1,device_model_revision_id:"server",planned_quantity:2,accepted_quantity:0,remaining_quantity:2,expected_components:[] }
+  await page.route("**/api/v1/arrival-orders/order**", async route=>{
+    const path = new URL(route.request().url()).pathname
+    const ok=(data:unknown)=>route.fulfill({json:{code:200000,data}})
+    if(path.endsWith("/order"))return ok({id:"order",version,number:"PO1",name:"订单",state:submitted?"open":"draft",contract_no:number,submitted_contract_id:submitted?"file":null,supplier_id:"vendor",allowed_actions:submitted?[]:["submit"]})
+    if(path.endsWith("/lines"))return ok({items:[line],total:1})
+    if(path.endsWith("/contracts")){
+      if(route.request().method()==="POST"){
+        expect(route.request().postData()).toContain("PO-CONTRACT")
+        number="PO-CONTRACT";version++;return ok({order_version:version})
+      }
+      return ok({items:number?[{id:"file",kind:"original",filename:"signed.pdf",revision:1}]:[],total:number?1:0})
+    }
+    if(path.endsWith("/submit")){
+      expect(route.request().postDataJSON()).toEqual({expected_version:2,prices:[{line_id:"line",unit_price_cents:0}]})
+      expect(route.request().headers()["idempotency-key"]).toBeTruthy()
+      submitted=true;version++;return ok({})
+    }
+    if(path.endsWith("/pricing"))return ok({total_cents:0,lines:[{line_id:"line",line_no:1,quantity:2,unit_price_cents:0,amount_cents:0}]})
+    return route.fallback()
+  })
+  await page.setViewportSize({width:390,height:844})
   await page.goto("/arrival-orders/order")
-  await page.getByRole("button", { name: "添加设备明细" }).click()
-  const picker = page.locator("#arrival-device-model")
-  await picker.click()
-  await page.getByRole("button", { name: "下一页" }).click()
-  await page.getByRole("option", { name: /型号乙/ }).click()
-  const configuration = page.getByRole("dialog").locator("select").first()
-  await configuration.selectOption("1")
-  await picker.click()
-  await page.getByRole("button", { name: "上一页" }).click()
-  await page.getByRole("option", { name: /型号甲/ }).click()
-  await expect(configuration).toHaveValue("")
+  await expect(page.getByRole("button",{name:"正式提交订单"})).toBeDisabled()
+  await page.getByLabel("合同编号").fill("PO-CONTRACT")
+  await page.locator('input[type="file"]').setInputFiles({name:"signed.pdf",mimeType:"application/pdf",buffer:Buffer.from("%PDF-1.4\n%%EOF")})
+  await page.getByRole("button",{name:"上传合同"}).click()
+  await expect(page.getByRole("link",{name:"signed.pdf"})).toBeVisible()
+  await page.getByPlaceholder("0.00").fill("0")
+  await page.getByRole("button",{name:"正式提交订单"}).click()
+  await page.getByRole("button",{name:"确认提交并锁价"}).click()
+  await expect(page.getByText("已提交价格")).toBeVisible()
+  await expect(page.getByPlaceholder("0.00")).toHaveCount(0)
+  await expect(page.getByText(/含税合计.*¥0.00/)).toBeVisible()
+})
+
+test("普通角色直接打开金额统计不会请求报表",async({page})=>{
+  await mockReceiving(page)
+  await page.route("**/auth/me",r=>r.fulfill({json:{code:200000,data:{id:"reader",username:"reader",roles:[{code:"reader"}],permissions:["arrival-orders:pricing","arrival-orders:read"],is_admin:false,preferences:{}}}}))
+  const requests:string[]=[]
+  page.on("request",r=>{if(r.url().includes("/reports/supplier-procurement"))requests.push(r.url())})
+  await page.goto("/arrival-orders/supplier-spend")
+  await expect(page.getByText("当前角色无权查看供应商金额。")).toBeVisible()
+  expect(requests).toEqual([])
+})
+
+test("供应商金额按提交日期查询并精确展示跨订单汇总",async({page})=>{
+  await mockReceiving(page)
+  await page.route("**/api/v1/reports/supplier-procurement?**",r=>r.fulfill({json:{code:200000,data:{total:1,items:[{supplier_id:"vendor",supplier_name:"测试供货商",order_count:3,unpriced_lines:1,ordered_cents:"90071992547409991",accepted_cents:"0",pending_cents:"23",closed_cents:"8"}]}}}))
+  await page.goto("/arrival-orders/supplier-spend")
+  await expect(page.getByText("¥900,719,925,474,099.91")).toBeVisible()
+  const filtered=page.waitForRequest(r=>new URL(r.url()).searchParams.get("created_from")==="2026-01-01T00:00:00Z")
+  await page.getByLabel("提交开始日期").fill("2026-01-01")
+  await filtered
+  await expect(page.getByText("测试供货商")).toBeVisible()
 })

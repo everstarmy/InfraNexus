@@ -1,0 +1,88 @@
+import { Input } from "@/components/ui/input"
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import type { Warranty } from "@/services/procurement"
+
+export function validWarranty(w: Warranty) {
+  if (w.start_date !== undefined && w.start_date !== null)
+    return Boolean(w.start_date && w.end_date && w.end_date >= w.start_date)
+  return w.months === undefined || (Number.isInteger(w.months) && w.months >= 1 && w.months <= 600)
+}
+
+export function WarrantyFields({
+  value: w,
+  onChange,
+}: {
+  value: Warranty
+  onChange: (value: Warranty) => void
+}) {
+  const mode = w.start_date != null ? "dates" : w.months != null ? "months" : "none"
+  return (
+    <fieldset className="grid gap-3 rounded-lg border p-3 sm:grid-cols-2">
+      <legend className="px-1 text-sm font-medium">设备维保</legend>
+      <label className="grid gap-1 text-xs">
+        期限类型
+        <NativeSelect
+          value={mode}
+          onChange={(e) =>
+            onChange(
+              e.target.value === "months"
+                ? { provider: w.provider, months: 12 }
+                : e.target.value === "dates"
+                  ? { provider: w.provider, start_date: "", end_date: "" }
+                  : {},
+            )
+          }
+        >
+          <NativeSelectOption value="none">未约定</NativeSelectOption>
+          <NativeSelectOption value="months">按验收日计算</NativeSelectOption>
+          <NativeSelectOption value="dates">合同固定日期</NativeSelectOption>
+        </NativeSelect>
+      </label>
+      {mode !== "none" && (
+        <label className="grid gap-1 text-xs">
+          维保服务商
+          <Input
+            maxLength={128}
+            value={w.provider ?? ""}
+            onChange={(e) => onChange({ ...w, provider: e.target.value })}
+          />
+        </label>
+      )}
+      {mode === "months" && (
+        <label className="grid gap-1 text-xs">
+          期限（月）
+          <Input
+            type="number"
+            min={1}
+            max={600}
+            value={w.months || ""}
+            onChange={(e) => onChange({ ...w, months: Number(e.target.value) })}
+          />
+        </label>
+      )}
+      {mode === "dates" && (
+        <>
+          <label className="grid gap-1 text-xs">
+            维保开始日期
+            <Input
+              type="date"
+              required
+              value={w.start_date ?? ""}
+              onChange={(e) => onChange({ ...w, start_date: e.target.value })}
+            />
+          </label>
+          <label className="grid gap-1 text-xs">
+            维保结束日期
+            <Input
+              type="date"
+              required
+              min={w.start_date ?? undefined}
+              value={w.end_date ?? ""}
+              onChange={(e) => onChange({ ...w, end_date: e.target.value })}
+            />
+          </label>
+        </>
+      )}
+    </fieldset>
+  )
+}

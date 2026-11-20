@@ -116,7 +116,7 @@ export default function ReceiptsPage() {
       },
       {
         id: "arrival_order",
-        header: "关联到货单",
+        header: "关联采购订单",
         cell: ({ row }) => {
           const ord = orderMap.get(row.original.purchase_batch_id)
           return ord ? (
@@ -189,10 +189,10 @@ export default function ReceiptsPage() {
   )
 
   return (
-    <div className="space-y-4">
+    <div className="table-workspace flex min-w-0 flex-col gap-2">
       <PageHeader
         title="验收工作台"
-        description="基于开放收货的到货单逐台录入设备序列号、核对实际组件配置、上传图片凭证并执行预检提交。"
+        description="基于开放收货的采购订单逐台录入设备序列号、核对实际组件配置、上传图片凭证并执行预检提交。"
         icon={ClipboardCheck}
         actions={
           canCreate && (
@@ -205,6 +205,7 @@ export default function ReceiptsPage() {
       />
 
       <DataTableCard
+        className="table-workspace-body"
         title={<DataTableTitle title="分批验收单列表" count={listQuery.data?.data.total} />}
         isPlaceholderData={listQuery.isPlaceholderData}
         error={listQuery.error}
@@ -213,6 +214,12 @@ export default function ReceiptsPage() {
         retrying={listQuery.isFetching}
       >
         <DataTable
+          viewport={{
+            mode: "fill",
+            mobileContent: true,
+            pending: listQuery.isPlaceholderData,
+            queryKey: JSON.stringify(queryParams),
+          }}
           columns={columns}
           data={listQuery.data?.data.items ?? []}
           loading={listQuery.isLoading}
@@ -252,14 +259,14 @@ export default function ReceiptsPage() {
 
               {canReadOrders && (
                 <NativeSelect
-                  aria-label="按关联到货单筛选"
+                  aria-label="按关联采购订单筛选"
                   value={orderFilter}
                   onChange={(e) => {
                     setOrderFilter(e.target.value)
                     setPagination((p) => ({ ...p, pageIndex: 0 }))
                   }}
                 >
-                  <NativeSelectOption value="all">全部到货单</NativeSelectOption>
+                  <NativeSelectOption value="all">全部采购订单</NativeSelectOption>
                   {(ordersQuery.data?.data.items ?? []).map((o) => (
                     <NativeSelectOption key={o.id} value={o.id}>
                       {o.number} · {o.name}
@@ -354,7 +361,7 @@ function ReceiptCreateDialog({
         <DialogHeader>
           <DialogTitle>发起分批验收</DialogTitle>
           <DialogDescription className="text-xs">
-            仅可从状态为「收货中 (open)」的到货单发起分批验收。
+            仅可从状态为「收货中 (open)」的采购订单发起分批验收。
           </DialogDescription>
         </DialogHeader>
         <form
@@ -362,16 +369,16 @@ function ReceiptCreateDialog({
           onSubmit={(e) => {
             e.preventDefault()
             if (!orderId) {
-              notify.warning("请选择开放收货中的到货单")
+              notify.warning("请选择开放收货中的采购订单")
               return
             }
             mutation.mutate()
           }}
         >
           <div className="space-y-1.5">
-            <Label className="text-xs">开放收货中的到货单 *</Label>
+            <Label className="text-xs">开放收货中的采购订单 *</Label>
             <NativeSelect className="w-full" value={orderId} onChange={(e) => setOrderId(e.target.value)}>
-              <NativeSelectOption value="">请选择到货单</NativeSelectOption>
+              <NativeSelectOption value="">请选择采购订单</NativeSelectOption>
               {openOrders.map((o) => (
                 <NativeSelectOption key={o.id} value={o.id}>
                   {o.number} · {o.name} (待收 {o.remaining_quantity} 台)

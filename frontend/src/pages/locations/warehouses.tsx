@@ -77,8 +77,9 @@ export default function WarehousesPage() {
               </TabsTrigger>
             ))}
           </TabsList>
-          <TabsContent value="warehouses">
+          <TabsContent className="min-h-0 flex-col not-data-hidden:flex" value="warehouses">
             <ManagedCatalog
+              fillViewport
               label="备件库房"
               permission="locations:warehouses"
               resourceKey="warehouses"
@@ -96,8 +97,9 @@ export default function WarehousesPage() {
               columns={[{ accessorKey: "contact_person", header: "联系人" }]}
             />
           </TabsContent>
-          <TabsContent value="shelves">
+          <TabsContent className="min-h-0 flex-col not-data-hidden:flex" value="shelves">
             <ManagedCatalog
+              fillViewport
               label="货架"
               permission="locations:shelves"
               resourceKey="shelves"
@@ -126,8 +128,9 @@ export default function WarehousesPage() {
               ]}
             />
           </TabsContent>
-          <TabsContent value="bins">
+          <TabsContent className="min-h-0 flex-col not-data-hidden:flex" value="bins">
             <ManagedCatalog
+              fillViewport
               label="库位"
               permission="locations:bins"
               resourceKey="bins"
@@ -149,8 +152,9 @@ export default function WarehousesPage() {
               ]}
             />
           </TabsContent>
-          <TabsContent value="temporary-locations">
+          <TabsContent className="min-h-0 flex-col not-data-hidden:flex" value="temporary-locations">
             <ManagedCatalog
+              fillViewport
               label="临时保管点"
               permission="locations:temporary-locations"
               resourceKey="temporaryLocations"

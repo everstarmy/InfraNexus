@@ -217,7 +217,7 @@ export default function ComponentAssetsPage() {
   )
 
   return (
-    <div className="space-y-4">
+    <div className="table-workspace flex min-w-0 flex-col gap-2">
       <PageHeader
         title="组件资产台账"
         description="按型号、位置、来源设备/当前安装设备及序列号待补状态查询逐件组件，并支持缺失序列号补录。"
@@ -225,6 +225,7 @@ export default function ComponentAssetsPage() {
       />
 
       <DataTableCard
+        className="table-workspace-body"
         title={<DataTableTitle title="逐件组件台账" count={listQuery.data?.data.total} />}
         isPlaceholderData={listQuery.isPlaceholderData}
         error={listQuery.error}
@@ -233,6 +234,12 @@ export default function ComponentAssetsPage() {
         retrying={listQuery.isFetching}
       >
         <DataTable
+          viewport={{
+            mode: "fill",
+            mobileContent: true,
+            pending: listQuery.isPlaceholderData,
+            queryKey: JSON.stringify(queryParams),
+          }}
           columns={columns}
           data={listQuery.data?.data.items ?? []}
           loading={listQuery.isLoading}

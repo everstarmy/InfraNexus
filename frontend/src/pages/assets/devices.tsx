@@ -171,7 +171,7 @@ export default function DeviceAssetsPage() {
   )
 
   return (
-    <div className="space-y-4">
+    <div className="table-workspace flex min-w-0 flex-col gap-2">
       <PageHeader
         title="设备资产台账"
         description="查询已验收建账的实物设备，追溯来源到货单与验收基线、现场照片及配置变更差异。"
@@ -179,6 +179,7 @@ export default function DeviceAssetsPage() {
       />
 
       <DataTableCard
+        className="table-workspace-body"
         title={<DataTableTitle title="设备实物资产" count={listQuery.data?.data.total} />}
         isPlaceholderData={listQuery.isPlaceholderData}
         error={listQuery.error}
@@ -187,6 +188,12 @@ export default function DeviceAssetsPage() {
         retrying={listQuery.isFetching}
       >
         <DataTable
+          viewport={{
+            mode: "fill",
+            mobileContent: true,
+            pending: listQuery.isPlaceholderData,
+            queryKey: JSON.stringify(queryParams),
+          }}
           columns={columns}
           data={listQuery.data?.data.items ?? []}
           loading={listQuery.isLoading}

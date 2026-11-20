@@ -27,6 +27,7 @@ export function ManagedCatalog<T extends ManagedBase>({
   service,
   fields,
   columns: extraColumns = [],
+  fillViewport = false,
   retain,
   parentID,
   companyType,
@@ -39,6 +40,7 @@ export function ManagedCatalog<T extends ManagedBase>({
   service: ReturnType<typeof createManagedClient<T>>
   fields: readonly EditorField<T>[]
   columns?: ColumnDef<T>[]
+  fillViewport?: boolean
   retain?: boolean
   parentID?: string
   companyType?: number
@@ -147,6 +149,7 @@ export function ManagedCatalog<T extends ManagedBase>({
   return (
     <>
       <DataTableCard
+        className={fillViewport ? "min-h-0 flex-1" : undefined}
         label={label}
         title={<DataTableTitle title={label} count={query.data?.data.total ?? 0} />}
         error={query.error}
@@ -164,6 +167,12 @@ export function ManagedCatalog<T extends ManagedBase>({
         }
       >
         <DataTable
+          viewport={fillViewport ? {
+            mode: "fill",
+            mobileContent: true,
+            pending: query.isPlaceholderData,
+            queryKey: JSON.stringify([resourceKey, filters, pagination]),
+          } : undefined}
           columns={columns}
           data={canRead ? (query.data?.data.items ?? []) : []}
           loading={query.isLoading}

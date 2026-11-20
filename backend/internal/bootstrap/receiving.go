@@ -8,7 +8,7 @@ import (
 )
 
 func receivingPermissionSeeds() []permSeed {
-	labels := map[string]string{"model-management:component-models": "组件模型", "model-management:device-models": "设备模型", "arrival-orders": "到货单", "receipts": "到货验收", "assets:devices": "设备实物", "assets:components": "组件实物", "asset-attachments": "资产图片", "asset-management": "资产元数据"}
+	labels := map[string]string{"model-management:component-models": "组件模型", "model-management:device-models": "设备模型", "arrival-orders": "采购订单", "receipts": "到货验收", "assets:devices": "设备实物", "assets:components": "组件实物", "asset-attachments": "资产图片", "asset-management": "资产元数据"}
 	groups := map[string][]permSeed{}
 	for _, route := range domain.ReceivingRoutes() {
 		prefix, action, _ := strings.CutLast(route.Permission, ":")

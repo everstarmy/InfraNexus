@@ -37,7 +37,7 @@ func receivingError(err error) error {
 	case "UPLOAD_TOO_LARGE":
 		status = 413
 		code = 413000
-	case "UNSUPPORTED_IMAGE_TYPE":
+	case "UNSUPPORTED_IMAGE_TYPE", "UNSUPPORTED_CONTRACT_TYPE":
 		status = 415
 		code = 415000
 	}
@@ -49,6 +49,16 @@ func RegisterReceivingRoutes(router fiber.Router, svc domain.ReceivingService, a
 			actor, e := managedActor(c)
 			if e != nil {
 				return e
+			}
+			if route.Permission == "arrival-orders:pricing" || route.Permission == "arrival-orders:submit" || strings.HasPrefix(route.Permission, "arrival-orders:contract-") {
+				p, err := currentPrincipal(c)
+				if err != nil {
+					return err
+				}
+				if !slices.Contains(p.Roles, domain.AdminRoleCode) && !slices.Contains(p.Roles, domain.OrderAdminRoleCode) {
+					return coreerrors.ErrPermissionDenied
+				}
+				c.Set("Cache-Control", "private, no-store")
 			}
 			call := domain.ReceivingCall{Operation: route.Operation, ActorID: actor, Key: strings.Clone(c.Get("Idempotency-Key")), Query: map[string]string{}}
 			for name, ptr := range map[string]*uuid.UUID{"id": &call.ID, "childID": &call.ChildID, "itemID": &call.ItemID, "componentID": &call.ComponentID} {
@@ -69,7 +79,7 @@ func RegisterReceivingRoutes(router fiber.Router, svc domain.ReceivingService, a
 			if requireKey && call.Key == "" {
 				return coreerrors.ErrParamInvalid.WithMessage("请提供 Idempotency-Key")
 			}
-			if route.Operation == "receipt.photos.create" {
+			if route.Operation == "receipt.photos.create" || route.Operation == "order.contracts.create" {
 				v, e := strconv.ParseInt(c.FormValue("expected_version"), 10, 64)
 				if e != nil || v < 1 {
 					return coreerrors.ErrParamInvalid.WithMessage("缺少 expected_version")
@@ -80,13 +90,22 @@ func RegisterReceivingRoutes(router fiber.Router, svc domain.ReceivingService, a
 				if e != nil {
 					return e
 				}
+				if route.Operation == "order.contracts.create" {
+					raw, e = json.Marshal(struct {
+						ExpectedVersion int64  `json:"expected_version"`
+						ContractNo      string `json:"contract_no"`
+					}{v, c.FormValue("contract_no")})
+					if e != nil {
+						return e
+					}
+				}
 				call.Body = raw
 				f, e := c.FormFile("file")
 				if e != nil {
-					return coreerrors.ErrParamInvalid.WithMessage("缺少图片文件")
+					return coreerrors.ErrParamInvalid.WithMessage("缺少上传文件")
 				}
 				if f.Size > 10*1024*1024 {
-					return receivingError(&domain.ReceivingError{Reason: "UPLOAD_TOO_LARGE", Message: "图片超过 10 MiB"})
+					return receivingError(&domain.ReceivingError{Reason: "UPLOAD_TOO_LARGE", Message: "文件超过 10 MiB"})
 				}
 				file, e := f.Open()
 				if e != nil {
@@ -102,7 +121,7 @@ func RegisterReceivingRoutes(router fiber.Router, svc domain.ReceivingService, a
 				}
 				call.File = b
 				if len(f.Filename) > 255 || strings.ContainsRune(f.Filename, 0) {
-					return coreerrors.ErrParamInvalid.WithMessage("图片文件名无效")
+					return coreerrors.ErrParamInvalid.WithMessage("上传文件名无效")
 				}
 				call.Filename = strings.Clone(f.Filename)
 			} else if route.Method != "GET" && route.Method != "DELETE" {
@@ -132,6 +151,9 @@ func RegisterReceivingRoutes(router fiber.Router, svc domain.ReceivingService, a
 				c.Set("Content-Type", file.MIME)
 				c.Set("Cache-Control", "private, no-store")
 				c.Set("X-Content-Type-Options", "nosniff")
+				if route.Operation == "order.contracts.content" {
+					c.Set("Content-Disposition", `attachment; filename="contract.pdf"`)
+				}
 				return c.Send(file.Content)
 			}
 			return response.Success(c, result)

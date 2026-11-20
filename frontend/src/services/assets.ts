@@ -1,3 +1,4 @@
+import type { Warranty } from "./procurement"
 import { api } from "./api"
 import {
   idempotencyHeaders,
@@ -9,6 +10,7 @@ import type { AssetAttachmentDTO, PlacementKind } from "./receipts"
 import type { Envelope, PageData } from "./types"
 
 export interface AssetDeviceDTO {
+  warranty?: Warranty
   id: string
   version: number
   created_at: string

@@ -48,6 +48,7 @@ func TestSupplyModelMaintenanceAndArrivalEnforcement(t *testing.T) {
 		OrderVersion int64              `json:"order_version"`
 	}](t, f.app, "POST", orderPath+"/lines", f.token, lineInput)
 
+	line.OrderVersion = uploadTestContract(t, f.app, f.token, draft.ID, line.OrderVersion)
 	relation = receivingOK[domain.SupplierDeviceModel](t, f.app, "PATCH", supplierPath+"/"+relation.ID.String(), f.token, map[string]any{"expected_version": relation.Version, "status": 2})
 	options(0)
 	lineInput["expected_version"] = line.OrderVersion
@@ -56,7 +57,7 @@ func TestSupplyModelMaintenanceAndArrivalEnforcement(t *testing.T) {
 		body any
 	}{
 		{orderPath + "/lines", lineInput},
-		{orderPath + "/open", map[string]any{"expected_version": line.OrderVersion}},
+		{orderPath + "/open", testPrices(line.OrderVersion, line.Line.ID)},
 	} {
 		result := receivingRequest(t, f.app, "POST", command.path, f.token, uuid.NewString(), command.body)
 		expectCode(t, result, 409, response.CodeResourceConflict)
@@ -89,7 +90,7 @@ func TestSupplyModelMaintenanceAndArrivalEnforcement(t *testing.T) {
 	var opened, disabled apiResult
 	commands.Go(func() {
 		<-start
-		opened = receivingRequest(t, f.app, "POST", orderPath+"/open", f.token, uuid.NewString(), map[string]any{"expected_version": line.OrderVersion})
+		opened = receivingRequest(t, f.app, "POST", orderPath+"/open", f.token, uuid.NewString(), testPrices(line.OrderVersion, line.Line.ID))
 	})
 	commands.Go(func() {
 		<-start

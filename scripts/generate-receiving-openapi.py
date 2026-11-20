@@ -77,6 +77,8 @@ def struct_schema(name, seen=()):
 for name in structs:
     schemas['Receiving' + name] = struct_schema(name)
 
+schemas['ReceivingWarrantyTerms'].pop('required', None)
+
 version = {'type': 'integer', 'format': 'int64', 'minimum': 1}
 uuid = {'type': 'string', 'format': 'uuid'}
 command = obj({'expected_version': version}, ['expected_version'])
@@ -92,6 +94,11 @@ def selected(name, fields, required):
 
 
 def request(op):
+    if op in ('order.submit','order.open'):
+        line = obj({'line_id': uuid, 'unit_price_cents': {'type':'integer','format':'int64','minimum':0,'maximum':900000000}}, ['line_id','unit_price_cents'])
+        return obj({'expected_version': version,'prices':{'type':'array','minItems':1,'maxItems':1000,'items':line}}, ['expected_version','prices'])
+    if op == 'order.contracts.create':
+        return obj({'expected_version':version,'contract_no':{'type':'string','minLength':1,'maxLength':128},'file':{'type':'string','format':'binary'}}, ['expected_version','contract_no','file'])
     if op.startswith('supply.'):
         if op.endswith('.create'):
             key = 'supplier_ids' if op.startswith('supply.model.') else 'device_model_ids'
@@ -122,7 +129,7 @@ def request(op):
     if op == 'order.update':
         return edited(request('order.create'))
     if op == 'order.lines.create':
-        return selected('arrivalLineInput', ['expected_version','device_model_revision_id','planned_quantity','configuration_source','note'], ['expected_version','device_model_revision_id','planned_quantity','configuration_source'])
+        return selected('arrivalLineInput', ['expected_version','device_model_revision_id','planned_quantity','configuration_source','note','warranty'], ['expected_version','device_model_revision_id','planned_quantity','configuration_source'])
     if op == 'order.lines.update':
         return edited(ref('arrivalLineEdit'))
     if op in ('order.close', 'order.cancel', 'receipt.cancel'):
@@ -149,6 +156,12 @@ def page(item):
 
 
 def result(op):
+    if op=='order.pricing.get': return ref('orderPricingView')
+    if op=='order.contracts.list': return page(ref('OrderContract'))
+    if op=='order.contracts.create': return ref('uploadedContract')
+    if op=='order.contracts.content': return {'type':'string','format':'binary'}
+    if op=='procurement.cost.get': return ref('assetCostView')
+    if op=='procurement.spend.list': return page(ref('SupplierSpend'))
     if op.startswith('supply.'):
         if op.endswith('.list'): return page(ref('SupplyModelView'))
         if op.endswith('.create'): return {'type': 'array', 'items': ref('SupplierDeviceModel')}
@@ -216,6 +229,7 @@ for method, path, op, permission in routes:
         if op in ('model.component.list','model.device.list'): filters=['manufacturer_id','status','kind' if '.component.' in op else 'category','search']
         elif op.startswith('supply.'): filters=['status','search','counterpart_ids']
         elif op=='order.selectable-models.list': filters=['search']
+        elif op=='procurement.spend.list': filters=['supplier_id','created_from','created_to']
         elif op=='order.list': filters=['state','supplier_id','search','created_from','created_to']
         elif op=='receipt.list': filters=['state','purchase_batch_id','search','created_from','created_to']
         elif op=='asset.devices.list': filters=['manufacturer_id','supplier_id','lifecycle_state','device_model_id','warehouse_id','source_receipt_id','search']
@@ -234,10 +248,20 @@ for method, path, op, permission in routes:
     for status in ('400','401','403','404','409','500','503'):
         operation['responses'][status]={'$ref':'#/components/responses/Error'+status}
     if method not in ('GET','DELETE'):
-        content='multipart/form-data' if op=='receipt.photos.create' else 'application/json'
+        content='multipart/form-data' if op in ('receipt.photos.create','order.contracts.create') else 'application/json'
         operation['requestBody']={'required':True,'content':{content:{'schema':request(op)}}}
     if op=='asset.attachments.content':
         operation['responses']['200']['content']={'image/png':{'schema':{'type':'string','format':'binary'}},'image/jpeg':{'schema':{'type':'string','format':'binary'}}}
+    if op=='order.contracts.content':
+        operation['responses']['200']['content']={'application/pdf':{'schema':{'type':'string','format':'binary'}}}
+    if op=='order.contracts.create':
+        for status, description in [('413','合同超过 10 MiB'),('415','仅支持 PDF 合同')]:
+            operation['responses'][status]={'description':description}
+    if permission in ('arrival-orders:submit','arrival-orders:pricing','arrival-orders:contract-read','arrival-orders:contract-manage'):
+        operation['x-allowed-roles']=['admin','order-admin']
+    if op=='order.open':
+        operation['deprecated']=True
+        operation['description']='兼容入口，需与 /submit 相同的权限、合同和完整价格清单。'
     doc['paths'].setdefault(path,{})[method.lower()]=operation
 
 # Drop implementation-only DTOs that no operation references.

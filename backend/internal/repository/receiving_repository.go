@@ -53,6 +53,8 @@ func (u *receivingUnitOfWork) Write(ctx context.Context, key string, fn func(dom
 }
 func receivingRepositories(db *gorm.DB) domain.ReceivingRepositories {
 	return domain.ReceivingRepositories{
+		Procurement:          &procurementRepository{db},
+		OrderContracts:       newAssetRepository[domain.OrderContract](db, "ast_order_contract"),
 		SupplyModels:         newSupplyModelRepository(db),
 		CatalogModels:        newAssetRepository[domain.CatalogModel](db, "ast_device_model"),
 		CatalogRevisions:     newAssetRepository[domain.CatalogRevision](db, "ast_device_model_revision"),
@@ -104,7 +106,7 @@ func newAssetRepository[T any](db *gorm.DB, table string) domain.AssetRepository
 func (r *assetRepository[T]) Get(ctx context.Context, id uuid.UUID, lock bool) (*T, error) {
 	var out T
 	q := r.db.WithContext(ctx).Table(r.table)
-	if r.table == "core_attachment" {
+	if r.table == "core_attachment" || r.table == "ast_order_contract" {
 		q = q.Omit("content")
 	}
 	if lock {
@@ -142,9 +144,10 @@ func (r *assetRepository[T]) List(ctx context.Context, in domain.AssetQuery) (do
 	}
 	if in.Search != "" {
 		var expr []clause.Expression
+		pattern := "%" + strings.NewReplacer("\\", "\\\\", "%", "\\%", "_", "\\_").Replace(in.Search) + "%"
 		for _, col := range []string{"name", "number", "serial_number", "asset_code", "internal_code", "part_no", "model_name"} {
 			if r.columns[col] {
-				expr = append(expr, clause.Like{Column: col, Value: "%" + strings.ReplaceAll(strings.ReplaceAll(strings.ReplaceAll(in.Search, "\\", "\\\\"), "%", "\\%"), "_", "\\_") + "%"})
+				expr = append(expr, clause.Expr{SQL: "? ILIKE ?", Vars: []any{clause.Column{Name: col}, pattern}})
 			}
 		}
 		if len(expr) > 0 {
@@ -166,7 +169,7 @@ func (r *assetRepository[T]) List(ctx context.Context, in domain.AssetQuery) (do
 	if in.PageSize > 0 {
 		q = q.Limit(in.PageSize).Offset((max(in.Page, 1) - 1) * in.PageSize)
 	}
-	if r.table == "core_attachment" {
+	if r.table == "core_attachment" || r.table == "ast_order_contract" {
 		q = q.Omit("content")
 	}
 	err := q.Find(&out.Items).Error
@@ -193,7 +196,7 @@ func (r *assetRepository[T]) Save(ctx context.Context, in *T) error {
 		f.Set(reflect.ValueOf(time.Now().UTC()))
 	}
 	q := r.db.WithContext(ctx).Table(r.table).Where("id = ?", id).Select("*").Omit("id", "created_at")
-	if r.table == "core_attachment" {
+	if r.table == "core_attachment" || r.table == "ast_order_contract" {
 		q = q.Omit("id", "created_at", "content")
 	}
 	result := q.Updates(in)

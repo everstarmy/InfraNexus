@@ -744,7 +744,7 @@ export default function LdapPage() {
   );
 
   return (
-    <>
+    <div className="table-workspace flex min-w-0 flex-col gap-2">
       <StatGrid>
         <StatCard
           label="已接入身份源"
@@ -908,9 +908,9 @@ export default function LdapPage() {
         />
       )}
 
-      <section aria-label="目录配置" className="min-w-0 space-y-2.5">
-        <Card size="sm" className="rounded-xl border border-border/80 bg-card shadow-xs">
-          <CardContent className="p-2 sm:p-2.5">
+      <section aria-label="目录配置" className="table-workspace-body flex min-w-0 flex-col">
+        <Card size="sm" className="min-h-0 flex-1 rounded-xl border border-border/80 bg-card shadow-xs">
+          <CardContent className="flex min-h-0 flex-1 flex-col p-2 sm:p-2.5">
             {configsUnavailable ? (
               <QueryErrorState
                 error={configsQuery.error}
@@ -1453,6 +1453,6 @@ export default function LdapPage() {
         onClose={() => setErrorsLog(null)}
         onRetry={openPreview}
       />
-    </>
+    </div>
   );
 }

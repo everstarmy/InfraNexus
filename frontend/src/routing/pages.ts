@@ -45,6 +45,11 @@ export const detailRoutePages = [
     ...preloadable(() => import("@/pages/model-management/device-model-detail")),
   },
   {
+    path: "arrival-orders/supplier-spend",
+    permission: "arrival-orders:pricing",
+    ...preloadable(() => import("@/pages/arrival-orders/supplier-spend")),
+  },
+  {
     path: "arrival-orders/:id",
     permission: "arrival-orders:read",
     ...preloadable(() => import("@/pages/arrival-orders/detail")),

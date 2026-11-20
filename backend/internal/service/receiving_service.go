@@ -213,6 +213,9 @@ func (s *receivingService) Execute(ctx context.Context, c domain.ReceivingCall) 
 			return e
 		}
 		action := domain.AssetAction{Kind: c.Operation, ResourceID: resourceID, ActorUserID: c.ActorID, RequestID: requestmeta.RequestID(ctx), Before: assetNullJSON(), After: resultJSON}
+		if c.Operation == "order.contracts.create" {
+			action.After = assetNullJSON()
+		}
 		if e = r.AssetActions.Create(ctx, &action); e != nil {
 			return e
 		}
@@ -248,6 +251,8 @@ func (s *receivingService) Execute(ctx context.Context, c domain.ReceivingCall) 
 }
 func (s *receivingService) dispatch(ctx context.Context, r domain.ReceivingRepositories, c domain.ReceivingCall) (any, error) {
 	switch {
+	case strings.HasPrefix(c.Operation, "procurement."):
+		return s.procurement(ctx, r, c)
 	case c.Operation == "metadata":
 		return receivingMetadata(), nil
 	case strings.HasPrefix(c.Operation, "supply."):

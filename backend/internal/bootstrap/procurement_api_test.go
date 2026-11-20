@@ -1,0 +1,149 @@
+package bootstrap
+
+import (
+	"bytes"
+	"io"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/google/uuid"
+	"infranexus/internal/core/response"
+	"infranexus/internal/domain"
+)
+
+func TestProcurementSubmissionCostAndDisclosure(t *testing.T) {
+	f := newReceivingFixture(t, 3)
+	orderPath := "/arrival-orders/" + f.order.ID.String()
+	contractPath := orderPath + "/contracts/" + f.order.SubmittedContractID.String() + "/content"
+	var role domain.Role
+	if err := f.container.DB.First(&role, "code=?", domain.OrderAdminRoleCode).Error; err != nil {
+		t.Fatal(err)
+	}
+	createLocalUser(t, f.app, f.token, "procurement-manager", map[string]any{"role_ids": []uuid.UUID{role.ID}})
+	manager := tokenFor(t, f.app, "procurement-manager", "Str0ng!pass")
+	type pricing struct {
+		Total    *int64 `json:"total_cents"`
+		Unpriced int    `json:"unpriced_lines"`
+	}
+	p := receivingOK[pricing](t, f.app, "GET", orderPath+"/pricing", manager, nil)
+	if p.Total == nil || *p.Total != 370368 || p.Unpriced != 0 {
+		t.Fatalf("pricing: %+v", p)
+	}
+
+	draft := receivingOK[domain.ArrivalOrder](t, f.app, "POST", "/arrival-orders", manager, map[string]any{"name": "contract price atomicity", "supplier_id": f.order.SupplierID})
+	path := "/arrival-orders/" + draft.ID.String()
+	type lineResult struct {
+		Line    domain.ArrivalLine `json:"line"`
+		Version int64              `json:"order_version"`
+	}
+	add := func(version int64) lineResult {
+		return receivingOK[lineResult](t, f.app, "POST", path+"/lines", manager, map[string]any{"expected_version": version, "planned_quantity": 1, "configuration_source": "model", "device_model_revision_id": f.deviceRev, "warranty": map[string]any{"months": 36, "provider": "Warranty service"}})
+	}
+	a := add(draft.Version)
+	b := add(a.Version)
+	version := uploadTestContract(t, f.app, manager, draft.ID, b.Version)
+	other := managedCreate[domain.Company](t, f.app, f.token, "/api/v1/vendor-management/companies", map[string]any{"name": "Second supplier", "type": 3})
+	expectCode(t, receivingRequest(t, f.app, "PUT", path, manager, "", map[string]any{
+		"expected_version": version,
+		"data":             map[string]any{"supplier_id": other.ID, "name": draft.Name},
+	}), 409, response.CodeResourceConflict)
+	entry := func(id uuid.UUID, price any) map[string]any {
+		return map[string]any{"line_id": id, "unit_price_cents": price}
+	}
+	submit := func(rows ...map[string]any) map[string]any {
+		return map[string]any{"expected_version": version, "prices": rows}
+	}
+	for _, rows := range [][]map[string]any{{entry(a.Line.ID, 1)}, {entry(a.Line.ID, 1), entry(a.Line.ID, 2)}, {entry(a.Line.ID, 1), entry(uuid.New(), 2)}, {entry(a.Line.ID, 1), entry(b.Line.ID, nil)}, {entry(a.Line.ID, -1), entry(b.Line.ID, 0)}} {
+		expectCode(t, receivingRequest(t, f.app, "POST", path+"/submit", manager, uuid.NewString(), submit(rows...)), 400, response.CodeParamInvalid)
+	}
+	expectCode(t, receivingRequest(t, f.app, "POST", path+"/open", manager, uuid.NewString(), map[string]any{"expected_version": version}), 400, response.CodeParamInvalid)
+	p = receivingOK[pricing](t, f.app, "GET", path+"/pricing", manager, nil)
+	if p.Unpriced != 2 || p.Total != nil {
+		t.Fatalf("failed command leaked partial prices: %+v", p)
+	}
+	body := submit(entry(a.Line.ID, 0), entry(b.Line.ID, 789))
+	key := uuid.NewString()
+	first := receivingRequest(t, f.app, "POST", path+"/submit", manager, key, body)
+	expectCode(t, first, 200, response.CodeSuccess)
+	opened := decode[domain.ArrivalOrder](t, first.Data)
+	replay := receivingRequest(t, f.app, "POST", path+"/submit", manager, key, body)
+	expectCode(t, replay, 200, response.CodeSuccess)
+	if decode[domain.ArrivalOrder](t, replay.Data).Version != opened.Version {
+		t.Fatal("replayed submission changed order")
+	}
+	body["expected_version"] = opened.Version
+	expectCode(t, receivingRequest(t, f.app, "POST", path+"/open", f.token, uuid.NewString(), body), 409, response.CodeResourceConflict)
+	expectCode(t, receivingRequest(t, f.app, "DELETE", path+"/lines/"+a.Line.ID.String()+"?expected_version=1", f.token, "", nil), 409, response.CodeResourceConflict)
+	if err := f.container.DB.Model(&domain.ArrivalLine{}).Where("id=?", a.Line.ID).UpdateColumn("unit_price_cents", 1).Error; err == nil {
+		t.Fatal("database permitted repricing submitted order")
+	}
+	original := opened.SubmittedContractID
+	uploadTestContract(t, f.app, manager, draft.ID, opened.Version)
+	files := receivingOK[domain.AssetRows[domain.OrderContract]](t, f.app, "GET", path+"/contracts", manager, nil)
+	if files.Total != 2 || files.Items[0].Kind != "supplement" {
+		t.Fatalf("unexpected contract versions: %+v", files)
+	}
+	current := receivingOK[domain.ArrivalOrder](t, f.app, "GET", path, manager, nil)
+	if original == nil || current.SubmittedContractID == nil || *original != *current.SubmittedContractID {
+		t.Fatal("supplement replaced signed original")
+	}
+	// Complete the zero-price line to verify that zero survives the full chain.
+	f.order = opened
+	f.line = a.Line
+	rec, _ := f.draft(t, "WARRANTY-SNAPSHOT")
+	receivingOK[domain.ReceiptResult](t, f.app, "POST", "/receipts/"+rec.ID.String()+"/complete", f.token, map[string]any{"expected_version": rec.Version})
+	var device domain.AssetDevice
+	if err := f.container.DB.First(&device, "serial_number=?", "WARRANTY-SNAPSHOT").Error; err != nil {
+		t.Fatal(err)
+	}
+	if device.Warranty.Months != 36 || device.Warranty.StartDate == nil || device.Warranty.EndDate == nil || device.Warranty.Provider != "Warranty service" {
+		t.Fatalf("missing warranty snapshot: %+v", device.Warranty)
+	}
+	assetPath := "/assets/devices/" + device.ID.String()
+	cost := receivingOK[struct {
+		Cents *int64 `json:"acquisition_cents"`
+	}](t, f.app, "GET", assetPath+"/acquisition-cost", manager, nil)
+	if cost.Cents == nil || *cost.Cents != 0 {
+		t.Fatalf("zero asset cost lost: %+v", cost)
+	}
+	// Close with one undelivered line. The original 3-device order is still open.
+	current = receivingOK[domain.ArrivalOrder](t, f.app, "GET", path, manager, nil)
+	receivingOK[domain.ArrivalOrder](t, f.app, "POST", path+"/close", manager, map[string]any{"expected_version": current.Version, "reason": "partial delivery"})
+	report := receivingOK[domain.AssetRows[domain.SupplierSpend]](t, f.app, "GET", "/reports/supplier-procurement?supplier_id="+f.order.SupplierID.String(), manager, nil)
+	if report.Total != 1 || report.Items[0].OrderedCents != "371157" || report.Items[0].ClosedCents != "789" || report.Items[0].PendingCents != "370368" {
+		t.Fatalf("wrong supplier totals: %+v", report)
+	}
+
+	// Explicit API grants to an ordinary role must not disclose protected data.
+	readerRole := managedCreate[domain.Role](t, f.app, f.token, "/api/v1/roles", map[string]any{"code": "order-reader", "name": "订单读者"})
+	codes := []string{}
+	for _, route := range domain.ReceivingRoutes() {
+		codes = append(codes, domain.APIPermissionCode(route.Method, "/api/v1"+route.Path))
+	}
+	expectCode(t, assignRolePermissions(t, f.app, f.token, readerRole.ID, permissionIDs(t, f.container, codes...)), 200, response.CodeSuccess)
+	createLocalUser(t, f.app, f.token, "order-reader", map[string]any{"role_ids": []uuid.UUID{readerRole.ID}})
+	reader := tokenFor(t, f.app, "order-reader", "Str0ng!pass")
+	for _, endpoint := range []string{path + "/pricing", path + "/contracts", contractPath, assetPath + "/acquisition-cost", "/reports/supplier-procurement"} {
+		expectCode(t, receivingRequest(t, f.app, "GET", endpoint, reader, "", nil), 403, response.CodePermissionDenied)
+	}
+	for _, endpoint := range []string{path, path + "/lines", path + "/history", assetPath} {
+		res := receivingRequest(t, f.app, "GET", endpoint, reader, "", nil)
+		expectCode(t, res, 200, response.CodeSuccess)
+		for _, field := range []string{"price_cents", "acquisition_cents", "total_cents", "contract.pdf"} {
+			if bytes.Contains(res.Data, []byte(field)) {
+				t.Fatalf("sensitive field %q in %s", field, endpoint)
+			}
+		}
+	}
+	req := httptest.NewRequest("GET", "/api/v1"+contractPath, nil)
+	req.Header.Set("Authorization", manager)
+	res, err := f.app.Test(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	pdf, err := io.ReadAll(res.Body)
+	if err != nil || res.StatusCode != 200 || !bytes.HasPrefix(pdf, []byte("%PDF-")) {
+		t.Fatalf("authorized download: %d %v", res.StatusCode, err)
+	}
+}

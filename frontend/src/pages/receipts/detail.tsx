@@ -356,7 +356,7 @@ export default function ReceiptDetailPage() {
         title={receipt ? `验收单 ${receipt.number}` : "验收工作台"}
         description={
           receipt
-            ? `关联到货单：${orderQuery.data?.data.number ?? receipt.purchase_batch_id} · 单据版本 v${receipt.version} · 共 ${receipt.device_count} 台设备 / ${receipt.component_count} 件组件`
+            ? `关联采购订单：${orderQuery.data?.data.number ?? receipt.purchase_batch_id} · 单据版本 v${receipt.version} · 共 ${receipt.device_count} 台设备 / ${receipt.component_count} 件组件`
             : ""
         }
         badge={receipt ? <AssetStatusBadge state={receipt.state} /> : undefined}
@@ -372,7 +372,7 @@ export default function ReceiptDetailPage() {
                 variant="outline"
                 onClick={() => navigate(`/arrival-orders/${orderQuery.data!.data.id}`)}
               >
-                查看关联到货单
+                查看关联采购订单
               </Button>
             )}
             {canHistory && receipt && (
@@ -425,7 +425,7 @@ export default function ReceiptDetailPage() {
                       待验设备列表 ({items.length} / {maxDevices})
                     </CardTitle>
                     <CardDescription className="text-xs">
-                      从到货单明细按计划配置预填逐台验收台次
+                      从采购订单明细按计划配置预填逐台验收台次
                     </CardDescription>
                   </div>
                   {allowEdit && (
@@ -443,7 +443,7 @@ export default function ReceiptDetailPage() {
               <CardContent className="space-y-2">
                 {items.length === 0 ? (
                   <div className="rounded-lg border border-dashed p-6 text-center text-xs text-muted-foreground">
-                    暂无验收台次，点击「添加设备」从到货单明细预填配置。
+                    暂无验收台次，点击「添加设备」从采购订单明细预填配置。
                   </div>
                 ) : (
                   items.map((item, idx) => {
@@ -853,7 +853,7 @@ function AddReceiptItemDialog({
         idemKey,
       ),
     onSuccess: async (res) => {
-      notify.success("已按到货单计划配置预填设备及组件明细")
+      notify.success("已按采购订单计划配置预填设备及组件明细")
       onOpenChange(false)
       await onAdded(res.data.item.id)
     },
@@ -873,7 +873,7 @@ function AddReceiptItemDialog({
         <DialogHeader>
           <DialogTitle>添加待验设备</DialogTitle>
           <DialogDescription className="text-xs">
-            选择到货单明细行后，系统将按该行「每台计划配置」自动生成待核对的组件明细。
+            选择采购订单明细行后，系统将按该行「每台计划配置」自动生成待核对的组件明细。
           </DialogDescription>
         </DialogHeader>
         <form
@@ -881,14 +881,14 @@ function AddReceiptItemDialog({
           onSubmit={(e) => {
             e.preventDefault()
             if (!lineId) {
-              notify.warning("请选择到货单明细行")
+              notify.warning("请选择采购订单明细行")
               return
             }
             mutation.mutate()
           }}
         >
           <div className="space-y-1.5">
-            <Label className="text-xs">到货单明细行 *</Label>
+            <Label className="text-xs">采购订单明细行 *</Label>
             <NativeSelect className="w-full" value={lineId} onChange={(e) => setLineId(e.target.value)}>
               <NativeSelectOption value="">请选择明细行</NativeSelectOption>
               {lines.map((l) => (

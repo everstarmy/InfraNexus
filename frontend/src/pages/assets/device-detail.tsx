@@ -1,3 +1,5 @@
+import { formatYuan, hasProcurementRole, warrantyLabel } from "@/lib/procurement"
+import { procurement } from "@/services/procurement"
 import { useMemo, useState } from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
@@ -30,7 +32,9 @@ import { useAuth } from "@/stores/auth-context"
 export default function DeviceAssetDetailPage() {
   const { id = "" } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const { can } = useAuth()
+  const { can, user } = useAuth()
+  const showCost = hasProcurementRole(user) && can("arrival-orders:pricing")
+  const cost = useQuery({queryKey:["procurement","asset-cost",id],queryFn:({signal})=>procurement.cost(id,signal),enabled:showCost && Boolean(id)})
 
   const canRead = can("assets:devices:read")
   const canHistory = can("assets:devices:history")
@@ -244,6 +248,8 @@ export default function DeviceAssetDetailPage() {
                 </CardTitle>
               </CardHeader>
               <CardContent className="text-xs text-muted-foreground space-y-1">
+                <div>维保：{warrantyLabel(device.warranty)}</div>
+                {showCost && <div>采购单价：{cost.isError ? <Button variant="link" onClick={()=>cost.refetch()}>加载失败，重试</Button> : cost.isPending ? "读取中…" : formatYuan(cost.data.data.acquisition_cents)}</div>}
                 <div>原始型号名称：{original?.snapshot.name ?? "—"}</div>
                 <div>入库验收时间：{formatDateTime(original?.accepted_at, "yyyy-MM-dd HH:mm")}</div>
               </CardContent>

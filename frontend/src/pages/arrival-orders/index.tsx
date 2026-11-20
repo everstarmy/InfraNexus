@@ -1,3 +1,4 @@
+import { hasProcurementRole } from "@/lib/procurement"
 import { useEffect, useMemo, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
@@ -47,7 +48,7 @@ import { useAuth } from "@/stores/auth-context"
 export default function ArrivalOrdersPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const { can } = useAuth()
+  const { can, user } = useAuth()
 
   const canRead = can("arrival-orders:read")
   const canCreate = can("arrival-orders:create")
@@ -93,7 +94,7 @@ export default function ArrivalOrdersPage() {
 
   const launchReceiptMutation = useMutation({
     mutationFn: (order: ArrivalOrderDTO) =>
-      receiptsService.create(order.id, `来自到货单 ${order.number}`, createIdempotencyKey("rcpt")),
+      receiptsService.create(order.id, `来自采购订单 ${order.number}`, createIdempotencyKey("rcpt")),
     onSuccess: (res) => {
       notify.success(`验收单 ${res.data.number} 已创建`)
       queryClient.invalidateQueries({ queryKey: queryKeys.receiptsAll })
@@ -106,7 +107,7 @@ export default function ArrivalOrdersPage() {
     () => [
       {
         accessorKey: "number",
-        header: "到货单号 / 名称",
+        header: "采购订单号 / 名称",
         cell: ({ row }) => {
           const item = row.original
           return (
@@ -201,23 +202,31 @@ export default function ArrivalOrdersPage() {
   )
 
   return (
-    <div className="space-y-4">
+    <div className="table-workspace flex min-w-0 flex-col gap-2">
       <PageHeader
-        title="到货单管理"
-        description="录入采购到货计划、每台计划配置，开放收货后跟踪累计验收与剩余数量。"
+        title="采购订单"
+        description="管理合同、设备采购明细与分批到货进度。"
         icon={PackageCheck}
         actions={
-          canCreate && (
-            <Button size="sm" onClick={() => setCreateOpen(true)}>
-              <Plus className="mr-1.5 size-4" />
-              新建到货单
-            </Button>
-          )
+          <div className="flex flex-wrap gap-2">
+            {hasProcurementRole(user) && can("arrival-orders:pricing") && (
+              <Button size="sm" variant="outline" onClick={() => navigate("/arrival-orders/supplier-spend")}>
+                供应商金额统计
+              </Button>
+            )}
+            {canCreate && (
+              <Button size="sm" onClick={() => setCreateOpen(true)}>
+                <Plus className="mr-1.5 size-4" />
+                新建采购订单
+              </Button>
+            )}
+          </div>
         }
       />
 
       <DataTableCard
-        title={<DataTableTitle title="到货计划列表" count={listQuery.data?.data.total} />}
+        className="table-workspace-body"
+        title={<DataTableTitle title="采购订单列表" count={listQuery.data?.data.total} />}
         isPlaceholderData={listQuery.isPlaceholderData}
         error={listQuery.error}
         hasData={Boolean(listQuery.data)}
@@ -225,6 +234,12 @@ export default function ArrivalOrdersPage() {
         retrying={listQuery.isFetching}
       >
         <DataTable
+          viewport={{
+            mode: "fill",
+            mobileContent: true,
+            pending: listQuery.isPlaceholderData,
+            queryKey: JSON.stringify(queryParams),
+          }}
           columns={columns}
           data={listQuery.data?.data.items ?? []}
           loading={listQuery.isLoading}
@@ -243,7 +258,7 @@ export default function ArrivalOrdersPage() {
             total: listQuery.data?.data.total ?? 0,
             onChange: setPagination,
           }}
-          searchPlaceholder="搜索到货单号、名称或外部采购单号..."
+          searchPlaceholder="搜索采购订单号、名称或外部采购单号..."
           onRefresh={() => void listQuery.refetch()}
           isRefreshing={listQuery.isFetching}
           searchTrailing={
@@ -312,7 +327,7 @@ export default function ArrivalOrdersPage() {
       <ReceivingHistorySheet
         open={Boolean(historyTarget)}
         onOpenChange={(open) => !open && setHistoryTarget(null)}
-        title="到货单"
+        title="采购订单"
         recordLabel={historyTarget?.number}
         recordId={historyTarget?.id}
         queryKey={(page) => queryKeys.arrivalOrderHistory(historyTarget?.id ?? "", page)}
@@ -361,18 +376,18 @@ function ArrivalOrderCreateDialog({
         idemKey,
       ),
     onSuccess: (res) => {
-      notify.success(`到货单 ${res.data.number} 已创建，请继续添加设备明细`)
+      notify.success(`采购订单 ${res.data.number} 已创建，请继续添加设备明细`)
       onOpenChange(false)
       onCreated(res.data)
     },
-    onError: (err) => notify.error(getErrorMessage(err, "创建到货单失败")),
+    onError: (err) => notify.error(getErrorMessage(err, "创建采购订单失败")),
   })
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>新建到货单草稿</DialogTitle>
+          <DialogTitle>新建采购订单草稿</DialogTitle>
           <DialogDescription className="text-xs">
             填写供应商与采购信息，创建后可添加设备型号、计划数量及每台标配配置。
           </DialogDescription>
@@ -382,7 +397,7 @@ function ArrivalOrderCreateDialog({
           onSubmit={(e) => {
             e.preventDefault()
             if (!name.trim() || !supplierId) {
-              notify.warning("请填写到货单名称并选择供应商")
+              notify.warning("请填写采购订单名称并选择供应商")
               return
             }
             mutation.mutate()
@@ -391,7 +406,7 @@ function ArrivalOrderCreateDialog({
           <div className="grid grid-cols-12 gap-3">
             <div className="col-span-12 space-y-1.5">
               <Label htmlFor="arr-name" className="text-xs">
-                到货单名称 *
+                采购订单名称 *
               </Label>
               <Input
                 id="arr-name"
