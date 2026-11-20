@@ -408,7 +408,31 @@ type AssetRepository[T any] interface {
 	Save(context.Context, *T) error
 	Delete(context.Context, uuid.UUID) error
 }
+type SupplierDeviceModel struct {
+	AssetRecord
+	SupplierID    uuid.UUID `json:"supplier_id" gorm:"type:uuid"`
+	DeviceModelID uuid.UUID `json:"device_model_id" gorm:"type:uuid"`
+	Status        int       `json:"status"`
+	Note          string    `json:"note"`
+}
+
+type SupplyModelView struct {
+	SupplierDeviceModel
+	SupplierName      string `json:"supplier_name"`
+	SupplierType      int    `json:"supplier_type"`
+	SupplierStatus    int    `json:"supplier_status"`
+	DeviceModelName   string `json:"device_model_name"`
+	DeviceModelNumber string `json:"device_model_number"`
+	DeviceModelStatus int    `json:"device_model_status"`
+}
+
+type SupplyModelRepository interface {
+	AssetRepository[SupplierDeviceModel]
+	ListViews(context.Context, AssetQuery, uuid.UUID, bool) (AssetRows[SupplyModelView], error)
+}
+
 type ReceivingRepositories struct {
+	SupplyModels         SupplyModelRepository
 	CatalogModels        AssetRepository[CatalogModel]
 	CatalogRevisions     AssetRepository[CatalogRevision]
 	ModelComponents      AssetRepository[ModelComponent]
@@ -456,11 +480,19 @@ type ReceiptResult struct {
 	OrderVersion        int64     `json:"order_version"`
 	ResultItemsURL      string    `json:"result_items_url"`
 }
+type SupplyModelConflict struct {
+	SupplierID    uuid.UUID  `json:"supplier_id"`
+	DeviceModelID uuid.UUID  `json:"device_model_id"`
+	LineID        *uuid.UUID `json:"line_id,omitempty"`
+	LineNo        int        `json:"line_no,omitzero"`
+}
+
 type ReceivingError struct {
-	Reason         string         `json:"reason"`
-	Message        string         `json:"-"`
-	CurrentVersion int64          `json:"current_version,omitempty"`
-	Fields         []ReceiptIssue `json:"fields,omitempty"`
+	SupplyConflicts []SupplyModelConflict `json:"supply_conflicts,omitempty"`
+	Reason          string                `json:"reason"`
+	Message         string                `json:"-"`
+	CurrentVersion  int64                 `json:"current_version,omitempty"`
+	Fields          []ReceiptIssue        `json:"fields,omitempty"`
 }
 
 func (e *ReceivingError) Error() string { return e.Message }

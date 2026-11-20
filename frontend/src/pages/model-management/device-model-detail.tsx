@@ -1,46 +1,63 @@
+import { SupplyModelsPanel } from "@/components/receiving/supply-models-panel"
+import {
+  supplyManagePermission,
+  supplyModelsKey,
+  supplyModelsService,
+  supplyReadPermission,
+} from "@/services/supply-models"
 import { useEffect, useMemo, useState } from "react"
 import { useParams } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Plus, Save, Trash2 } from "lucide-react"
+import { ArrowRight, ChevronsDownUp, ChevronsUpDown, Plus, Save } from "lucide-react"
 import { useConfirm } from "@/components/common/confirm-dialog"
 import {
-  AssetStatusBadge,
+  ComponentRevisionPicker,
+  publishedOptionToPickerOption,
+} from "@/components/receiving/component-revision-picker"
+import {
+  COMPONENT_KIND_LABELS,
+  MOUNTING_TYPE_LABELS,
   labelComponentKind,
   labelDeviceCategory,
   useCompanyName,
+  useCompanyNames,
   useReceivingMetadata,
 } from "@/components/receiving/receiving-meta"
 import { ReceivingHistorySheet } from "@/components/receiving/receiving-history-sheet"
 import type { VersionConflictState } from "@/components/receiving/version-conflict-alert"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { getErrorMessage, getReceivingError, isVersionConflict } from "@/lib/api-error"
 import { notify } from "@/lib/notify"
 import { queryKeys } from "@/lib/query-keys"
-import {
-  createIdempotencyKey,
-} from "@/services/receiving-metadata"
+import { createIdempotencyKey } from "@/services/receiving-metadata"
 import {
   deviceModelsService,
   listPublishedComponentRevisions,
   type CatalogRevisionDTO,
   type ModelCompatibilityDTO,
   type ModelStandardComponentInput,
+  type PublishedRevisionOption,
 } from "@/services/receiving-models"
 import { useAuth } from "@/stores/auth-context"
+import {
+  DeviceModelBomAccordion,
+  DeviceModelBomOverview,
+  buildBomSummary,
+} from "./device-model-bom"
 import { DeviceModelSharedSettings } from "./device-model-shared-settings"
-import { ModelRevisionShell } from "./model-revision-shell"
+import { ModelRevisionShell, type ModelWorkspaceTab } from "./model-revision-shell"
 
 interface DeviceRevisionFormState {
   name: string
   description: string
   standard_components: ModelStandardComponentInput[]
 }
+
+const KIND_ORDER = Object.keys(COMPONENT_KIND_LABELS)
 
 function toFormState(rev: CatalogRevisionDTO): DeviceRevisionFormState {
   return {
@@ -52,7 +69,6 @@ function toFormState(rev: CatalogRevisionDTO): DeviceRevisionFormState {
       quantity: c.quantity,
       required: c.required,
     })),
-
   }
 }
 
@@ -70,7 +86,9 @@ export default function DeviceModelDetailPage() {
   const canStatusRev = can("model-management:device-models:status")
   const canHistory = can("model-management:device-models:history")
   const canReadComponents = can("model-management:component-models:read")
+  const canReadSupply = can(supplyReadPermission)
 
+  const [workspaceTab, setWorkspaceTab] = useState<ModelWorkspaceTab>("revisions")
   const [selectedRevisionId, setSelectedRevisionId] = useState<string | null>(null)
   const [form, setForm] = useState<DeviceRevisionFormState>(() => ({
     name: "",
@@ -80,6 +98,7 @@ export default function DeviceModelDetailPage() {
   const [dirty, setDirty] = useState(false)
   const [conflict, setConflict] = useState<VersionConflictState | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [collapsedStandardKinds, setCollapsedStandardKinds] = useState<Set<string>>(() => new Set())
 
   const metadataQuery = useReceivingMetadata(canRead)
 
@@ -101,6 +120,14 @@ export default function DeviceModelDetailPage() {
     queryFn: ({ signal }) => deviceModelsService.listRevisions(id, { page: 1, page_size: 100 }, signal),
     enabled: canRead && Boolean(id),
   })
+
+  const supplySummaryQuery = useQuery({
+    queryKey: [...supplyModelsKey, "model", id, "summary"],
+    queryFn: ({ signal }) =>
+      supplyModelsService.list("model", id, { page: 1, page_size: 1, search: "" }, signal),
+    enabled: canRead && canReadSupply && Boolean(id),
+  })
+  const supplyTotal = supplySummaryQuery.data?.data.total
 
   const revisions = useMemo(() => {
     const items = [...(revisionsQuery.data?.data.items ?? [])]
@@ -148,13 +175,22 @@ export default function DeviceModelDetailPage() {
     enabled: canRead && Boolean(id),
   })
   const compatibilities = compatibilitiesQuery.data
-  const componentKinds = metadataQuery.data?.data.component_kinds ?? []
-  const componentRevOptions = publishedComponentOptionsQuery.data ?? []
+  const componentRevOptions = useMemo(
+    () => publishedComponentOptionsQuery.data ?? [],
+    [publishedComponentOptionsQuery.data],
+  )
   const selectableComponentRevOptions = useMemo(
-    () => componentRevOptions.filter((opt) =>
-      opt.model.status === 1 && compatibilities?.some((entry) => entry.part_model_revision_id === opt.revision.id),
-    ),
+    () =>
+      componentRevOptions.filter(
+        (opt) =>
+          opt.model.status === 1 &&
+          compatibilities?.some((entry) => entry.part_model_revision_id === opt.revision.id),
+      ),
     [componentRevOptions, compatibilities],
+  )
+  const selectableComponentPickerOptions = useMemo(
+    () => selectableComponentRevOptions.map(publishedOptionToPickerOption),
+    [selectableComponentRevOptions],
   )
 
   const componentRevLabelMap = useMemo(() => {
@@ -164,6 +200,71 @@ export default function DeviceModelDetailPage() {
     }
     return map
   }, [componentRevOptions])
+
+  const componentRevKindMap = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const opt of componentRevOptions) {
+      map.set(opt.revision.id, opt.model.kind ?? "other")
+    }
+    return map
+  }, [componentRevOptions])
+
+  const compatibilityKindCounts = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const entry of compatibilities ?? []) {
+      const kind = componentRevKindMap.get(entry.part_model_revision_id) ?? "other"
+      counts.set(kind, (counts.get(kind) ?? 0) + 1)
+    }
+    return [
+      ...KIND_ORDER.filter((k) => counts.has(k)),
+      ...Array.from(counts.keys()).filter((k) => !KIND_ORDER.includes(k)),
+    ].map((kind) => ({ kind, count: counts.get(kind) ?? 0 }))
+  }, [compatibilities, componentRevKindMap])
+
+  const componentRevOptionMap = useMemo(() => {
+    const map = new Map<string, PublishedRevisionOption>()
+    for (const opt of componentRevOptions) {
+      map.set(opt.revision.id, opt)
+    }
+    return map
+  }, [componentRevOptions])
+
+  const componentManufacturerIds = useMemo(
+    () =>
+      form.standard_components
+        .map((c) => componentRevOptionMap.get(c.part_model_revision_id)?.model.manufacturer_id)
+        .filter((id): id is string => Boolean(id)),
+    [componentRevOptionMap, form.standard_components],
+  )
+  const componentCompanyMap = useCompanyNames(componentManufacturerIds, canRead && canReadComponents)
+
+  const bomSummary = useMemo(
+    () => buildBomSummary(form.standard_components, componentRevOptionMap, componentCompanyMap),
+    [componentCompanyMap, componentRevOptionMap, form.standard_components],
+  )
+
+  const presentStandardKinds = useMemo(
+    () => bomSummary.groups.map((group) => group.kind),
+    [bomSummary.groups],
+  )
+  const expandedStandardKinds = useMemo(
+    () => presentStandardKinds.filter((kind) => !collapsedStandardKinds.has(kind)),
+    [collapsedStandardKinds, presentStandardKinds],
+  )
+  const allStandardCollapsed =
+    presentStandardKinds.length > 0 && expandedStandardKinds.length === 0
+
+  const expandKinds = (kinds: string[]) => {
+    if (kinds.length === 0) return
+    setCollapsedStandardKinds((prev) => {
+      let changed = false
+      const next = new Set(prev)
+      for (const k of kinds) {
+        if (next.delete(k)) changed = true
+      }
+      return changed ? next : prev
+    })
+  }
 
   const manufacturerQuery = useCompanyName(model?.manufacturer_id, canRead)
   const manufacturerName = model
@@ -179,15 +280,9 @@ export default function DeviceModelDetailPage() {
     if (!form.name.trim()) {
       return "请填写配置名称"
     }
-    if (form.name.trim().length > 128) {
-      return "配置名称长度不能超过 128 个字符"
-    }
-    if (form.description.trim().length > 1024) {
-      return "配置说明长度不能超过 1024 个字符"
-    }
     for (const c of form.standard_components) {
       if (!c.part_model_revision_id) return "标配组件必须选择已发布的组件版本"
-      if (c.quantity < 1 || c.quantity > 512) return "每条标配组件数量需在 1～512 之间"
+      if (c.quantity < 1 || c.quantity > 512) return "标配组件数量需在 1 ~ 512 之间"
     }
     return null
   }
@@ -196,13 +291,15 @@ export default function DeviceModelDetailPage() {
     mutationFn: (fromRevisionId: string | null) =>
       deviceModelsService.createRevision(id, fromRevisionId, createIdempotencyKey("dev-rev")),
     onSuccess: (res) => {
-      notify.success(`已创建设备版本草稿 v${res.data.revision_no}`)
+      const label = res.data.name?.trim() || `配置 #${res.data.revision_no}`
+      notify.success(`已创建设备配置草稿「${label}」`)
       setDirty(false)
       setConflict(null)
       setSelectedRevisionId(res.data.id)
+      setWorkspaceTab("revisions")
       queryClient.invalidateQueries({ queryKey: queryKeys.deviceModelsAll })
     },
-    onError: (err) => notify.error(getErrorMessage(err, "创建版本失败")),
+    onError: (err) => notify.error(getErrorMessage(err, "创建配置失败")),
   })
 
   const saveMutation = useMutation({
@@ -220,7 +317,7 @@ export default function DeviceModelDetailPage() {
       })
     },
     onSuccess: (res) => {
-      notify.success("设备型号版本草稿已保存")
+      notify.success("设备配置草稿已保存")
       setDirty(false)
       setConflict(null)
       setForm(toFormState(res.data))
@@ -232,32 +329,33 @@ export default function DeviceModelDetailPage() {
       if (isVersionConflict(err)) {
         const info = getReceivingError(err)
         setConflict({
-          message: getErrorMessage(err, "该设备型号版本已被他人修改"),
+          message: getErrorMessage(err, "该设备配置已被他人修改"),
           currentVersion: info?.current_version,
           localSummary: `已保留本地草稿（${form.standard_components.length} 项标配）`,
         })
         return
       }
-      notify.error(getErrorMessage(err, "保存设备版本草稿失败"))
+      notify.error(getErrorMessage(err, "保存设备配置草稿失败"))
     },
   })
 
   const deleteRevisionMutation = useMutation({
     mutationFn: (rev: CatalogRevisionDTO) => deviceModelsService.deleteRevision(id, rev.id, rev.version),
     onSuccess: () => {
-      notify.success("草稿版本已删除")
+      notify.success("配置草稿已删除")
       setDirty(false)
       setConflict(null)
       queryClient.invalidateQueries({ queryKey: queryKeys.deviceModelsAll })
     },
-    onError: (err) => notify.error(getErrorMessage(err, "删除版本失败")),
+    onError: (err) => notify.error(getErrorMessage(err, "删除配置失败")),
   })
 
   const publishRevisionMutation = useMutation({
     mutationFn: (rev: CatalogRevisionDTO) =>
       deviceModelsService.publishRevision(id, rev.id, rev.version, createIdempotencyKey("dev-pub")),
     onSuccess: (res) => {
-      notify.success(`设备版本 v${res.data.revision_no} 已发布，可供到货单选用`)
+      const label = res.data.name?.trim() || `配置 #${res.data.revision_no}`
+      notify.success(`设备配置「${label}」已发布，可供到货单选用`)
       setDirty(false)
       setConflict(null)
       queryClient.invalidateQueries({ queryKey: queryKeys.deviceModelsAll })
@@ -269,12 +367,12 @@ export default function DeviceModelDetailPage() {
       if (isVersionConflict(err)) {
         const info = getReceivingError(err)
         setConflict({
-          message: getErrorMessage(err, "设备版本状态已变化，请重新加载后确认"),
+          message: getErrorMessage(err, "设备配置状态已变化，请重新加载后确认"),
           currentVersion: info?.current_version,
         })
         return
       }
-      notify.error(getErrorMessage(err, "发布版本失败（请检查标配组件是否均已配置确认兼容规则）"))
+      notify.error(getErrorMessage(err, "发布配置失败（请检查标配组件是否均已配置确认兼容规则）"))
     },
   })
 
@@ -282,7 +380,8 @@ export default function DeviceModelDetailPage() {
     mutationFn: ({ rev, nextStatus }: { rev: CatalogRevisionDTO; nextStatus: number }) =>
       deviceModelsService.setRevisionStatus(id, rev.id, rev.version, nextStatus),
     onSuccess: async (res, vars) => {
-      notify.success(`设备版本 v${res.data.revision_no} 已${vars.nextStatus === 1 ? "启用" : "停用"}`)
+      const label = res.data.name?.trim() || `配置 #${res.data.revision_no}`
+      notify.success(`设备配置「${label}」已${vars.nextStatus === 1 ? "启用" : "停用"}`)
       setConflict(null)
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.deviceModelRevision(id, res.data.id) }),
@@ -298,35 +397,137 @@ export default function DeviceModelDetailPage() {
       if (isVersionConflict(err)) {
         const info = getReceivingError(err)
         setConflict({
-          message: getErrorMessage(err, "设备版本状态已被他人更新，请重新加载后确认"),
+          message: getErrorMessage(err, "设备配置状态已被他人更新，请重新加载后确认"),
           currentVersion: info?.current_version,
         })
         return
       }
-      notify.error(getErrorMessage(err, "变更版本启用状态失败"))
+      notify.error(getErrorMessage(err, "变更配置启用状态失败"))
     },
   })
 
   const isDraft = selectedRevision?.state === "draft"
   const editable = Boolean(isDraft && canUpdateRev)
+  const physicalSpec = model?.physical_spec
+
+  const headerBottom = model ? (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/20 px-3.5 py-2 text-xs">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+        <div className="flex items-center gap-1.5">
+          <span className="text-muted-foreground">形态规格</span>
+          {physicalSpec ? (
+            <Badge variant="secondary" className="font-normal">
+              {MOUNTING_TYPE_LABELS[physicalSpec.mounting_type]}
+              {physicalSpec.height_u === null ? "" : ` · ${physicalSpec.height_u}U`}
+              {physicalSpec.rated_power_w === null ? "" : ` · ${physicalSpec.rated_power_w}W`}
+            </Badge>
+          ) : (
+            <Badge variant="outline" className="font-normal text-amber-600 dark:text-amber-400">
+              未设置（发布首个配置前必填）
+            </Badge>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-muted-foreground">兼容清单</span>
+          <Badge variant="secondary" className="font-mono font-normal">
+            {compatibilities?.length ?? 0} 项
+          </Badge>
+          {compatibilityKindCounts.slice(0, 4).map(({ kind, count }) => (
+            <Badge key={kind} variant="outline" className="font-normal text-muted-foreground">
+              {labelComponentKind(kind)} {count}
+            </Badge>
+          ))}
+          {compatibilityKindCounts.length > 4 && (
+            <span className="text-muted-foreground">+{compatibilityKindCounts.length - 4} 类</span>
+          )}
+        </div>
+
+        {canReadSupply && (
+          <div className="flex items-center gap-1.5">
+            <span className="text-muted-foreground">可供货供应商</span>
+            <button
+              type="button"
+              onClick={() => setWorkspaceTab("supply")}
+              className="inline-flex items-center rounded-md transition-opacity hover:opacity-80"
+            >
+              <Badge variant="secondary" className="font-mono font-normal">
+                {supplyTotal ?? "—"} 家
+              </Badge>
+            </button>
+          </div>
+        )}
+      </div>
+
+      <Button
+        type="button"
+        variant="ghost"
+        size="xs"
+        className="h-6 px-2 text-xs text-primary"
+        onClick={() =>
+          setWorkspaceTab((prev) => (prev === "revisions" ? "shared" : "revisions"))
+        }
+      >
+        {workspaceTab === "revisions" ? "维护形态与兼容清单" : "返回配置管理"}
+        <ArrowRight className="ml-1 size-3" />
+      </Button>
+    </div>
+  ) : undefined
 
   return (
     <>
       <ModelRevisionShell
         backUrl="/model-management/device-models"
         titlePrefix="设备型号"
+        itemNoun="配置"
         model={model}
-        modelContent={model && (
-          <DeviceModelSharedSettings
-            key={model.id}
-            model={model}
-            schema={deviceSchema}
-            canEdit={canUpdateRev}
-            options={componentRevOptions}
-            compatibilities={compatibilities}
-            compatibilityError={compatibilitiesQuery.isError}
-          />
+        headerBottom={headerBottom}
+        workspaceTab={workspaceTab}
+        onWorkspaceTabChange={setWorkspaceTab}
+        revisionsTabLabel={
+          <span className="inline-flex items-center gap-1.5">
+            <span>配置管理</span>
+            <Badge variant="secondary" className="h-4 px-1.5 font-mono text-[10px]">
+              {revisions.length}
+            </Badge>
+          </span>
+        }
+        sharedTabLabel={
+          <span className="inline-flex items-center gap-1.5">
+            <span>型号形态与兼容清单</span>
+            <Badge variant="secondary" className="h-4 px-1.5 font-mono text-[10px]">
+              {compatibilities?.length ?? 0}
+            </Badge>
+          </span>
+        }
+        supplyTabLabel={
+          <span className="inline-flex items-center gap-1.5">
+            <span>可供货供应商</span>
+            {supplyTotal !== undefined && (
+              <Badge variant="secondary" className="h-4 px-1.5 font-mono text-[10px]">
+                {supplyTotal}
+              </Badge>
+            )}
+          </span>
+        }
+        supplyContent={model && canReadSupply && (
+          <SupplyModelsPanel key={model.id} side="model" id={model.id}
+            canWrite={can(supplyManagePermission)}
+                canAdd={can(supplyManagePermission) && can("vendor-management:companies:read")} />
         )}
+        sharedContent={
+          model && (
+            <DeviceModelSharedSettings
+              key={model.id}
+              model={model}
+              schema={deviceSchema}
+              canEdit={canUpdateRev}
+              options={componentRevOptions}
+              compatibilities={compatibilities}
+              compatibilityError={compatibilitiesQuery.isError}
+            />
+          )
+        }
         manufacturerName={manufacturerName}
         typeLabel={labelDeviceCategory(model?.category)}
         revisions={revisions}
@@ -356,8 +557,9 @@ export default function DeviceModelDetailPage() {
         }}
         onCreateRevision={(fromId) => createRevisionMutation.mutate(fromId)}
         onDeleteRevision={(rev) => {
+          const label = rev.name?.trim() || `配置 #${rev.revision_no}`
           confirm({
-            title: `删除设备草稿版本 v${rev.revision_no}`,
+            title: `删除设备配置草稿「${label}」`,
             description: "删除后该配置的标配明细将一并清除，不可恢复。",
             confirmText: "确认删除",
             tone: "destructive",
@@ -367,6 +569,7 @@ export default function DeviceModelDetailPage() {
         onPublishRevision={(rev) => {
           if (!model?.physical_spec) {
             notify.warning("请先保存型号形态与规格，再发布配置")
+            setWorkspaceTab("shared")
             return
           }
           if (dirty) {
@@ -378,223 +581,307 @@ export default function DeviceModelDetailPage() {
             notify.warning(err)
             return
           }
+          const label = rev.name?.trim() || `配置 #${rev.revision_no}`
           confirm({
-            title: `发布设备版本 v${rev.revision_no}`,
-            description: "发布后版本内容永久只读，将可供新建到货单选择。",
+            title: `发布设备配置「${label}」`,
+            description: "发布后配置内容永久只读，将可供新建到货单选择。",
             confirmText: "确认发布",
             onConfirm: () => publishRevisionMutation.mutateAsync(rev),
           })
         }}
         onToggleRevisionStatus={(rev, nextStatus) => {
           const actionText = nextStatus === 1 ? "启用" : "停用"
+          const label = rev.name?.trim() || `配置 #${rev.revision_no}`
           confirm({
-            title: `${actionText}设备配置版本 v${rev.revision_no}`,
+            title: `${actionText}设备配置「${label}」`,
             description:
               nextStatus === 2
-                ? "停用后新建到货单明细将不再列出该配置版本；已有的到货单、验收单和设备资产不受影响。"
-                : "启用后该配置版本将重新出现在新建到货单明细的可选列表中。",
+                ? "停用后新建到货单明细将不再列出该配置；已有的到货单、验收单和设备资产不受影响。"
+                : "启用后该配置将重新出现在新建到货单明细的可选列表中。",
             confirmText: `确认${actionText}`,
             tone: nextStatus === 2 ? "destructive" : "default",
             onConfirm: () => toggleRevisionStatusMutation.mutateAsync({ rev, nextStatus }),
           })
         }}
         onOpenHistory={() => setHistoryOpen(true)}
-      >
-        {selectedRevision && (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                <span>·</span>
-                <span>标配组件 {form.standard_components.length}</span>
-                <span>·</span>
+        renderItemSummary={(rev) => {
+          const stds = rev.standard_components ?? []
+          if (stds.length === 0) {
+            return <span className="text-[11px] text-muted-foreground">空配置（暂无标配组件）</span>
+          }
+          const totalCount = stds.reduce((sum, item) => sum + item.quantity, 0)
+          const cpuOrMem = stds
+            .map((item) => {
+              const opt = componentRevOptionMap.get(item.part_model_revision_id)
+              if (!opt) return null
+              return `${opt.model.part_no || opt.model.name} ×${item.quantity}`
+            })
+            .filter((text): text is string => Boolean(text))
+            .slice(0, 2)
+          return (
+            <div className="space-y-0.5 text-[11px] text-muted-foreground">
+              <div>
+                {stds.length} 种标配 · 共 {totalCount} 件
               </div>
-
-              {editable && (
-                <Button
-                  size="sm"
-                  disabled={saveMutation.isPending}
-                  onClick={() => {
-                    const err = validateDraft()
-                    if (err) {
-                      notify.warning(err)
-                      return
-                    }
-                    saveMutation.mutate()
-                  }}
-                >
-                  <Save className="mr-1.5 size-3.5" />
-                  {saveMutation.isPending ? "保存中..." : "保存全部草稿内容"}
-                </Button>
+              {cpuOrMem.length > 0 && (
+                <div className="truncate font-mono text-[10px]">
+                  {cpuOrMem.join(" · ")}
+                  {stds.length > cpuOrMem.length ? " …" : ""}
+                </div>
               )}
             </div>
+          )
+        }}
+        revisionHeaderActions={
+          editable ? (
+            <>
+              {dirty && (
+                <Badge
+                  variant="outline"
+                  className="border-amber-500/40 bg-amber-500/10 text-[11px] font-normal text-amber-600 dark:text-amber-400"
+                >
+                  未保存修改
+                </Badge>
+              )}
+              <Button
+                size="sm"
+                variant={dirty ? "default" : "outline"}
+                disabled={saveMutation.isPending}
+                onClick={() => {
+                  const err = validateDraft()
+                  if (err) {
+                    notify.warning(err)
+                    return
+                  }
+                  saveMutation.mutate()
+                }}
+              >
+                <Save className="mr-1.5 size-3.5" />
+                {saveMutation.isPending ? "保存中..." : "保存草稿"}
+              </Button>
+            </>
+          ) : undefined
+        }
+      >
+        {selectedRevision && (
+          <div className="space-y-5">
+            {editable ? (
+              <div className="grid grid-cols-12 gap-3 rounded-lg border bg-muted/15 p-3.5">
+                <div className="col-span-12 md:col-span-5 space-y-1.5">
+                  <Label htmlFor="dev-rev-name" className="text-xs">
+                    配置名称 *
+                  </Label>
+                  <Input
+                    id="dev-rev-name"
+                    maxLength={128}
+                    value={form.name}
+                    placeholder="例如：512 GB 内存 / 4 盘"
+                    onChange={(e) => patchForm((prev) => ({ ...prev, name: e.target.value }))}
+                  />
+                </div>
+                <div className="col-span-12 md:col-span-7 space-y-1.5">
+                  <Label htmlFor="dev-rev-desc" className="text-xs">
+                    配置说明
+                  </Label>
+                  <Textarea
+                    id="dev-rev-desc"
+                    rows={1}
+                    maxLength={1024}
+                    value={form.description}
+                    placeholder="可选，描述该配置的规格定位、用途或与其他配置的差异"
+                    onChange={(e) => patchForm((prev) => ({ ...prev, description: e.target.value }))}
+                  />
+                </div>
+              </div>
+            ) : (
+              form.description.trim() && (
+                <div className="rounded-lg border bg-muted/15 px-3.5 py-2.5 text-xs text-muted-foreground">
+                  <span className="font-medium text-foreground">配置说明：</span>
+                  {form.description.trim()}
+                </div>
+              )
+            )}
 
-            <Tabs defaultValue="general" className="w-full">
-              <TabsList className="flex-wrap h-auto">
-                <TabsTrigger value="general">配置说明</TabsTrigger>
-                <TabsTrigger value="standard">标配组件 ({form.standard_components.length})</TabsTrigger>
-              </TabsList>
-
-              <TabsContent value="general" className="mt-4 space-y-5">
-                <div className="grid grid-cols-12 gap-4">
-                  <div className="col-span-12 md:col-span-5 space-y-1.5">
-                    <Label htmlFor="dev-rev-name" className="text-xs">
-                      配置名称 *
-                    </Label>
-                    <Input
-                      id="dev-rev-name"
-                      maxLength={128}
-                      disabled={!editable}
-                      value={form.name}
-                      placeholder="例如：512 GB 内存 / 4 盘"
-                      onChange={(e) => patchForm((prev) => ({ ...prev, name: e.target.value }))}
-                    />
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-sm font-semibold">标配组件 BOM</h3>
+                    <Badge variant="secondary" className="font-mono text-[11px] font-normal">
+                      {bomSummary.totalKinds} 种 · 共 {bomSummary.totalQty} 件
+                    </Badge>
                   </div>
-                  <div className="col-span-12 md:col-span-7 space-y-1.5">
-                    <Label htmlFor="dev-rev-desc" className="text-xs">
-                      配置说明
-                    </Label>
-                    <Textarea
-                      id="dev-rev-desc"
-                      rows={1}
-                      maxLength={1024}
-                      disabled={!editable}
-                      value={form.description}
-                      placeholder="可选，描述该版本的配置规格、用途或区别"
-                      onChange={(e) => patchForm((prev) => ({ ...prev, description: e.target.value }))}
-                    />
-                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {editable
+                      ? "按组件分类维护每台设备出厂标配组件及数量（供到货单快速带出计划配置）。发布前每项标配需已在「型号兼容清单」中确认兼容。"
+                      : "以下为该配置的出厂标配组件清单与核心硬件规格汇总（已发布只读）。"}
+                  </p>
                 </div>
 
-              </TabsContent>
-
-              <TabsContent value="standard" className="mt-4 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-xs text-muted-foreground">
-                    定义每台设备出厂标配组件及数量（供到货单快速带出计划配置）。发布前每项标配需在上方型号兼容清单中存在已确认兼容规则。
-                  </p>
-                  {editable && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {presentStandardKinds.length > 0 && (
                     <Button
+                      type="button"
                       size="sm"
-                      variant="outline"
-                      disabled={selectableComponentRevOptions.length === 0}
+                      variant="ghost"
                       onClick={() =>
-                        patchForm((prev) => ({
-                          ...prev,
-                          standard_components: [
-                            ...prev.standard_components,
-                            {
-                              part_model_revision_id: selectableComponentRevOptions[0]?.revision.id ?? "",
-                              quantity: 1,
-                              required: true,
-                            },
-                          ],
-                        }))
+                        setCollapsedStandardKinds(
+                          allStandardCollapsed ? new Set() : new Set(presentStandardKinds),
+                        )
                       }
                     >
-                      <Plus className="mr-1.5 size-3.5" />
-                      新增标配组件
+                      {allStandardCollapsed ? (
+                        <>
+                          <ChevronsUpDown className="mr-1 size-3.5" />
+                          全部展开
+                        </>
+                      ) : (
+                        <>
+                          <ChevronsDownUp className="mr-1 size-3.5" />
+                          全部收起
+                        </>
+                      )}
+                    </Button>
+                  )}
+
+                  {editable && (
+                    <>
+                      <ComponentRevisionPicker
+                        multiple
+                        allowClear={false}
+                        disabled={selectableComponentRevOptions.length === 0}
+                        options={selectableComponentPickerOptions}
+                        value={form.standard_components
+                          .map((c) => c.part_model_revision_id)
+                          .filter(Boolean)}
+                        valueLabels={Object.fromEntries(componentRevLabelMap)}
+                        placeholder="勾选标配组件（可多选）"
+                        className="w-56"
+                        onChange={(nextIds, selectedOpts) => {
+                          expandKinds(selectedOpts.map((opt) => opt.kind))
+                          patchForm((prev) => {
+                            const nextIdSet = new Set(nextIds)
+                            const kept = prev.standard_components.filter(
+                              (c) =>
+                                !c.part_model_revision_id ||
+                                nextIdSet.has(c.part_model_revision_id),
+                            )
+                            const keptIds = new Set(kept.map((c) => c.part_model_revision_id))
+                            const added = nextIds
+                              .filter((revId) => !keptIds.has(revId))
+                              .map((revId) => ({
+                                part_model_revision_id: revId,
+                                quantity: 1,
+                                required: true,
+                              }))
+                            return {
+                              ...prev,
+                              standard_components: [...kept, ...added],
+                            }
+                          })
+                        }}
+                      />
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={selectableComponentRevOptions.length === 0}
+                        onClick={() => {
+                          const defaultId = selectableComponentRevOptions[0]?.revision.id ?? ""
+                          const defaultKind = componentRevKindMap.get(defaultId)
+                          if (defaultKind) expandKinds([defaultKind])
+                          patchForm((prev) => ({
+                            ...prev,
+                            standard_components: [
+                              ...prev.standard_components,
+                              {
+                                part_model_revision_id: defaultId,
+                                quantity: 1,
+                                required: true,
+                              },
+                            ],
+                          }))
+                        }}
+                      >
+                        <Plus className="mr-1.5 size-3.5" />
+                        新增标配组件
+                      </Button>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <DeviceModelBomOverview
+                summary={bomSummary}
+                onFocusKind={(kind) => expandKinds([kind])}
+              />
+
+              {form.standard_components.length === 0 ? (
+                <div className="rounded-lg border border-dashed p-8 text-center text-xs text-muted-foreground space-y-2">
+                  <div>
+                    暂无标配组件（
+                    {selectableComponentRevOptions.length === 0
+                      ? "请先在「型号形态与兼容清单」中添加兼容组件"
+                      : editable
+                        ? "可在右上角勾选或新增标配组件"
+                        : "该配置为空机框配置"}
+                    ）
+                  </div>
+                  {editable && selectableComponentRevOptions.length === 0 && (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      onClick={() => setWorkspaceTab("shared")}
+                    >
+                      前往添加兼容组件
+                      <ArrowRight className="ml-1 size-3" />
                     </Button>
                   )}
                 </div>
-
-                {form.standard_components.length === 0 ? (
-                  <div className="rounded-lg border border-dashed p-6 text-center text-xs text-muted-foreground">
-                    暂无标配组件（{selectableComponentRevOptions.length === 0 ? "请先在型号兼容清单中添加组件" : "可点击右上角添加"}）
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {form.standard_components.map((item, idx) => {
-                      return (
-                        <div key={idx} className="grid grid-cols-12 gap-2.5 rounded-lg border p-3 items-end">
-                          <div className="col-span-12 md:col-span-7 space-y-1">
-                            <Label className="text-[11px]">已发布组件版本 *</Label>
-                            <NativeSelect
-                              className="w-full"
-                              disabled={!editable}
-                              value={item.part_model_revision_id}
-                              onChange={(e) =>
-                                patchForm((prev) => {
-                                  const next = [...prev.standard_components]
-                                  next[idx] = { ...item, part_model_revision_id: e.target.value }
-                                  return { ...prev, standard_components: next }
-                                })
-                              }
-                            >
-                              {!selectableComponentRevOptions.some(
-                                (o) => o.revision.id === item.part_model_revision_id,
-                              ) &&
-                                item.part_model_revision_id && (
-                                  <NativeSelectOption value={item.part_model_revision_id}>
-                                    {componentRevLabelMap.get(item.part_model_revision_id) ?? item.part_model_revision_id}
-                                  </NativeSelectOption>
-                                )}
-                              {selectableComponentRevOptions.map((opt) => (
-                                <NativeSelectOption key={opt.revision.id} value={opt.revision.id}>
-                                  {opt.label}
-                                </NativeSelectOption>
-                              ))}
-                            </NativeSelect>
-                          </div>
-
-
-                          <div className="col-span-6 md:col-span-2 space-y-1">
-                            <Label className="text-[11px]">每台数量 *</Label>
-                            <Input
-                              type="number"
-                              min={1}
-                              max={512}
-                              disabled={!editable}
-                              value={item.quantity}
-                              onChange={(e) =>
-                                patchForm((prev) => {
-                                  const next = [...prev.standard_components]
-                                  next[idx] = { ...item, quantity: Math.max(1, Math.trunc(Number(e.target.value) || 1)) }
-                                  return { ...prev, standard_components: next }
-                                })
-                              }
-                            />
-                          </div>
-
-                          <div className="col-span-12 md:col-span-3 flex flex-wrap items-center justify-between gap-2">
-                            <label className="flex items-center gap-1.5 text-xs">
-                              <Checkbox
-                                checked={item.required}
-                                disabled={!editable}
-                                onCheckedChange={(checked) =>
-                                  patchForm((prev) => {
-                                    const next = [...prev.standard_components]
-                                    next[idx] = { ...item, required: Boolean(checked) }
-                                    return { ...prev, standard_components: next }
-                                  })
-                                }
-                              />
-                              必配
-                            </label>
-
-                            {editable && (
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                className="text-destructive"
-                                onClick={() =>
-                                  patchForm((prev) => ({
-                                    ...prev,
-                                    standard_components: prev.standard_components.filter((_, i) => i !== idx),
-                                  }))
-                                }
-                              >
-                                <Trash2 className="size-3.5" />
-                              </Button>
-                            )}
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
-                )}
-              </TabsContent>
-
-            </Tabs>
+              ) : (
+                <DeviceModelBomAccordion
+                  editable={editable}
+                  groups={bomSummary.groups}
+                  expandedKinds={expandedStandardKinds}
+                  onExpandedKindsChange={(nextExpanded) => {
+                    const expandedSet = new Set(nextExpanded)
+                    setCollapsedStandardKinds(
+                      new Set(presentStandardKinds.filter((kind) => !expandedSet.has(kind))),
+                    )
+                  }}
+                  selectableComponentPickerOptions={selectableComponentPickerOptions}
+                  componentRevLabelMap={componentRevLabelMap}
+                  onExpandKinds={expandKinds}
+                  onChangeComponent={(index, nextRevisionId) =>
+                    patchForm((prev) => {
+                      const next = [...prev.standard_components]
+                      next[index] = { ...next[index], part_model_revision_id: nextRevisionId }
+                      return { ...prev, standard_components: next }
+                    })
+                  }
+                  onChangeQuantity={(index, nextQty) =>
+                    patchForm((prev) => {
+                      const next = [...prev.standard_components]
+                      next[index] = { ...next[index], quantity: nextQty }
+                      return { ...prev, standard_components: next }
+                    })
+                  }
+                  onChangeRequired={(index, nextRequired) =>
+                    patchForm((prev) => {
+                      const next = [...prev.standard_components]
+                      next[index] = { ...next[index], required: nextRequired }
+                      return { ...prev, standard_components: next }
+                    })
+                  }
+                  onRemove={(index) =>
+                    patchForm((prev) => ({
+                      ...prev,
+                      standard_components: prev.standard_components.filter((_, i) => i !== index),
+                    }))
+                  }
+                />
+              )}
+            </div>
           </div>
         )}
       </ModelRevisionShell>

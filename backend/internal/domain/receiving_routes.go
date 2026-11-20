@@ -5,6 +5,13 @@ type ReceivingRoute struct{ Method, Path, Operation, Permission string }
 
 func ReceivingRoutes() []ReceivingRoute {
 	return []ReceivingRoute{
+		{Method: "GET", Path: "/model-management/device-models/:id/suppliers", Operation: "supply.model.list", Permission: "model-management:device-models:supply-read"},
+		{Method: "POST", Path: "/model-management/device-models/:id/suppliers", Operation: "supply.model.create", Permission: "model-management:device-models:supply-manage"},
+		{Method: "PATCH", Path: "/model-management/device-models/:id/suppliers/:childID", Operation: "supply.model.update", Permission: "model-management:device-models:supply-manage"},
+		{Method: "GET", Path: "/vendor-management/companies/:id/supply-models", Operation: "supply.supplier.list", Permission: "model-management:device-models:supply-read"},
+		{Method: "POST", Path: "/vendor-management/companies/:id/supply-models", Operation: "supply.supplier.create", Permission: "model-management:device-models:supply-manage"},
+		{Method: "PATCH", Path: "/vendor-management/companies/:id/supply-models/:childID", Operation: "supply.supplier.update", Permission: "model-management:device-models:supply-manage"},
+		{Method: "GET", Path: "/arrival-orders/:id/selectable-device-models", Operation: "order.selectable-models.list", Permission: "arrival-orders:read"},
 		{Method: "GET", Path: "/model-management/component-models", Operation: "model.component.list", Permission: "model-management:component-models:read"},
 		{Method: "POST", Path: "/model-management/component-models", Operation: "model.component.create", Permission: "model-management:component-models:create"},
 		{Method: "GET", Path: "/model-management/component-models/:id", Operation: "model.component.get", Permission: "model-management:component-models:read"},

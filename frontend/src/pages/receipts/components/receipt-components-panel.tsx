@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Plus, Save, Trash2 } from "lucide-react"
 import { AssetLocationPicker } from "@/components/receiving/asset-location-picker"
+import { ComponentRevisionPicker } from "@/components/receiving/component-revision-picker"
 import {
   AssetStatusBadge,
   labelComponentKind,
@@ -519,14 +520,12 @@ function BatchAddComponentsDialog({
           <div className="grid grid-cols-12 gap-3">
             <div className="col-span-12 space-y-1.5">
               <Label className="text-xs">已发布组件型号版本 *</Label>
-              <NativeSelect className="w-full" value={partRevId} onChange={(e) => setPartRevId(e.target.value)}>
-                <NativeSelectOption value="">请选择组件版本</NativeSelectOption>
-                {componentRevOptions.map((opt) => (
-                  <NativeSelectOption key={opt.revision.id} value={opt.revision.id}>
-                    {opt.label}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+              <ComponentRevisionPicker
+                allowClear={false}
+                value={partRevId || null}
+                valueLabel={componentRevOptions.find((opt) => opt.revision.id === partRevId)?.label}
+                onChange={(val) => setPartRevId(val ?? "")}
+              />
             </div>
 
             <div className="col-span-6 space-y-1.5">

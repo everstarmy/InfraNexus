@@ -83,6 +83,7 @@ func newReceivingFixture(t *testing.T, quantity int) receivingFixture {
 	pr = receivingOK[domain.CatalogRevision](t, app, "POST", partPath+"/"+pr.ID.String()+"/publish", token, map[string]any{"expected_version": pr.Version})
 	device := receivingOK[domain.CatalogModel](t, app, "POST", "/model-management/device-models", token, map[string]any{"manufacturer_id": company.ID, "model_name": "ServerA", "name": "Server A", "category": "server"})
 	deviceRoot := "/model-management/device-models/" + device.ID.String()
+	receivingOK[[]domain.SupplierDeviceModel](t, app, "POST", deviceRoot+"/suppliers", token, map[string]any{"supplier_ids": []uuid.UUID{company.ID}})
 	receivingOK[domain.CatalogModel](t, app, "PUT", deviceRoot+"/physical-spec", token, map[string]any{"expected_version": device.Version, "data": map[string]any{"mounting_type": "rack", "height_u": 2, "rated_power_w": 800, "spec": map[string]any{"schema_version": 1}}})
 	receivingOK[domain.ModelCompatibility](t, app, "POST", deviceRoot+"/compatibilities", token, map[string]any{"part_model_revision_id": pr.ID, "evidence_note": "verified manufacturer list"})
 	devicePath := deviceRoot + "/revisions"
@@ -319,6 +320,9 @@ func TestReceivingRollbackAndRoleBoundaries(t *testing.T) {
 	reader := tokenFor(t, f.app, "receiving-reader", "Str0ng!pass")
 	expectCode(t, receivingRequest(t, f.app, "GET", "/receipts/"+rec.ID.String(), reader, "", nil), 200, response.CodeSuccess)
 	expectCode(t, receivingRequest(t, f.app, "POST", path, reader, uuid.NewString(), body), 403, response.CodePermissionDenied)
+	supplyPath := "/model-management/device-models/" + catalogModelID(t, f).String() + "/suppliers"
+	expectCode(t, receivingRequest(t, f.app, "GET", supplyPath, reader, "", nil), 403, response.CodePermissionDenied)
+	expectCode(t, receivingRequest(t, f.app, "POST", supplyPath, reader, uuid.NewString(), map[string]any{"supplier_ids": []uuid.UUID{f.order.SupplierID}}), 403, response.CodePermissionDenied)
 	var photo domain.AssetAttachment
 	if e := f.container.DB.Where("receipt_item_id = ?", item.ID).First(&photo).Error; e != nil {
 		t.Fatal(e)

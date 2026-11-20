@@ -250,6 +250,8 @@ func (s *receivingService) dispatch(ctx context.Context, r domain.ReceivingRepos
 	switch {
 	case c.Operation == "metadata":
 		return receivingMetadata(), nil
+	case strings.HasPrefix(c.Operation, "supply."):
+		return s.supplyModels(ctx, r, c)
 	case strings.HasPrefix(c.Operation, "model."):
 		return s.model(ctx, r, c)
 	case strings.HasPrefix(c.Operation, "order."):

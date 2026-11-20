@@ -4,6 +4,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Save } from "lucide-react"
 import { useConfirm } from "@/components/common/confirm-dialog"
 import {
+  formatSpecSummary,
+  getSpecHighlightTokens,
   labelComponentKind,
   useCompanyName,
   useReceivingMetadata,
@@ -185,6 +187,55 @@ export default function ComponentModelDetailPage() {
   })
 
   const isDraft = selectedRevision?.state === "draft"
+  const activeRevision = model?.latest_published_revision
+  const activeTokens = getSpecHighlightTokens(activeRevision?.spec)
+
+  const headerBottom = model ? (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/20 px-3.5 py-2 text-xs">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-muted-foreground">当前配置参数</span>
+        {activeRevision ? (
+          <>
+            {revisions.length > 1 && (
+              <Badge variant="outline" className="font-mono font-normal">
+                v{activeRevision.revision_no}
+              </Badge>
+            )}
+            {activeTokens.length > 0 ? (
+              activeTokens.map((token) => (
+                <Badge key={token} variant="secondary" className="font-normal">
+                  {token}
+                </Badge>
+              ))
+            ) : (
+              <Badge variant="secondary" className="font-normal">
+                标准规格
+              </Badge>
+            )}
+          </>
+        ) : (
+          <Badge variant="outline" className="font-normal text-amber-600 dark:text-amber-400">
+            暂未配置生效参数（请新建草稿并发布）
+          </Badge>
+        )}
+      </div>
+      {activeRevision && selectedRevisionId !== activeRevision.id && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          className="h-6 px-2 text-xs text-primary"
+          onClick={() => {
+            setSelectedRevisionId(activeRevision.id)
+            setDirty(false)
+            setConflict(null)
+          }}
+        >
+          查看当前生效版本 v{activeRevision.revision_no}
+        </Button>
+      )}
+    </div>
+  ) : undefined
 
   return (
     <>
@@ -192,6 +243,7 @@ export default function ComponentModelDetailPage() {
         backUrl="/model-management/component-models"
         titlePrefix="组件型号"
         model={model}
+        headerBottom={headerBottom}
         manufacturerName={manufacturerName}
         typeLabel={labelComponentKind(model?.kind)}
         revisions={revisions}
@@ -244,49 +296,52 @@ export default function ComponentModelDetailPage() {
           })
         }}
         onOpenHistory={() => setHistoryOpen(true)}
+        renderItemSummary={(rev) => (
+          <div className="truncate text-[11px] text-muted-foreground">
+            {formatSpecSummary(rev.spec)}
+          </div>
+        )}
+        revisionHeaderActions={
+          isDraft && canUpdateRev ? (
+            <>
+              {dirty && (
+                <Badge
+                  variant="outline"
+                  className="border-amber-500/40 bg-amber-500/10 text-[11px] font-normal text-amber-600 dark:text-amber-400"
+                >
+                  未保存修改
+                </Badge>
+              )}
+              <Button
+                size="sm"
+                variant={dirty ? "default" : "outline"}
+                disabled={saveMutation.isPending}
+                onClick={() => {
+                  const err = validateSpecAgainstSchema(specDraft, schema)
+                  if (err) {
+                    notify.warning(err)
+                    return
+                  }
+                  saveMutation.mutate()
+                }}
+              >
+                <Save className="mr-1.5 size-3.5" />
+                {saveMutation.isPending ? "保存中..." : "保存规格草稿"}
+              </Button>
+            </>
+          ) : undefined
+        }
       >
         {selectedRevision && (
           <div className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/20 px-4 py-2.5 text-xs">
-              <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-                <div className="inline-flex items-center gap-2">
-                  <span className="text-muted-foreground">追踪模式</span>
-                  <Badge variant="secondary" className="font-normal">
-                    {selectedRevision.tracking_mode || "individual"} · 逐件实物追踪
-                  </Badge>
-                </div>
-                <div className="inline-flex items-center gap-2">
-                  <span className="text-muted-foreground">计量单位</span>
-                  <Badge variant="secondary" className="font-normal">
-                    {selectedRevision.unit || "piece"} · 件
-                  </Badge>
-                </div>
-              </div>
-              <span className="text-muted-foreground">
-                {isDraft ? "草稿阶段可编辑并保存规格参数" : "已发布版本规格参数永久只读"}
-              </span>
-            </div>
-
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-medium">组件规格参数（{labelComponentKind(model?.kind)}）</h3>
-                {isDraft && canUpdateRev && (
-                  <Button
-                    size="sm"
-                    disabled={saveMutation.isPending}
-                    onClick={() => {
-                      const err = validateSpecAgainstSchema(specDraft, schema)
-                      if (err) {
-                        notify.warning(err)
-                        return
-                      }
-                      saveMutation.mutate()
-                    }}
-                  >
-                    <Save className="mr-1.5 size-3.5" />
-                    {saveMutation.isPending ? "保存中..." : "保存规格草稿"}
-                  </Button>
-                )}
+                <h3 className="text-sm font-semibold">
+                  组件规格参数（{labelComponentKind(model?.kind)}）
+                </h3>
+                <span className="text-xs text-muted-foreground">
+                  {isDraft ? "草稿阶段可编辑并保存规格参数" : "已发布版本规格参数永久只读"}
+                </span>
               </div>
 
               {isDraft ? (
@@ -303,6 +358,21 @@ export default function ComponentModelDetailPage() {
               ) : (
                 <SpecSummaryGrid schema={schema} spec={selectedRevision.spec} />
               )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-lg border bg-muted/20 px-4 py-2.5 text-xs">
+              <div className="inline-flex items-center gap-2">
+                <span className="text-muted-foreground">追踪模式</span>
+                <Badge variant="secondary" className="font-normal">
+                  {selectedRevision.tracking_mode || "individual"} · 逐件实物追踪
+                </Badge>
+              </div>
+              <div className="inline-flex items-center gap-2">
+                <span className="text-muted-foreground">计量单位</span>
+                <Badge variant="secondary" className="font-normal">
+                  {selectedRevision.unit || "piece"} · 件
+                </Badge>
+              </div>
             </div>
           </div>
         )}

@@ -355,3 +355,51 @@
   .table-workspace-lazy > input { flex-shrink: 0; }
   .table-workspace .table-workspace-tree { min-height: 0; max-height: none; }
 }
+
+/* Split master-detail workspaces own independent desktop pane scrolling while
+   falling back to natural document scrolling on compact viewports. */
+.split-workspace > :not(.split-workspace-body) { flex-shrink: 0; }
+@media (width >= 64rem) and (height >= 40rem) {
+  main:has(> .admin-page-content .split-workspace) {
+    display: flex;
+    flex-direction: column;
+    overflow-y: hidden;
+  }
+  .admin-page-content:has(.split-workspace),
+  .admin-page-content > :has(> .split-workspace) {
+    flex: 1;
+    min-height: 0;
+  }
+  .split-workspace {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .split-workspace-body {
+    flex: 1;
+    min-height: 0;
+  }
+  .split-workspace-body.grid {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .split-workspace-pane {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .split-workspace-pane > [data-slot="card"] {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .split-workspace-pane [data-slot="card-header"] {
+    flex-shrink: 0;
+  }
+  .split-workspace-pane .split-workspace-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+}

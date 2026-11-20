@@ -52,6 +52,17 @@ func assetDerivedFilter(q *gorm.DB, table string, f domain.AssetFilter) (*gorm.D
 		case "warehouse_id":
 			return q.Where("id IN (SELECT p.part_item_id FROM part_current_placement p LEFT JOIN part_slot_allocation a ON a.id=p.allocation_id LEFT JOIN ast_device d ON d.id=a.device_id WHERE COALESCE(p.custody_location_id,d.current_custody_location_id) IN ("+receivingWarehouseSQL+"))", f.Value, f.Value), true, nil
 		}
+	case "ast_device_model":
+		if f.Field == "selectable_supplier" {
+			return q.Where(`status = 1
+				AND manufacturer_id IN (SELECT id FROM org_company WHERE status = 1 AND deleted_at IS NULL AND type IN (1, 3))
+				AND id IN (SELECT model_id FROM ast_device_model_revision WHERE state = 'published' AND status = 1)
+				AND id IN (SELECT device_model_id FROM ast_supplier_device_model WHERE supplier_id = ? AND status = 1)`, f.Value), true, nil
+		}
+	case "part_model":
+		if f.Field == "selectable_component" {
+			return q.Where("manufacturer_id IN (SELECT id FROM org_company WHERE status = 1 AND deleted_at IS NULL AND type IN (1, 3)) AND id IN (SELECT model_id FROM part_model_revision WHERE state = 'published')"), true, nil
+		}
 	case "ast_receipt_component":
 		switch f.Field {
 		case "kind":

@@ -102,6 +102,14 @@ func TestReceivingDeviceRevisionOptions(t *testing.T) {
 	if page := options(); disabled.Status != 2 || page.Total != 1 || page.Items[0].ID != draft.ID {
 		t.Fatalf("disabled revision still selectable: %+v", page)
 	}
+	type modelSummary struct {
+		PublishedRevisionCount int `json:"published_revision_count"`
+		ActiveRevisionCount    int `json:"active_revision_count"`
+	}
+	summary := receivingOK[modelSummary](t, f.app, "GET", modelPath, f.token, nil)
+	if summary.PublishedRevisionCount != 2 || summary.ActiveRevisionCount != 1 {
+		t.Fatalf("unexpected device configuration counts when one disabled: %+v", summary)
+	}
 	freeOrder := receivingOK[domain.ArrivalOrder](t, f.app, "POST", "/arrival-orders", f.token, map[string]any{"name": "New order", "supplier_id": f.order.SupplierID})
 	res := receivingRequest(t, f.app, "POST", "/arrival-orders/"+freeOrder.ID.String()+"/lines", f.token, uuid.NewString(), map[string]any{
 		"expected_version": freeOrder.Version, "device_model_revision_id": original.ID, "planned_quantity": 1, "configuration_source": "model",
@@ -119,4 +127,27 @@ func TestReceivingDeviceRevisionOptions(t *testing.T) {
 	if page := options(); page.Total != 2 {
 		t.Fatalf("re-enabled revision missing: %+v", page)
 	}
+
+	draftOnlyPart := receivingOK[domain.CatalogModel](t, f.app, "POST", "/model-management/component-models", f.token, map[string]any{
+		"manufacturer_id": model.ManufacturerID, "part_no": "CPU-DRAFT", "name": "Draft CPU", "kind": "cpu",
+	})
+	receivingOK[domain.CatalogRevision](t, f.app, "POST", "/model-management/component-models/"+draftOnlyPart.ID.String()+"/revisions", f.token, map[string]any{})
+	type componentModelRow struct {
+		domain.CatalogModel
+		LatestPublishedRevision *domain.CatalogRevision `json:"latest_published_revision"`
+	}
+	selectableParts := receivingOK[response.PageData[componentModelRow]](t, f.app, "GET", "/model-management/component-models?selectable=true", f.token, nil)
+	if selectableParts.Total != 2 {
+		t.Fatalf("expected 2 selectable component models, got %+v", selectableParts)
+	}
+	for _, item := range selectableParts.Items {
+		if item.ID == draftOnlyPart.ID || item.LatestPublishedRevision == nil {
+			t.Fatalf("unexpected non-published component model in selectable list: %+v", item)
+		}
+	}
+	filteredParts := receivingOK[response.PageData[componentModelRow]](t, f.app, "GET", "/model-management/component-models?selectable=true&kind=memory&search=mem64", f.token, nil)
+	if filteredParts.Total != 1 || len(filteredParts.Items) != 1 || filteredParts.Items[0].ID != part.ID {
+		t.Fatalf("unexpected filtered selectable component models: %+v", filteredParts)
+	}
+	expectCode(t, receivingRequest(t, f.app, "GET", "/model-management/component-models?selectable=maybe", f.token, "", nil), 400, response.CodeParamInvalid)
 }

@@ -12,7 +12,7 @@ import {
   type SpecSchemaDTO,
 } from "@/services/receiving-metadata"
 import { formatCompatibleComponentLabel, formatRevisionTitle } from "@/services/receiving-models"
-import { hasAllowedAction, labelSpecField } from "./receiving-meta"
+import { formatSpecSummary, getSpecHighlightTokens, hasAllowedAction, labelSpecField } from "./receiving-meta"
 import { validateSpecAgainstSchema } from "./spec-schema-editor"
 
 const memorySchema: SpecSchemaDTO = {
@@ -129,5 +129,36 @@ describe("Receiving domain helpers", () => {
     expect(formatBytesAsGBInput(34359738368)).toBe("32")
     expect(formatBytesAsGBInput(null)).toBe("")
     expect(validateSpecAgainstSchema({ schema_version: 1, capacity_bytes: 0 }, memorySchema)).toContain("必须大于 0")
+  })
+
+  it("extracts concise configuration parameter tokens across component kinds", () => {
+    expect(
+      getSpecHighlightTokens({
+        schema_version: 1,
+        cores: 64,
+        threads: 128,
+        base_frequency_mhz: 2400,
+        socket: "LGA4677",
+      }),
+    ).toEqual(["64C", "128T", "2400 MHz", "LGA4677"])
+
+    expect(
+      getSpecHighlightTokens({
+        schema_version: 1,
+        memory_generation: "DDR5",
+        capacity_bytes: 64 * BYTES_PER_GB,
+        speed_mt_s: 4800,
+        ecc: true,
+      }),
+    ).toEqual(["DDR5", "64 GB", "4800 MT/s", "ECC"])
+
+    expect(
+      formatSpecSummary({
+        schema_version: 1,
+        speed_mbps: 25000,
+        port_count: 2,
+        protocol: "Ethernet",
+      }),
+    ).toBe("Ethernet · 2 口 · 25 Gbps")
   })
 })

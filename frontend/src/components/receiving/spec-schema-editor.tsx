@@ -356,15 +356,21 @@ export function SpecSummaryGrid({
       : "col-span-6 md:col-span-4 rounded-md border bg-muted/20 p-2.5"
   return (
     <div className="grid grid-cols-12 gap-3 text-xs">
-      {fields.map((field) => (
-        <div
-          key={field.name}
-          className={field.name === "description" ? "col-span-12 rounded-md border bg-muted/20 p-2.5" : summaryColClass}
-        >
-          <div className="text-muted-foreground">{labelSpecField(field)}</div>
-          <div className="mt-1 font-medium text-foreground">{renderSpecValue(field, spec[field.name])}</div>
-        </div>
-      ))}
+      {fields.map((field) => {
+        const displayValue = renderSpecValue(field, spec[field.name])
+        const isEmpty = displayValue === "—"
+        return (
+          <div
+            key={field.name}
+            className={field.name === "description" ? "col-span-12 rounded-md border bg-muted/20 p-2.5" : summaryColClass}
+          >
+            <div className="text-muted-foreground">{labelSpecField(field)}</div>
+            <div className={isEmpty ? "mt-1 text-muted-foreground" : "mt-1 font-medium text-foreground"}>
+              {displayValue}
+            </div>
+          </div>
+        )
+      })}
     </div>
   )
 }

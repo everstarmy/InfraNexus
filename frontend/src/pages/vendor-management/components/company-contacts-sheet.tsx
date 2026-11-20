@@ -1,3 +1,11 @@
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { SupplyModelsPanel } from "@/components/receiving/supply-models-panel"
+import {
+  supplyManagePermission,
+  supplyModelsKey,
+  supplyModelsService,
+  supplyReadPermission,
+} from "@/services/supply-models"
 import { useMemo, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
@@ -343,6 +351,10 @@ export function CompanyContactsSheet({
   const queryClient = useQueryClient()
   const confirm = useConfirm()
 
+  const canReadSupply = Boolean(company && company.type !== 1 && can(supplyReadPermission))
+  const [section, setSection] = useState("contacts")
+  const showSupply = canReadSupply && section === "supply"
+
   const canReadContacts = can("vendor-management:company-contacts:read")
   const canCreateContacts = can("vendor-management:company-contacts:create")
   const canEditContacts = can("vendor-management:company-contacts:update")
@@ -367,8 +379,16 @@ export function CompanyContactsSheet({
       ? queryKeys.companyContacts(company.id, params)
       : ["company-contacts", "idle"],
     queryFn: ({ signal }) => companyContactsService.list(params, signal),
-    enabled: Boolean(company) && canReadContacts,
+    enabled: Boolean(company) && canReadContacts && !showSupply,
   })
+
+  const supplySummaryQuery = useQuery({
+    queryKey: [...supplyModelsKey, "supplier", company?.id ?? "idle", "summary"],
+    queryFn: ({ signal }) =>
+      supplyModelsService.list("supplier", company!.id, { page: 1, page_size: 1, search: "" }, signal),
+    enabled: Boolean(company) && canReadSupply,
+  })
+  const supplyTotal = supplySummaryQuery.data?.data.total
 
   const mutation = useMutation({
     mutationFn: async ({
@@ -457,9 +477,29 @@ export function CompanyContactsSheet({
                 )}
               </div>
             )}
+            {canReadSupply && (
+              <Tabs value={section} onValueChange={setSection} className="mt-3">
+                <TabsList>
+                  <TabsTrigger value="contacts">厂商联系人</TabsTrigger>
+                  <TabsTrigger value="supply" className="gap-1.5">
+                    <span>可供设备型号</span>
+                    {supplyTotal !== undefined && (
+                      <Badge variant="secondary" className="h-4 px-1.5 font-mono text-[10px]">
+                        {supplyTotal}
+                      </Badge>
+                    )}
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
+            )}
           </SheetHeader>
 
           <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-6 py-4">
+            {showSupply && company ? (
+              <SupplyModelsPanel key={company.id} side="supplier" id={company.id}
+                canWrite={can(supplyManagePermission)}
+                canAdd={can(supplyManagePermission) && can("model-management:device-models:read")} />
+            ) : <>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <h3 className="text-sm font-medium text-foreground">厂商联系人</h3>
@@ -647,6 +687,7 @@ export function CompanyContactsSheet({
                 )}
               </div>
             )}
+            </>}
           </div>
         </SheetContent>
       </Sheet>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useDeferredValue, useEffect, useMemo, useState } from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
@@ -59,14 +59,20 @@ import { createIdempotencyKey } from "@/services/receiving-metadata"
 import {
   deviceModelsService,
   formatCompatibleComponentLabel,
-  formatRevisionTitle,
   listPublishedComponentRevisions,
   listPublishedDeviceRevisions,
   listSelectableDeviceRevisions,
+  type CatalogModelDTO,
   type CatalogRevisionDTO,
   type CompatibleComponentOptionDTO,
 } from "@/services/receiving-models"
 import { useAuth } from "@/stores/auth-context"
+
+function arrivalErrorMessage(error: unknown, fallback: string) {
+  const message = getErrorMessage(error, fallback)
+  const lines = getReceivingError(error)?.supply_conflicts?.flatMap(({ line_no }) => line_no ? [line_no] : [])
+  return lines?.length ? `${message}。受影响明细行：${lines.join("、")}` : message
+}
 
 export default function ArrivalOrderDetailPage() {
   const { id = "" } = useParams<{ id: string }>()
@@ -204,7 +210,7 @@ export default function ArrivalOrderDetailPage() {
     },
     onError: (err) => {
       if (!handleVersionConflict(err, "已保留主单据表单修改")) {
-        notify.error(getErrorMessage(err, "保存基本资料失败"))
+        notify.error(arrivalErrorMessage(err, "保存基本资料失败"))
       }
     },
   })
@@ -218,7 +224,7 @@ export default function ArrivalOrderDetailPage() {
     },
     onError: (err) => {
       if (!handleVersionConflict(err)) {
-        notify.error(getErrorMessage(err, "开放收货失败"))
+        notify.error(arrivalErrorMessage(err, "开放收货失败"))
       }
     },
   })
@@ -609,9 +615,11 @@ export default function ArrivalOrderDetailPage() {
       {order && (
         <>
           <AddArrivalLineDialog
+            key={`${order.id}:${order.supplier_id}`}
             open={addLineOpen}
             onOpenChange={setAddLineOpen}
             orderId={order.id}
+            supplierId={order.supplier_id}
             orderVersion={order.version}
             canReadDeviceModels={canReadDeviceModels}
             componentRevMap={componentRevMap}
@@ -669,6 +677,7 @@ function AddArrivalLineDialog({
   open,
   onOpenChange,
   orderId,
+  supplierId,
   orderVersion,
   canReadDeviceModels,
   componentRevMap,
@@ -678,21 +687,26 @@ function AddArrivalLineDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
   orderId: string
+  supplierId: string
   orderVersion: number
   canReadDeviceModels: boolean
   componentRevMap: Map<string, string>
   onConflict: (err: unknown) => boolean
   onAdded: () => void
 }) {
-  const [deviceModelId, setDeviceModelId] = useState("")
+  const [selectedModel, setSelectedModel] = useState<CatalogModelDTO | null>(null)
+  const [modelSearch, setModelSearch] = useState("")
+  const [modelPage, setModelPage] = useState(1)
+  const deferredModelSearch = useDeferredValue(modelSearch)
+  const deviceModelId = selectedModel?.id ?? ""
   const [deviceRevId, setDeviceRevId] = useState("")
   const [plannedQty, setPlannedQty] = useState(1)
   const [note, setNote] = useState("")
   const [idemKey, setIdemKey] = useState(() => createIdempotencyKey("arr-line"))
 
   const deviceModelsQuery = useQuery({
-    queryKey: queryKeys.selectableDeviceModels,
-    queryFn: ({ signal }) => deviceModelsService.list({ status: 1, page: 1, page_size: 100 }, signal),
+    queryKey: [...queryKeys.selectableDeviceModels, orderId, supplierId, modelPage, deferredModelSearch],
+    queryFn: ({ signal }) => arrivalOrdersService.listSelectableModels(orderId, { page: modelPage, page_size: 20, search: deferredModelSearch }, signal),
     enabled: open && canReadDeviceModels,
     staleTime: 30 * 1000,
   })
@@ -704,7 +718,7 @@ function AddArrivalLineDialog({
   })
 
   const deviceModels = deviceModelsQuery.data?.data.items ?? []
-  const physicalSpec = deviceModels.find((device) => device.id === deviceModelId)?.physical_spec
+  const physicalSpec = selectedModel?.physical_spec
   const selectableRevisions = useMemo<CatalogRevisionDTO[]>(
     () => selectableRevisionsQuery.data ?? [],
     [selectableRevisionsQuery.data],
@@ -716,7 +730,7 @@ function AddArrivalLineDialog({
 
   useEffect(() => {
     if (!open) return
-    setDeviceModelId("")
+    setSelectedModel(null)
     setDeviceRevId("")
     setPlannedQty(1)
     setNote("")
@@ -737,7 +751,7 @@ function AddArrivalLineDialog({
         idemKey,
       ),
     onSuccess: () => {
-      notify.success("设备明细已添加，并带入该配置版本的标配组件")
+      notify.success("设备明细已添加，并带入该设备配置的标配组件")
       onOpenChange(false)
       onAdded()
     },
@@ -756,7 +770,7 @@ function AddArrivalLineDialog({
         <DialogHeader>
           <DialogTitle>添加设备明细</DialogTitle>
           <DialogDescription className="text-xs">
-            先选择设备型号，再选择该型号已发布且启用的配置版本。同一设备型号可添加多行以选用不同配置版本。
+            先选择设备型号，再选择该型号已发布且启用的设备配置。同一设备型号可添加多行以选用不同配置。
           </DialogDescription>
         </DialogHeader>
         <form
@@ -764,35 +778,47 @@ function AddArrivalLineDialog({
           onSubmit={(e) => {
             e.preventDefault()
             if (!deviceModelId || !deviceRevId || plannedQty < 1) {
-              notify.warning("请选择设备型号、配置版本并输入有效计划数量")
+              notify.warning("请选择设备型号、设备配置并输入有效计划数量")
               return
             }
             mutation.mutate()
           }}
         >
           <div className="space-y-1.5">
-            <Label className="text-xs">设备型号 *</Label>
+            <Label className="text-xs" htmlFor="arrival-device-model">设备型号 *</Label>
+            <Input aria-label="搜索可供设备型号" placeholder="搜索可供设备型号" value={modelSearch}
+              onChange={(event) => { setModelSearch(event.target.value); setModelPage(1) }} />
+            {deviceModelsQuery.isError && <p role="alert" className="text-sm text-destructive">{getErrorMessage(deviceModelsQuery.error, "可供型号加载失败")}</p>}
+            {deviceModelsQuery.isSuccess && deviceModels.length === 0 && <p className="text-sm text-muted-foreground">当前没有符合条件的可供型号。</p>}
             <NativeSelect
               className="w-full"
+              id="arrival-device-model"
               value={deviceModelId}
               onChange={(e) => {
-                setDeviceModelId(e.target.value)
+                setSelectedModel(deviceModels.find((model) => model.id === e.target.value) ?? null)
                 setDeviceRevId("")
               }}
             >
               <NativeSelectOption value="">
                 {deviceModelsQuery.isLoading ? "加载设备型号..." : "请选择设备型号"}
               </NativeSelectOption>
+              {selectedModel && !deviceModels.some((model) => model.id === selectedModel.id) && (
+                <NativeSelectOption value={selectedModel.id}>{selectedModel.name}</NativeSelectOption>
+              )}
               {deviceModels.map((m) => (
                 <NativeSelectOption key={m.id} value={m.id}>
                   {m.name} ({m.model_name || labelDeviceCategory(m.category)})
                 </NativeSelectOption>
               ))}
             </NativeSelect>
+            <div className="flex items-center gap-2">
+              <Button type="button" variant="outline" size="sm" disabled={modelPage === 1} onClick={() => setModelPage(modelPage - 1)}>上一页</Button>
+              <Button type="button" variant="outline" size="sm" disabled={modelPage * 20 >= (deviceModelsQuery.data?.data.total ?? 0)} onClick={() => setModelPage(modelPage + 1)}>下一页</Button>
+            </div>
           </div>
 
           <div className="space-y-1.5">
-            <Label className="text-xs">配置版本 *</Label>
+            <Label className="text-xs">设备配置 *</Label>
             <NativeSelect
               className="w-full"
               disabled={!deviceModelId || selectableRevisionsQuery.isLoading}
@@ -803,20 +829,20 @@ function AddArrivalLineDialog({
                 {!deviceModelId
                   ? "请先选择设备型号"
                   : selectableRevisionsQuery.isLoading
-                    ? "加载可选配置版本..."
+                    ? "加载可选设备配置..."
                     : selectableRevisions.length === 0
-                      ? "暂无可用（已发布且启用）配置版本"
-                      : "请选择配置版本"}
+                      ? "暂无可用（已发布且启用）设备配置"
+                      : "请选择设备配置"}
               </NativeSelectOption>
               {selectableRevisions.map((rev) => (
                 <NativeSelectOption key={rev.id} value={rev.id}>
-                  {formatRevisionTitle(rev)}
+                  {rev.name?.trim() || `配置 #${rev.revision_no}`}
                 </NativeSelectOption>
               ))}
             </NativeSelect>
             {deviceModelId && !selectableRevisionsQuery.isLoading && selectableRevisions.length === 0 && (
               <p className="text-[11px] text-amber-600 dark:text-amber-400">
-                该设备型号当前没有处于「已发布 · 启用」状态的版本，请先在设备型号详情页发布或启用版本。
+                该设备型号当前没有处于「已发布 · 启用」状态的配置，请先在设备型号详情页发布或启用配置。
               </p>
             )}
           </div>
@@ -824,10 +850,12 @@ function AddArrivalLineDialog({
           {selectedRevision && (
             <div className="rounded-lg border bg-muted/30 p-3 space-y-2.5 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-semibold">{formatRevisionTitle(selectedRevision)}</span>
+                <span className="font-semibold">
+                  {selectedRevision.name?.trim() || `配置 #${selectedRevision.revision_no}`}
+                </span>
                 <div className="flex items-center gap-1.5">
                   <Badge variant="outline" className="font-mono text-[11px]">
-                    v{selectedRevision.revision_no}
+                    配置 #{selectedRevision.revision_no}
                   </Badge>
                   {physicalSpec?.mounting_type && (
                     <Badge variant="secondary" className="text-[11px]">

@@ -92,6 +92,11 @@ def selected(name, fields, required):
 
 
 def request(op):
+    if op.startswith('supply.'):
+        if op.endswith('.create'):
+            key = 'supplier_ids' if op.startswith('supply.model.') else 'device_model_ids'
+            return obj({key: {'type': 'array', 'items': uuid, 'minItems': 1, 'maxItems': 100}}, [key])
+        return obj({'expected_version': version, 'status': {'type':'integer','enum':[1,2]}, 'note': {'type':'string','maxLength':1024}}, ['expected_version'])
     if op == 'receipt.photos.create':
         return obj({'expected_version': version, 'file': {'type': 'string', 'format': 'binary'}}, ['expected_version', 'file'])
     if op.startswith('model.'):
@@ -144,12 +149,19 @@ def page(item):
 
 
 def result(op):
+    if op.startswith('supply.'):
+        if op.endswith('.list'): return page(ref('SupplyModelView'))
+        if op.endswith('.create'): return {'type': 'array', 'items': ref('SupplierDeviceModel')}
+        return ref('SupplierDeviceModel')
+    if op == 'order.selectable-models.list': return page(ref('CatalogModel'))
     if op == 'metadata': return ref('receivingMetadataView')
     if op.endswith('.history'):
         return page(ref('AssetAction'))
     if op.startswith('model.'):
         if op.endswith('.references'):
-            return obj({'revisions': {'type':'integer'}}, ['revisions'])
+            props = {'revisions': {'type':'integer'}}
+            if op == 'model.device.references': props['supply_relations'] = {'type':'integer'}
+            return obj(props, ['revisions'])
         if op.endswith('.delete'):
             return obj({'deleted': {'type':'boolean'}}, ['deleted'])
         if op == 'model.device.compatibilities.list': return page(ref('ModelCompatibility'))
@@ -202,6 +214,8 @@ for method, path, op, permission in routes:
     if method=='GET':
         filters=[]
         if op in ('model.component.list','model.device.list'): filters=['manufacturer_id','status','kind' if '.component.' in op else 'category','search']
+        elif op.startswith('supply.'): filters=['status','search','counterpart_ids']
+        elif op=='order.selectable-models.list': filters=['search']
         elif op=='order.list': filters=['state','supplier_id','search','created_from','created_to']
         elif op=='receipt.list': filters=['state','purchase_batch_id','search','created_from','created_to']
         elif op=='asset.devices.list': filters=['manufacturer_id','supplier_id','lifecycle_state','device_model_id','warehouse_id','source_receipt_id','search']
@@ -213,7 +227,7 @@ for method, path, op, permission in routes:
         if op.startswith('asset.devices.current.') or op=='asset.devices.diff': filters+=['expected_configuration_version']
         if op=='asset.devices.diff': filters+=['filter']
         if op=='asset.devices.original.items.list': filters+=['include_current_identity']
-        revision_filters = {'status': {'type':'integer','enum':[1,2]}, 'selectable': {'type':'boolean'}} if op=='model.device.revisions.list' else {}
+        revision_filters = {'status': {'type':'integer','enum':[1,2]}, 'selectable': {'type':'boolean'}} if op=='model.device.revisions.list' or op.startswith('supply.') else {}
         params += [{'name':name,'in':'query','schema':revision_filters.get(name, uuid if name.endswith('_id') else {'type':'string'})} for name in filters]
     envelope=obj({'code':{'type':'integer','example':200000},'message':{'type':'string'},'data':result(op),'request_id':{'type':'string'},'timestamp':{'type':'integer','format':'int64'}}, ['code','message','data','request_id','timestamp'])
     operation={'tags':['到货验收与实物资产'],'summary':op,'operationId':op.replace('.','_'),'x-required-api-permission':'api:'+method+':'+re.sub(r'{(\w+)}',r':\1',path),'x-button-permission':permission,'parameters':params,'responses':{'200':{'description':'成功','content':{'application/json':{'schema':envelope}}}}}

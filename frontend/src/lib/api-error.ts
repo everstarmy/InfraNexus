@@ -10,6 +10,7 @@ export interface ReceivingErrorData {
   reason: string
   current_version?: number
   fields?: ReceiptIssueDTO[]
+  supply_conflicts?: { supplier_id: string; device_model_id: string; line_id?: string; line_no?: number }[]
 }
 
 export interface ApiErrorBody {

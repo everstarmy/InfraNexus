@@ -9,6 +9,8 @@ import (
 type catalogView struct {
 	domain.CatalogModel
 	LatestPublishedRevision *domain.CatalogRevision `json:"latest_published_revision"`
+	PublishedRevisionCount  int                     `json:"published_revision_count"`
+	ActiveRevisionCount     int                     `json:"active_revision_count"`
 }
 
 func catalogDetails(ctx context.Context, repo domain.AssetRepository[domain.CatalogRevision], m domain.CatalogModel) (catalogView, error) {
@@ -20,6 +22,10 @@ func catalogDetails(ctx context.Context, repo domain.AssetRepository[domain.Cata
 		return out, e
 	}
 	for _, v := range rows.Items {
+		out.PublishedRevisionCount++
+		if v.Status == domain.StatusEnabled {
+			out.ActiveRevisionCount++
+		}
 		if out.LatestPublishedRevision == nil || v.RevisionNo > out.LatestPublishedRevision.RevisionNo {
 			out.LatestPublishedRevision = new(v)
 		}

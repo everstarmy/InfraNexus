@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Spinner } from "@/components/ui/spinner"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { formatDateTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { formatRevisionTitle, type CatalogModelDTO, type CatalogRevisionDTO } from "@/services/receiving-models"
@@ -39,9 +40,12 @@ function RevisionStateBadge({
   )
 }
 
+export type ModelWorkspaceTab = "revisions" | "shared" | "supply"
+
 export function ModelRevisionShell({
   backUrl,
   titlePrefix,
+  itemNoun = "版本",
   model,
   manufacturerName,
   typeLabel,
@@ -67,11 +71,22 @@ export function ModelRevisionShell({
   onPublishRevision,
   onToggleRevisionStatus,
   onOpenHistory,
+  headerBottom,
+  workspaceTab = "revisions",
+  onWorkspaceTabChange,
+  revisionsTabLabel,
+  sharedTabLabel,
+  supplyTabLabel,
+  sharedContent,
+  supplyContent,
   modelContent,
+  revisionHeaderActions,
+  renderItemSummary,
   children,
 }: {
   backUrl: string
   titlePrefix: string
+  itemNoun?: "版本" | "配置"
   model?: CatalogModelDTO
   manufacturerName: string
   typeLabel: string
@@ -97,93 +112,165 @@ export function ModelRevisionShell({
   onPublishRevision: (rev: CatalogRevisionDTO) => void
   onToggleRevisionStatus?: (rev: CatalogRevisionDTO, nextStatus: number) => void
   onOpenHistory: () => void
+  headerBottom?: React.ReactNode
+  workspaceTab?: ModelWorkspaceTab
+  onWorkspaceTabChange?: (tab: ModelWorkspaceTab) => void
+  revisionsTabLabel?: React.ReactNode
+  sharedTabLabel?: React.ReactNode
+  supplyTabLabel?: React.ReactNode
+  sharedContent?: React.ReactNode
+  supplyContent?: React.ReactNode
   modelContent?: React.ReactNode
+  revisionHeaderActions?: React.ReactNode
+  renderItemSummary?: (rev: CatalogRevisionDTO) => React.ReactNode
   children: React.ReactNode
 }) {
   const navigate = useNavigate()
+  const isConfig = itemNoun === "配置"
+  const hasSharedTab = Boolean(sharedContent)
+  const activeTab: ModelWorkspaceTab =
+    (workspaceTab === "shared" && hasSharedTab) || (workspaceTab === "supply" && supplyContent) ? workspaceTab : "revisions"
+  const getItemTitle = (rev: CatalogRevisionDTO) =>
+    isConfig
+      ? (rev.name?.trim() || `配置 #${rev.revision_no}`)
+      : formatRevisionTitle(rev)
 
   return (
-    <div className="space-y-4">
-      <PageHeader
-        title={model ? `${model.name}` : `${titlePrefix}详情`}
-        description={
-          model
-            ? `${manufacturerName} · ${model.part_no || model.model_name || "—"} · ${typeLabel}`
-            : "加载型号信息..."
-        }
-        badge={model ? <AssetStatusBadge state={model.status} /> : undefined}
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="outline" onClick={() => navigate(backUrl)}>
-              <ArrowLeft className="mr-1.5 size-4" />
-              返回列表
-            </Button>
-            {canHistory && model && (
-              <Button size="sm" variant="outline" onClick={onOpenHistory}>
-                <History className="mr-1.5 size-4" />
-                操作历史
+    <div className="split-workspace gap-3">
+      <div className="space-y-2.5">
+        <PageHeader
+          title={model ? `${model.name}` : `${titlePrefix}详情`}
+          description={
+            model
+              ? `${manufacturerName} · ${model.part_no || model.model_name || "—"} · ${typeLabel}`
+              : "加载型号信息..."
+          }
+          badge={model ? <AssetStatusBadge state={model.status} /> : undefined}
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" variant="outline" onClick={() => navigate(backUrl)}>
+                <ArrowLeft className="mr-1.5 size-4" />
+                返回列表
               </Button>
-            )}
-            {canCreateRevision && (
-              <Button size="sm" variant="outline" disabled={creatingRevision} onClick={() => onCreateRevision(null)}>
-                <Plus className="mr-1.5 size-4" />
-                新建空白草稿
-              </Button>
-            )}
-            {canCreateRevision && selectedRevision && (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={creatingRevision}
-                onClick={() => onCreateRevision(selectedRevision.id)}
-              >
-                <CopyPlus className="mr-1.5 size-4" />
-                基于 v{selectedRevision.revision_no} 复制新草稿
-              </Button>
-            )}
+              {canHistory && model && (
+                <Button size="sm" variant="outline" onClick={onOpenHistory}>
+                  <History className="mr-1.5 size-4" />
+                  操作历史
+                </Button>
+              )}
+              {canCreateRevision && (
+                <Button size="sm" variant="outline" disabled={creatingRevision} onClick={() => onCreateRevision(null)}>
+                  <Plus className="mr-1.5 size-4" />
+                  {isConfig ? "新建空白配置" : "新建空白草稿"}
+                </Button>
+              )}
+              {canCreateRevision && selectedRevision && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={creatingRevision}
+                  onClick={() => onCreateRevision(selectedRevision.id)}
+                >
+                  <CopyPlus className="mr-1.5 size-4" />
+                  {isConfig
+                    ? `基于 #${selectedRevision.revision_no} 复制新配置`
+                    : `基于 v${selectedRevision.revision_no} 复制新草稿`}
+                </Button>
+              )}
+            </div>
+          }
+        />
+
+        {headerBottom}
+
+        <VersionConflictAlert
+          conflict={conflict}
+          onReload={onReloadConflict}
+          onDismiss={onDismissConflict}
+        />
+
+        {modelContent}
+
+        {(hasSharedTab || supplyContent) && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Tabs
+              value={activeTab}
+              onValueChange={(next) => onWorkspaceTabChange?.(next as ModelWorkspaceTab)}
+            >
+              <TabsList className="h-9">
+                <TabsTrigger value="revisions" className="px-3 text-xs sm:text-sm">
+                  {revisionsTabLabel ?? `${itemNoun}工作台 (${revisions.length})`}
+                </TabsTrigger>
+                {hasSharedTab && <TabsTrigger value="shared" className="px-3 text-xs sm:text-sm">
+                  {sharedTabLabel ?? "型号形态与兼容清单"}
+                </TabsTrigger>}
+                {supplyContent && (
+                  <TabsTrigger value="supply" className="px-3 text-xs sm:text-sm">
+                    {supplyTabLabel ?? "可供货供应商"}
+                  </TabsTrigger>
+                )}
+              </TabsList>
+            </Tabs>
           </div>
-        }
-      />
-
-      <VersionConflictAlert
-        conflict={conflict}
-        onReload={onReloadConflict}
-        onDismiss={onDismissConflict}
-      />
-
-      {modelContent}
+        )}
+      </div>
 
       {loading ? (
-        <div className="flex h-56 items-center justify-center rounded-xl border bg-card">
+        <div className="split-workspace-body flex min-h-56 items-center justify-center rounded-xl border bg-card">
           <Spinner className="size-6 text-muted-foreground" />
         </div>
+      ) : activeTab === "supply" && supplyContent ? (
+        <div className="split-workspace-body grid grid-cols-12 gap-4">
+          <div className="col-span-12 split-workspace-pane">{supplyContent}</div>
+        </div>
+      ) : activeTab === "shared" && sharedContent ? (
+        <div className="split-workspace-body grid grid-cols-12 gap-4">
+          {sharedContent}
+        </div>
       ) : (
-        <div className="grid grid-cols-12 gap-4 md:gap-6">
-          <div className="col-span-12 lg:col-span-4 xl:col-span-3 2xl:col-span-2 space-y-4">
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="text-sm">版本列表</CardTitle>
+        <div className="split-workspace-body grid grid-cols-12 gap-4">
+          <div className="col-span-12 lg:col-span-4 xl:col-span-3 split-workspace-pane">
+            <Card className="overflow-hidden">
+              <CardHeader className="border-b pb-3">
+                <div className="flex items-center justify-between gap-2">
+                  <CardTitle className="text-sm">{isConfig ? "配置列表" : "版本列表"}</CardTitle>
+                  <Badge variant="secondary" className="font-mono text-[11px]">
+                    {revisions.length}
+                  </Badge>
+                </div>
                 <CardDescription className="text-xs">
-                  草稿可修改或发布；已发布版本永久只读，供后续业务引用。
+                  {isConfig
+                    ? "草稿可修改或发布；已发布配置永久只读，供到货单选用。"
+                    : "草稿可修改或发布；已发布版本永久只读，供后续业务引用。"}
                 </CardDescription>
               </CardHeader>
-              <CardContent className="space-y-2">
+              <CardContent className="split-workspace-scroll space-y-2 pt-3">
                 {revisions.length === 0 ? (
                   <div className="rounded-lg border border-dashed p-4 text-center text-xs text-muted-foreground">
-                    暂无修订版本，请点击右上角「新建空白草稿」。
+                    {isConfig
+                      ? "暂无配置，请点击右上角「新建空白配置」。"
+                      : "暂无修订版本，请点击右上角「新建空白草稿」。"}
                   </div>
                 ) : (
                   revisions.map((rev) => {
                     const active = rev.id === selectedRevisionId
-                    const revTitle = formatRevisionTitle(rev)
+                    const revTitle = getItemTitle(rev)
                     return (
                       <div
                         key={rev.id}
+                        role="button"
+                        tabIndex={0}
                         className={cn(
-                          "rounded-lg border p-3 transition-colors cursor-pointer",
+                          "rounded-lg border p-3 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring",
                           active ? "border-primary bg-primary/5" : "hover:bg-muted/40",
                         )}
                         onClick={() => onSelectRevision(rev.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault()
+                            onSelectRevision(rev.id)
+                          }
+                        }}
                       >
                         <div className="flex items-start justify-between gap-2">
                           <span className="text-sm font-semibold leading-snug break-all">{revTitle}</span>
@@ -191,6 +278,9 @@ export function ModelRevisionShell({
                         </div>
                         {rev.description && (
                           <div className="mt-1 text-[11px] text-muted-foreground line-clamp-1">{rev.description}</div>
+                        )}
+                        {renderItemSummary && (
+                          <div className="mt-1.5">{renderItemSummary(rev)}</div>
                         )}
                         <div className="mt-1.5 text-[11px] text-muted-foreground">
                           {rev.state === "published"
@@ -205,22 +295,24 @@ export function ModelRevisionShell({
             </Card>
           </div>
 
-          <div className="col-span-12 lg:col-span-8 xl:col-span-9 2xl:col-span-10 space-y-4">
+          <div className="col-span-12 lg:col-span-8 xl:col-span-9 split-workspace-pane">
             {selectedRevision ? (
-              <Card>
-                <CardHeader className="border-b pb-4">
+              <Card className="overflow-hidden">
+                <CardHeader className="border-b pb-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <CardTitle className="text-base font-semibold">
-                          {formatRevisionTitle(selectedRevision)}
+                          {getItemTitle(selectedRevision)}
                         </CardTitle>
                         <RevisionStateBadge
                           rev={selectedRevision}
                           supportsRevisionStatus={supportsRevisionStatus}
                         />
                         <Badge variant="outline" className="font-mono text-[11px]">
-                          修订版本 #{selectedRevision.version}
+                          {isConfig
+                            ? `配置 #${selectedRevision.revision_no}`
+                            : `修订版本 #${selectedRevision.version}`}
                         </Badge>
                         {selectedRevision.state === "published" && (
                           <Badge variant="secondary" className="text-[11px] gap-1">
@@ -235,6 +327,7 @@ export function ModelRevisionShell({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                      {revisionHeaderActions}
                       {supportsRevisionStatus &&
                         selectedRevision.state === "published" &&
                         canToggleRevisionStatus &&
@@ -250,12 +343,12 @@ export function ModelRevisionShell({
                             {selectedRevision.status === 2 ? (
                               <>
                                 <Power className="mr-1.5 size-3.5" />
-                                启用版本
+                                {isConfig ? "启用配置" : "启用版本"}
                               </>
                             ) : (
                               <>
                                 <PowerOff className="mr-1.5 size-3.5" />
-                                停用版本
+                                {isConfig ? "停用配置" : "停用版本"}
                               </>
                             )}
                           </Button>
@@ -278,23 +371,27 @@ export function ModelRevisionShell({
                           onClick={() => onPublishRevision(selectedRevision)}
                         >
                           <Send className="mr-1.5 size-3.5" />
-                          {publishingRevision ? "发布中..." : "发布此版本"}
+                          {publishingRevision ? "发布中..." : isConfig ? "发布此配置" : "发布此版本"}
                         </Button>
                       )}
                     </div>
                   </div>
                   {selectedRevision.state === "draft" && model?.status !== 1 && (
                     <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">
-                      当前型号处于停用状态，需在型号列表启用后才能发布版本。
+                      {isConfig
+                        ? "当前型号处于停用状态，需在型号列表启用后才能发布配置。"
+                        : "当前型号处于停用状态，需在型号列表启用后才能发布版本。"}
                     </p>
                   )}
                 </CardHeader>
-                <CardContent className="pt-5">{children}</CardContent>
+                <CardContent className="split-workspace-scroll pt-4 pb-6">{children}</CardContent>
               </Card>
             ) : (
-              <Card>
-                <CardContent className="py-16 text-center text-sm text-muted-foreground">
-                  请选择左侧版本或新建一个草稿版本开始配置规格。
+              <Card className="overflow-hidden">
+                <CardContent className="flex flex-1 items-center justify-center py-16 text-center text-sm text-muted-foreground">
+                  {isConfig
+                    ? "请选择左侧配置或新建一个配置草稿开始维护。"
+                    : "请选择左侧版本或新建一个草稿版本开始配置规格。"}
                 </CardContent>
               </Card>
             )}

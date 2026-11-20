@@ -1,3 +1,4 @@
+import type { CatalogModelDTO } from "./receiving-models"
 import { api } from "./api"
 import { idempotencyHeaders, type AssetActionDTO } from "./receiving-metadata"
 import type { Envelope, PageData } from "./types"
@@ -94,6 +95,8 @@ export interface ArrivalOrderListParams {
 }
 
 export const arrivalOrdersService = {
+  listSelectableModels: (id: string, params: { page: number; page_size: number; search: string }, signal?: AbortSignal) =>
+    api.get(`/arrival-orders/${id}/selectable-device-models`, { params, signal }) as Promise<Envelope<PageData<CatalogModelDTO>>>,
   list: (params?: ArrivalOrderListParams, signal?: AbortSignal) =>
     api.get("/arrival-orders", { params, signal }) as Promise<Envelope<PageData<ArrivalOrderDTO>>>,
   get: (id: string, signal?: AbortSignal) =>

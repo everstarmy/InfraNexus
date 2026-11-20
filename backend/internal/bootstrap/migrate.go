@@ -40,6 +40,7 @@ var migrations = []migration{
 	{version: migrationCompanyProfiles, apply: migrateCompanyProfiles},
 	{version: migrationReceiving, apply: migrateReceiving},
 	{version: migrationReceivingRevisionOptions, apply: migrateReceivingRevisionOptions},
+	{version: migrationSupplierDeviceModels, apply: migrateSupplierDeviceModels},
 }
 
 var legacyIndexes = []legacyIndex{

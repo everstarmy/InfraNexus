@@ -14,13 +14,14 @@ import { ManufacturerPicker } from "@/components/common/company-picker"
 import { PageHeader } from "@/components/common/page-header"
 import {
   AssetStatusBadge,
-  formatSpecSummary,
+  getSpecHighlightTokens,
   labelComponentKind,
   labelDeviceCategory,
   useCompanyNames,
   useReceivingMetadata,
 } from "@/components/receiving/receiving-meta"
 import { ReceivingHistorySheet } from "@/components/receiving/receiving-history-sheet"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -55,7 +56,7 @@ export function ModelCatalogPage({ mode }: { mode: CatalogMode }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const confirm = useConfirm()
-  const { can } = useAuth()
+  const { user, can } = useAuth()
 
   const permPrefix = isComponent ? "model-management:component-models" : "model-management:device-models"
   const canRead = can(`${permPrefix}:read`)
@@ -137,7 +138,12 @@ export function ModelCatalogPage({ mode }: { mode: CatalogMode }) {
       queryClient.invalidateQueries({ queryKey: allKey })
     },
     onError: (err) => {
-      notify.error(getErrorMessage(err, "删除型号失败（可能仍存在修订版本或引用）"))
+      notify.error(
+        getErrorMessage(
+          err,
+          isComponent ? "删除型号失败（可能仍存在修订版本或引用）" : "删除型号失败（可能仍存在配置或兼容引用）",
+        ),
+      )
     },
   })
 
@@ -147,7 +153,9 @@ export function ModelCatalogPage({ mode }: { mode: CatalogMode }) {
       try {
         const refs = await service.references(record.id)
         if (refs.data.revisions > 0) {
-          refMsg = `该型号当前还有 ${refs.data.revisions} 个修订版本，请先在详情页清理草稿版本或停用型号。`
+          refMsg = isComponent
+            ? `该型号当前还有 ${refs.data.revisions} 个修订版本，请先在详情页清理草稿版本或停用型号。`
+            : `该型号当前还有 ${refs.data.revisions} 个配置，请先在详情页清理草稿配置或停用型号。`
         }
       } catch {
         // Ignore reference check fallback; backend delete enforces consistency.
@@ -158,7 +166,9 @@ export function ModelCatalogPage({ mode }: { mode: CatalogMode }) {
       }
       await confirm({
         title: `删除${isComponent ? "组件" : "设备"}型号「${record.name}」`,
-        description: "仅未关联修订版本或单据的型号允许删除，此操作不可撤销。",
+        description: isComponent
+          ? "仅未关联修订版本或单据的型号允许删除，此操作不可撤销。"
+          : "仅未关联配置或单据的型号允许删除，此操作不可撤销。",
         confirmText: "确认删除",
         tone: "destructive",
         onConfirm: () => deleteMutation.mutateAsync(record),
@@ -207,20 +217,58 @@ export function ModelCatalogPage({ mode }: { mode: CatalogMode }) {
       },
       {
         id: "latest_revision",
-        header: "已发布版本",
+        header: isComponent ? "当前配置参数" : "生效配置",
         cell: ({ row }) => {
-          const rev = row.original.latest_published_revision
-          if (!rev) {
-            return <span className="text-xs text-muted-foreground">暂无已发布版本</span>
+          const item = row.original
+          const rev = item.latest_published_revision
+          if (!isComponent) {
+            const activeCount = item.active_revision_count ?? (rev && rev.status !== 2 ? 1 : 0)
+            const publishedCount = item.published_revision_count ?? (rev ? 1 : 0)
+            if (publishedCount === 0) {
+              return <span className="text-xs text-muted-foreground">暂无生效配置</span>
+            }
+            if (activeCount === 0) {
+              return (
+                <Badge variant="secondary" className="font-normal">
+                  0 个生效（{publishedCount} 个已停用）
+                </Badge>
+              )
+            }
+            return (
+              <div className="space-y-0.5 text-xs">
+                <div className="flex items-center gap-1.5">
+                  <AssetStatusBadge state="published" customLabel={`${activeCount} 个配置生效`} />
+                </div>
+                {publishedCount > activeCount && (
+                  <div className="text-[11px] text-muted-foreground">
+                    共 {publishedCount} 个已发布（{publishedCount - activeCount} 个已停用）
+                  </div>
+                )}
+              </div>
+            )
           }
+          if (!rev) {
+            return <span className="text-xs text-muted-foreground">暂未配置参数（待发布）</span>
+          }
+          const tokens = getSpecHighlightTokens(rev.spec)
+          const visibleTokens = tokens.slice(0, 4)
+          const extraCount = tokens.length - visibleTokens.length
           return (
-            <div className="space-y-0.5 text-xs">
-              <div className="flex items-center gap-1.5">
-                <AssetStatusBadge state="published" customLabel={`v${rev.revision_no} 已发布`} />
-              </div>
-              <div className="text-[11px] text-muted-foreground truncate max-w-56">
-                {formatSpecSummary(rev.spec)}
-              </div>
+            <div className="text-xs max-w-72">
+              {visibleTokens.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-1">
+                  {visibleTokens.map((token) => (
+                    <Badge key={token} variant="secondary" className="h-5 px-1.5 font-normal">
+                      {token}
+                    </Badge>
+                  ))}
+                  {extraCount > 0 && (
+                    <span className="text-[11px] text-muted-foreground">+{extraCount}</span>
+                  )}
+                </div>
+              ) : (
+                <span className="text-muted-foreground">标准规格</span>
+              )}
             </div>
           )
         },
@@ -259,7 +307,7 @@ export function ModelCatalogPage({ mode }: { mode: CatalogMode }) {
         actions: (item) => [
           {
             key: "detail",
-            label: "版本与详情",
+            label: isComponent ? "参数与版本" : "配置与详情",
             icon: <Eye />,
             onSelect: () => navigate(`${baseRoute}/${item.id}`),
           },
@@ -306,12 +354,12 @@ export function ModelCatalogPage({ mode }: { mode: CatalogMode }) {
   const typeOptions = isComponent ? metadata?.component_kinds ?? [] : metadata?.device_categories ?? []
 
   return (
-    <div className="space-y-4">
+    <div className="table-workspace flex min-w-0 flex-col gap-2">
       <PageHeader
         title={isComponent ? "组件型号管理" : "设备型号管理"}
         description={
           isComponent
-            ? "维护可追踪组件型号及规格版本，已发布版本供设备标配与采购到货使用。"
+            ? "维护组件型号与当前配置参数；已发布参数供设备配置与采购到货引用。"
             : "维护设备型号、机架形态、标配与兼容清单。"
         }
         icon={isComponent ? Cpu : Server}
@@ -326,6 +374,8 @@ export function ModelCatalogPage({ mode }: { mode: CatalogMode }) {
       />
 
       <DataTableCard
+        className="table-workspace-body"
+        label={isComponent ? "组件型号列表" : "设备型号列表"}
         title={<DataTableTitle title={isComponent ? "组件型号目录" : "设备型号目录"} count={listQuery.data?.data.total} />}
         isPlaceholderData={listQuery.isPlaceholderData}
         error={listQuery.error}
@@ -334,6 +384,14 @@ export function ModelCatalogPage({ mode }: { mode: CatalogMode }) {
         retrying={listQuery.isFetching}
       >
         <DataTable
+          viewport={{
+            mode: "fill",
+            mobileContent: true,
+            pending: listQuery.isPlaceholderData,
+            queryKey: JSON.stringify(queryParams),
+            restoreKey: user?.id ? `model-catalog-${mode}:${user.id}` : undefined,
+          }}
+          layoutControls={{ density: true, fullscreen: true }}
           columns={columns}
           data={listQuery.data?.data.items ?? []}
           loading={listQuery.isLoading}
@@ -507,7 +565,13 @@ function ModelFormDialog({
       })
     },
     onSuccess: (res) => {
-      notify.success(isNew ? "型号创建成功，可继续新建并发布版本" : "型号基本信息已更新")
+      notify.success(
+        isNew
+          ? isComponent
+            ? "组件型号创建成功，请配置并发布规格参数"
+            : "设备型号创建成功，可继续维护配置与兼容清单"
+          : "型号基本信息已更新",
+      )
       onOpenChange(false)
       onSuccess(res.data)
     },
@@ -525,7 +589,9 @@ function ModelFormDialog({
           </DialogTitle>
           <DialogDescription className="text-xs">
             {isNew
-              ? "创建后请进入详情页新建草稿版本，维护规格参数并发布版本。"
+              ? isComponent
+                ? "创建后请进入详情页录入当前配置参数并发布生效。"
+                : "创建后请进入详情页维护形态规格、兼容清单及各出厂配置。"
               : "已创建型号仅支持修改展示名称与说明；制造商、料号/型号及类别不可更改。"}
           </DialogDescription>
         </DialogHeader>
@@ -626,7 +692,13 @@ function ModelFormDialog({
               取消
             </Button>
             <Button type="submit" disabled={mutation.isPending}>
-              {mutation.isPending ? "保存中..." : isNew ? "创建并进入版本管理" : "保存更新"}
+              {mutation.isPending
+                ? "保存中..."
+                : isNew
+                  ? isComponent
+                    ? "创建并配置参数"
+                    : "创建并进入配置管理"
+                  : "保存更新"}
             </Button>
           </DialogFooter>
         </form>

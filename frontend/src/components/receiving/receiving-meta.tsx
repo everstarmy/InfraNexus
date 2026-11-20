@@ -150,21 +150,46 @@ export function formatBytes(bytes?: number | null): string {
   return `${formatted} ${units[idx]} (${bytes.toLocaleString("zh-CN")} B)`
 }
 
-export function formatSpecSummary(spec?: AssetSpec | null): string {
-  if (!spec) return "—"
+function formatSpeedMbps(mbps: number): string {
+  if (mbps >= 1000 && mbps % 1000 === 0) {
+    return `${mbps / 1000} Gbps`
+  }
+  return `${mbps} Mbps`
+}
+
+export function getSpecHighlightTokens(spec?: AssetSpec | null): string[] {
+  if (!spec) return []
   const parts: string[] = []
   if (spec.memory_generation) parts.push(spec.memory_generation)
   if (typeof spec.capacity_bytes === "number") parts.push(formatBytes(spec.capacity_bytes).split(" (")[0])
   if (typeof spec.speed_mt_s === "number") parts.push(`${spec.speed_mt_s} MT/s`)
+  if (spec.ecc === true) parts.push("ECC")
   if (spec.media_type) parts.push(spec.media_type)
   if (spec.interface) parts.push(spec.interface)
+  if (spec.form_factor) parts.push(spec.form_factor)
   if (typeof spec.cores === "number") parts.push(`${spec.cores}C`)
   if (typeof spec.threads === "number") parts.push(`${spec.threads}T`)
+  if (typeof spec.base_frequency_mhz === "number") parts.push(`${spec.base_frequency_mhz} MHz`)
+  if (spec.socket) parts.push(spec.socket)
+  if (spec.protocol) parts.push(spec.protocol)
+  if (spec.connector) parts.push(spec.connector)
+  if (typeof spec.wavelength_nm === "number") parts.push(`${spec.wavelength_nm} nm`)
   if (typeof spec.port_count === "number") parts.push(`${spec.port_count} 口`)
-  if (typeof spec.speed_mbps === "number") parts.push(`${spec.speed_mbps} Mbps`)
+  if (typeof spec.speed_mbps === "number") parts.push(formatSpeedMbps(spec.speed_mbps))
   if (typeof spec.rated_power_w === "number") parts.push(`${spec.rated_power_w} W`)
+  if (spec.input_type) parts.push(spec.input_type)
+  if (typeof spec.cache_bytes === "number" && spec.cache_bytes > 0) {
+    parts.push(`缓存 ${formatBytes(spec.cache_bytes).split(" (")[0]}`)
+  }
+  if (spec.has_nonvolatile_cache === true) parts.push("掉电保护")
+  if (parts.length === 0 && spec.description) parts.push(spec.description)
+  return parts
+}
+
+export function formatSpecSummary(spec?: AssetSpec | null): string {
+  if (!spec) return "—"
+  const parts = getSpecHighlightTokens(spec)
   if (parts.length > 0) return parts.join(" · ")
-  if (spec.description) return spec.description
   return "标准规格"
 }
 

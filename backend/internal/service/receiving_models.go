@@ -95,6 +95,18 @@ func (s *receivingService) model(ctx context.Context, r domain.ReceivingReposito
 		if e != nil {
 			return nil, e
 		}
+		if component {
+			switch c.Query["selectable"] {
+			case "true":
+				q.Filters = append(q.Filters,
+					domain.AssetFilter{Field: "status", Value: domain.StatusEnabled},
+					domain.AssetFilter{Field: "selectable_component", Value: true},
+				)
+			case "", "false":
+			default:
+				return nil, assetErr("VALIDATION_FAILED", "selectable 必须为 true 或 false")
+			}
+		}
 		rows, e := models.List(ctx, q)
 		if e != nil {
 			return nil, e
@@ -165,9 +177,21 @@ func (s *receivingService) model(ctx context.Context, r domain.ReceivingReposito
 		return assetHistory(ctx, r, c)
 	case "references":
 		p, e := revs.List(ctx, assetQ("model_id", m.ID))
-		return struct {
-			Revisions int64 `json:"revisions"`
-		}{p.Total}, e
+		if e != nil {
+			return nil, e
+		}
+		out := struct {
+			Revisions       int64  `json:"revisions"`
+			SupplyRelations *int64 `json:"supply_relations,omitempty"`
+		}{Revisions: p.Total}
+		if !component {
+			rows, err := r.SupplyModels.List(ctx, assetQ("device_model_id", m.ID))
+			if err != nil {
+				return nil, err
+			}
+			out.SupplyRelations = new(rows.Total)
+		}
+		return out, nil
 	case "update":
 		edit, e := assetDecode[assetEdit](c.Body)
 		if e != nil {
@@ -207,6 +231,13 @@ func (s *receivingService) model(ctx context.Context, r domain.ReceivingReposito
 				return nil, assetErr("RESOURCE_REFERENCED", "请先处理模型版本")
 			}
 			if !component {
+				supply, err := r.SupplyModels.List(ctx, assetQ("device_model_id", m.ID))
+				if err != nil {
+					return nil, err
+				}
+				if supply.Total > 0 {
+					return nil, assetErr("RESOURCE_REFERENCED", "型号已有供货关系，请停用型号")
+				}
 				rows, err := r.ModelCompatibilitys.List(ctx, assetQ("device_model_id", m.ID))
 				if err != nil {
 					return nil, err
@@ -256,7 +287,7 @@ func (s *receivingService) model(ctx context.Context, r domain.ReceivingReposito
 		v := domain.CatalogRevision{ModelID: m.ID, RevisionNo: next, State: "draft"}
 		v.Status = domain.StatusEnabled
 		if !component {
-			v.Name = "版本 " + strconv.Itoa(next)
+			v.Name = "配置 " + strconv.Itoa(next)
 		}
 		if component {
 			v.Spec = datatypes.NewJSONType(domain.AssetSpec{SchemaVersion: 1})

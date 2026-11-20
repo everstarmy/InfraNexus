@@ -105,7 +105,7 @@ func (r *managedUnitOfWork) HasReferences(ctx context.Context, table string, id 
 		db := r.connection(ctx).Table(ref.Table).Where(ref.Column+" = ?", id)
 		if activeOnly {
 			switch ref.Table {
-			case "org_company_contact", "part_model", "ast_device_model", "ast_purchase_batch":
+			case "org_company_contact", "part_model", "ast_device_model", "ast_purchase_batch", "ast_supplier_device_model":
 				// Contacts and receiving history remain available after a company is disabled.
 				continue
 			case "dc_rack_unit_allocation", "dc_rack_security_zone", "ast_custody_location":

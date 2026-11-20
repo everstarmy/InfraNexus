@@ -95,6 +95,19 @@ func (s *receivingService) order(ctx context.Context, r domain.ReceivingReposito
 		return arrivalDetails(ctx, r, *order)
 	case "history":
 		return assetHistory(ctx, r, c)
+	case "selectable-models.list":
+		q, e := assetPage(c)
+		if e != nil {
+			return nil, e
+		}
+		if order.State != "draft" {
+			return domain.AssetRows[domain.CatalogModel]{Items: []domain.CatalogModel{}, Page: q.Page, PageSize: q.PageSize}, nil
+		}
+		if e = assetCompany(ctx, r, order.SupplierID, domain.CompanySupplier); e != nil {
+			return nil, e
+		}
+		q.Filters = append(q.Filters, domain.AssetFilter{Field: "selectable_supplier", Value: order.SupplierID})
+		return r.CatalogModels.List(ctx, q)
 	case "lines.list":
 		q, e := assetPage(c)
 		if e != nil {
@@ -132,6 +145,15 @@ func (s *receivingService) order(ctx context.Context, r domain.ReceivingReposito
 		if e = arrivalValidate(ctx, r, in); e != nil {
 			return nil, e
 		}
+		if in.SupplierID != order.SupplierID {
+			lines, e := assetAll(ctx, r.ArrivalLines, "purchase_batch_id", order.ID)
+			if e != nil {
+				return nil, e
+			}
+			if e = checkArrivalSupply(ctx, r, in.SupplierID, lines); e != nil {
+				return nil, e
+			}
+		}
 		order.Name = in.Name
 		order.SupplierID = in.SupplierID
 		order.ExternalOrderNo = in.ExternalOrderNo
@@ -153,8 +175,19 @@ func (s *receivingService) order(ctx context.Context, r domain.ReceivingReposito
 		if in.PlannedQuantity < 1 || in.PlannedQuantity > 10000 {
 			return nil, assetErr("VALIDATION_FAILED", "计划数量须为 1～10000")
 		}
-		if e = requireSelectableDeviceRevision(ctx, r, in.DeviceModelRevisionID); e != nil {
+		model, e := selectableDeviceModel(ctx, r, in.DeviceModelRevisionID)
+		if e != nil {
 			return nil, e
+		}
+		if e = assetCompany(ctx, r, order.SupplierID, domain.CompanySupplier); e != nil {
+			return nil, e
+		}
+		available, e := canSupplyModel(ctx, r, order.SupplierID, model.ID)
+		if e != nil {
+			return nil, e
+		}
+		if !available {
+			return nil, supplyConflict([]domain.SupplyModelConflict{{SupplierID: order.SupplierID, DeviceModelID: model.ID}})
 		}
 		all, e := assetAll(ctx, r.ArrivalLines, "purchase_batch_id", order.ID)
 		if e != nil {
@@ -298,8 +331,11 @@ func (s *receivingService) order(ctx context.Context, r domain.ReceivingReposito
 		if e = assetCompany(ctx, r, order.SupplierID, 2); e != nil {
 			return nil, e
 		}
+		if e = checkArrivalSupply(ctx, r, order.SupplierID, lines); e != nil {
+			return nil, e
+		}
 		for _, l := range lines {
-			if _, _, e = catalogPublished(ctx, r, l.DeviceModelRevisionID, false); e != nil {
+			if _, e = selectableDeviceModel(ctx, r, l.DeviceModelRevisionID); e != nil {
 				return nil, e
 			}
 			parts, e := assetAll(ctx, r.ArrivalComponents, "purchase_line_id", l.ID)

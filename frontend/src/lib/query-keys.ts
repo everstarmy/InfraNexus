@@ -70,6 +70,8 @@ export const queryKeys = {
     ["receiving", "selectable-device-revisions", modelId] as const,
   componentModelsAll: ["receiving", "component-models"] as const,
   componentModels: (params?: Record<string, unknown>) => ["receiving", "component-models", "list", params] as const,
+  componentModelPicker: (params?: { kind?: string; search?: string }) =>
+    ["receiving", "component-models", "picker", params] as const,
   componentModel: (id: string) => ["receiving", "component-models", "detail", id] as const,
   componentModelRevisions: (id: string, params?: Record<string, unknown>) =>
     ["receiving", "component-models", "revisions", id, params] as const,

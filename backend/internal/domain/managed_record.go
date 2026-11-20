@@ -118,6 +118,7 @@ func ManagedReferences() []ManagedReference {
 		{"ast_custody_location", "warehouse_id", "dc_warehouse"},
 		{"ast_custody_location", "bin_id", "dc_bin"},
 		{"org_company_contact", "company_id", "org_company"},
+		{"ast_supplier_device_model", "supplier_id", "org_company"},
 		{"dc_location", "parent", "dc_location"},
 		{"dc_rack_security_zone", "rack_id", "dc_location"},
 		{"dc_rack_security_zone", "security_zone_id", "ipam_security_zone"},

@@ -32,15 +32,15 @@ type deviceRevisionStatusInput struct {
 	Status          int   `json:"status"`
 }
 
-func requireSelectableDeviceRevision(ctx context.Context, r domain.ReceivingRepositories, id uuid.UUID) error {
-	_, revision, err := catalogPublished(ctx, r, id, false)
+func selectableDeviceModel(ctx context.Context, r domain.ReceivingRepositories, id uuid.UUID) (*domain.CatalogModel, error) {
+	model, revision, err := catalogPublished(ctx, r, id, false)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if revision.Status != domain.StatusEnabled {
-		return assetErr("REFERENCE_DISABLED", "设备版本已停用")
+		return nil, assetErr("REFERENCE_DISABLED", "设备版本已停用")
 	}
-	return nil
+	return model, nil
 }
 
 func listDeviceRevisions(ctx context.Context, r domain.ReceivingRepositories, c domain.ReceivingCall, model domain.CatalogModel, q domain.AssetQuery) (any, error) {

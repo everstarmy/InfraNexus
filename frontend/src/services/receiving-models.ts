@@ -100,6 +100,8 @@ export interface CatalogModelDTO {
   status: number
   description: string
   latest_published_revision?: CatalogRevisionDTO | null
+  published_revision_count?: number
+  active_revision_count?: number
 }
 
 export interface ComponentModelCreateInput {
@@ -155,6 +157,7 @@ export interface ModelListParams {
   kind?: string
   category?: string
   status?: number
+  selectable?: boolean
   created_from?: string
   created_to?: string
 }

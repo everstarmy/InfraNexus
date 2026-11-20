@@ -24,6 +24,7 @@ const resourceLabels: Record<string, string> = {
   ipam_subnet: "子网",
   ipam_ip_address: "IP 地址记录",
   ipam_conflict: "IP 冲突事件",
+  ast_supplier_device_model: "设备型号供货关系",
   org_company_contact: "组织联系人",
   org_company: "供应商/服务商",
   users: "系统用户",

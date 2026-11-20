@@ -349,3 +349,34 @@ preview 对应 receipts:complete API 权限。metadata 对应 asset-management:r
 | GET `/model-management/device-models/:id/revisions/:childID/compatible-components` | 分页，支持 `kind`、`search`（组件名称或料号）。返回已确认兼容的组件型号版本、规格。沿用 `model-management:device-models:read`。 |
 
 兼容候选根据设备配置归属的型号读取共享清单。保存到货行仍逐项校验兼容性。停用版本只禁止新到货明细选用，已有明细仍可查看和继续执行。已发布版本的名称、说明和配置内容仍不可变。
+
+### 整机供货目录
+
+设备型号与供应商共用 `ast_supplier_device_model`，型号关联覆盖该型号的各个配置版本。以下路径省略 `/api/v1`。
+
+| 方法 | 路径 | 请求与结果 |
+| --- | --- | --- |
+| GET | `/model-management/device-models/{id}/suppliers` | 分页查询型号的供应商关系 |
+| POST | `/model-management/device-models/{id}/suppliers` | 提交 `supplier_ids`，返回关联数组 |
+| PATCH | `/model-management/device-models/{id}/suppliers/{childID}` | 提交 `expected_version`、`status` 或 `note`，返回更新后的关联 |
+| GET | `/vendor-management/companies/{id}/supply-models` | 分页查询供应商的型号关系 |
+| POST | `/vendor-management/companies/{id}/supply-models` | 提交 `device_model_ids`，返回关联数组 |
+| PATCH | `/vendor-management/companies/{id}/supply-models/{childID}` | 修改同一条关联，格式与型号侧相同 |
+| GET | `/arrival-orders/{id}/selectable-device-models` | 根据草稿单头供应商，分页返回可加入该单的设备型号 |
+
+目录列表支持 `search`、`status`，也支持用逗号分隔的 `counterpart_ids` 查询当前候选页的已有关系。新增请求必须携带 `Idempotency-Key`，每批最多 100 项，已存在的关系保持原状态。恢复停用关系使用 PATCH。两侧目录使用同一个供货关系读权限和同一个写权限（`model-management:device-models:supply-read`、`model-management:device-models:supply-manage`）。选择候选项还使用企业或设备型号的已有列表权限。
+
+草稿新增明细、更换供应商或开放收货时，遇到缺失或停用的关系，返回 HTTP 409，`data.reason = SUPPLY_MODEL_UNAVAILABLE`。`data.supply_conflicts` 包含 `supplier_id`、`device_model_id`，针对已有明细时还包含 `line_id` 和 `line_no`。已开放的单据验收不复核供货目录。
+
+发布时在恢复制单前完成迁移并补齐草稿供货关系。可用下面的只读查询检查缺口。每个供应商和型号组合由采购人员确认后，通过目录接口批量添加或恢复。
+
+```sql
+SELECT DISTINCT b.supplier_id, r.model_id AS device_model_id
+FROM ast_purchase_batch b
+JOIN ast_purchase_line l ON l.purchase_batch_id = b.id
+JOIN ast_device_model_revision r ON r.id = l.device_model_revision_id
+LEFT JOIN ast_supplier_device_model s ON s.supplier_id = b.supplier_id
+    AND s.device_model_id = r.model_id AND s.status = 1
+WHERE b.state = 'draft' AND s.id IS NULL
+ORDER BY b.supplier_id, r.model_id;
+```
