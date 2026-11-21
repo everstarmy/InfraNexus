@@ -2,7 +2,27 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { endOfDay, format, isValid, parseISO, startOfDay } from "date-fns"
-import { Download, Eye, HardDrive, History, RotateCcw, SlidersHorizontal } from "lucide-react"
+import {
+  Activity,
+  Building2,
+  CalendarDays,
+  Clock,
+  Download,
+  Eye,
+  FileCheck2,
+  HardDrive,
+  History,
+  Layers,
+  MapPin,
+  PackageCheck,
+  RotateCcw,
+  Server,
+  Shield,
+  ShieldAlert,
+  ShieldCheck,
+  ShieldX,
+  SlidersHorizontal,
+} from "lucide-react"
 import type { DateRange } from "react-day-picker"
 import {
   DataTable,
@@ -55,6 +75,80 @@ const DEVICE_COLUMN_LABELS: Record<string, string> = {
 }
 
 const VALID_LIFECYCLE_STATES = new Set(["receiving", "in_stock", "in_service"])
+
+const LIFECYCLE_FILTER_OPTIONS = [
+  { value: "all", label: "全部" },
+  { value: "receiving", label: "待上架", dotClass: "bg-amber-500" },
+  { value: "in_stock", label: "在库", dotClass: "bg-sky-500" },
+  { value: "in_service", label: "服役中", dotClass: "bg-emerald-500" },
+] as const
+
+const LIFECYCLE_BADGE_STYLES: Record<
+  string,
+  { label: string; icon: typeof PackageCheck; className: string }
+> = {
+  receiving: {
+    label: "入库/待上架",
+    icon: Clock,
+    className: "border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+  },
+  in_stock: {
+    label: "在库",
+    icon: PackageCheck,
+    className: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300",
+  },
+  in_service: {
+    label: "服役中",
+    icon: Activity,
+    className: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+  },
+}
+
+function DeviceLifecycleBadge({ state }: { state: string }) {
+  const meta = LIFECYCLE_BADGE_STYLES[state]
+  if (!meta) return <AssetStatusBadge state={state} />
+  const Icon = meta.icon
+  return (
+    <Badge variant="outline" className={cn("gap-1 font-medium whitespace-nowrap", meta.className)}>
+      <Icon aria-hidden className="size-3" />
+      <span>{meta.label}</span>
+    </Badge>
+  )
+}
+
+function WarrantyStatusBadge({ warranty }: { warranty: AssetDeviceDTO["warranty"] }) {
+  const meta = getWarrantyMeta(warranty)
+  const Icon =
+    meta.kind === "active"
+      ? ShieldCheck
+      : meta.kind === "expiring_soon"
+        ? ShieldAlert
+        : meta.kind === "expired"
+          ? ShieldX
+          : meta.kind === "pending"
+            ? Clock
+            : Shield
+  return (
+    <div className="space-y-1">
+      <Badge
+        variant={meta.variant}
+        className={cn("gap-1 font-medium whitespace-nowrap", meta.className)}
+      >
+        <Icon aria-hidden className="size-3" />
+        <span>{meta.label}</span>
+      </Badge>
+      {meta.detail && (
+        <div
+          className="flex items-center gap-1 truncate text-xs text-muted-foreground"
+          title={meta.detail}
+        >
+          <CalendarDays aria-hidden className="size-3 shrink-0 text-muted-foreground/70" />
+          <span className="truncate">{meta.detail}</span>
+        </div>
+      )}
+    </div>
+  )
+}
 
 function parsePositiveInt(raw: string | null, fallback: number): number {
   if (!raw) return fallback
@@ -334,8 +428,8 @@ export default function DeviceAssetsPage() {
       {
         accessorKey: "asset_code",
         header: "资产编码 / 序列号",
-        size: 285,
-        minSize: 180,
+        size: 300,
+        minSize: 190,
         meta: {
           export: {
             enabled: true,
@@ -347,20 +441,31 @@ export default function DeviceAssetsPage() {
         cell: ({ row }) => {
           const d = row.original
           return (
-            <div className="min-w-0">
-              <button
-                type="button"
-                title={d.asset_code}
-                className="block max-w-full truncate text-left font-mono text-xs font-semibold text-primary hover:underline"
-                onClick={() => navigate(`/assets/devices/${d.id}`)}
-              >
-                {d.asset_code}
-              </button>
+            <div className="min-w-0 space-y-1">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <Server aria-hidden className="size-3.5 shrink-0 text-primary/75" />
+                <button
+                  type="button"
+                  title={d.asset_code}
+                  className="block min-w-0 truncate text-left font-mono text-xs font-semibold text-primary hover:underline"
+                  onClick={() => navigate(`/assets/devices/${d.id}`)}
+                >
+                  {d.asset_code}
+                </button>
+              </div>
               <div
                 title={d.serial_number ? `SN: ${d.serial_number}` : undefined}
-                className="truncate font-mono text-[11px] text-foreground"
+                className="flex min-w-0 items-center gap-1.5"
               >
-                SN: {d.serial_number}
+                <Badge
+                  variant="outline"
+                  className="h-4 shrink-0 rounded px-1 font-mono text-[10px] font-normal text-muted-foreground"
+                >
+                  SN
+                </Badge>
+                <span className="truncate font-mono text-[11px] text-foreground">
+                  {d.serial_number || "—"}
+                </span>
               </div>
             </div>
           )
@@ -369,8 +474,8 @@ export default function DeviceAssetsPage() {
       {
         accessorKey: "model_name",
         header: "设备型号",
-        size: 180,
-        minSize: 140,
+        size: 190,
+        minSize: 150,
         meta: {
           export: {
             enabled: true,
@@ -383,13 +488,27 @@ export default function DeviceAssetsPage() {
           },
         },
         cell: ({ row: { original: d } }) => (
-          <div className="min-w-0">
-            <div className="truncate font-medium">
-              {[d.manufacturer_name, d.model_name].filter(Boolean).join(" · ") || "未记录型号"}
+          <div className="min-w-0 space-y-1">
+            <div className="flex min-w-0 items-center gap-1.5">
+              {d.manufacturer_name && (
+                <Badge
+                  variant="secondary"
+                  className="h-4.5 shrink-0 rounded-md px-1.5 text-[10px] font-medium"
+                >
+                  {d.manufacturer_name}
+                </Badge>
+              )}
+              <span className="truncate font-medium text-foreground" title={d.model_name || undefined}>
+                {d.model_name || "未记录型号"}
+              </span>
             </div>
             {d.configuration_name && (
-              <div className="truncate text-xs text-muted-foreground">
-                订购配置：{d.configuration_name}
+              <div
+                className="flex items-center gap-1 truncate text-xs text-muted-foreground"
+                title={`订购配置：${d.configuration_name}`}
+              >
+                <Layers aria-hidden className="size-3 shrink-0 text-muted-foreground/70" />
+                <span className="truncate">{d.configuration_name}</span>
               </div>
             )}
           </div>
@@ -399,7 +518,7 @@ export default function DeviceAssetsPage() {
         id: "hardware",
         accessorFn: (row) => hardwareSummary(row.hardware),
         header: "当前装机配置",
-        size: 260,
+        size: 265,
         minSize: 180,
         meta: {
           export: {
@@ -413,8 +532,8 @@ export default function DeviceAssetsPage() {
       {
         accessorKey: "lifecycle_state",
         header: "状态 / 当前位置",
-        size: 140,
-        minSize: 110,
+        size: 150,
+        minSize: 120,
         meta: {
           export: {
             enabled: true,
@@ -424,10 +543,16 @@ export default function DeviceAssetsPage() {
           },
         },
         cell: ({ row: { original: d } }) => (
-          <div className="space-y-1">
-            <AssetStatusBadge state={d.lifecycle_state} />
-            <div className="truncate text-xs text-muted-foreground" title={d.location_path || undefined}>
-              {d.location_path || "位置未登记"}
+          <div className="min-w-0 space-y-1">
+            <DeviceLifecycleBadge state={d.lifecycle_state} />
+            <div
+              className="flex items-center gap-1 truncate text-xs text-muted-foreground"
+              title={d.location_path || undefined}
+            >
+              <MapPin aria-hidden className="size-3 shrink-0 text-muted-foreground/70" />
+              <span className={cn("truncate", !d.location_path && "italic")}>
+                {d.location_path || "位置未登记"}
+              </span>
             </div>
           </div>
         ),
@@ -436,8 +561,8 @@ export default function DeviceAssetsPage() {
         id: "warranty",
         accessorFn: (row) => row.warranty?.end_date ?? "",
         header: "维保状态",
-        size: 130,
-        minSize: 110,
+        size: 145,
+        minSize: 120,
         meta: {
           export: {
             enabled: true,
@@ -445,30 +570,13 @@ export default function DeviceAssetsPage() {
             value: (d) => formatWarrantyExport(d.warranty),
           },
         },
-        cell: ({ row }) => {
-          const meta = getWarrantyMeta(row.original.warranty)
-          return (
-            <div className="space-y-1">
-              <Badge
-                variant={meta.variant}
-                className={cn("font-normal whitespace-nowrap", meta.className)}
-              >
-                {meta.label}
-              </Badge>
-              {meta.detail && (
-                <div className="truncate text-xs text-muted-foreground" title={meta.detail}>
-                  {meta.detail}
-                </div>
-              )}
-            </div>
-          )
-        },
+        cell: ({ row }) => <WarrantyStatusBadge warranty={row.original.warranty} />,
       },
       {
         accessorKey: "receipt_number",
         header: "来源验收单 / 入库日期",
-        size: 285,
-        minSize: 160,
+        size: 300,
+        minSize: 170,
         meta: {
           export: {
             enabled: true,
@@ -478,25 +586,29 @@ export default function DeviceAssetsPage() {
           },
         },
         cell: ({ row: { original: d } }) => (
-          <div className="min-w-0">
-            {canReadReceipt && d.receipt_id ? (
-              <Link
-                title={d.receipt_number}
-                className="block truncate font-mono text-xs text-primary hover:underline"
-                to={`/receipts/${d.receipt_id}`}
-              >
-                {d.receipt_number}
-              </Link>
-            ) : (
-              <span
-                title={d.receipt_number || undefined}
-                className="block truncate font-mono text-xs"
-              >
-                {d.receipt_number || "未记录"}
-              </span>
-            )}
-            <div className="text-xs text-muted-foreground">
-              {formatDateTime(d.accepted_at ?? d.created_at, "yyyy-MM-dd")}
+          <div className="min-w-0 space-y-1">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <FileCheck2 aria-hidden className="size-3.5 shrink-0 text-muted-foreground/75" />
+              {canReadReceipt && d.receipt_id ? (
+                <Link
+                  title={d.receipt_number}
+                  className="block min-w-0 truncate font-mono text-xs text-primary hover:underline"
+                  to={`/receipts/${d.receipt_id}`}
+                >
+                  {d.receipt_number}
+                </Link>
+              ) : (
+                <span
+                  title={d.receipt_number || undefined}
+                  className="block min-w-0 truncate font-mono text-xs"
+                >
+                  {d.receipt_number || "未记录"}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-1 text-xs text-muted-foreground">
+              <CalendarDays aria-hidden className="size-3 shrink-0 text-muted-foreground/70" />
+              <span>{formatDateTime(d.accepted_at ?? d.created_at, "yyyy-MM-dd")}</span>
             </div>
           </div>
         ),
@@ -504,8 +616,16 @@ export default function DeviceAssetsPage() {
       {
         accessorKey: "supplier_name",
         header: "供应商",
-        size: 150,
-        cell: ({ row }) => row.original.supplier_name || "未记录",
+        size: 160,
+        cell: ({ row }) =>
+          row.original.supplier_name ? (
+            <span className="inline-flex items-center gap-1.5 text-xs">
+              <Building2 aria-hidden className="size-3.5 shrink-0 text-muted-foreground/75" />
+              <span className="truncate">{row.original.supplier_name}</span>
+            </span>
+          ) : (
+            <span className="text-xs text-muted-foreground">未记录</span>
+          ),
       },
       {
         accessorKey: "order_number",
@@ -661,24 +781,44 @@ export default function DeviceAssetsPage() {
           }
           searchTrailing={
             <>
-              <NativeSelect
+              <div
+                role="group"
                 aria-label="按生命周期状态筛选"
-                className="w-34"
-                value={stateFilter}
-                onChange={(e) => {
-                  setStateFilter(e.target.value)
-                  resetPage()
-                }}
+                className="inline-flex h-8 items-center rounded-lg border border-border/80 bg-muted/40 p-0.5"
               >
-                <NativeSelectOption value="all">全部状态</NativeSelectOption>
-                <NativeSelectOption value="receiving">入库/待上架</NativeSelectOption>
-                <NativeSelectOption value="in_stock">在库</NativeSelectOption>
-                <NativeSelectOption value="in_service">服役中</NativeSelectOption>
-              </NativeSelect>
+                {LIFECYCLE_FILTER_OPTIONS.map((opt) => {
+                  const active = stateFilter === opt.value
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        setStateFilter(opt.value)
+                        resetPage()
+                      }}
+                      className={cn(
+                        "inline-flex h-6.5 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors",
+                        active
+                          ? "bg-background text-foreground shadow-2xs"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      {"dotClass" in opt && (
+                        <span
+                          aria-hidden
+                          className={cn("size-1.5 rounded-full", opt.dotClass)}
+                        />
+                      )}
+                      <span>{opt.label}</span>
+                    </button>
+                  )
+                })}
+              </div>
 
               <NativeSelect
                 aria-label="按所在库房筛选"
-                className="w-36"
+                className="w-34"
                 value={warehouseFilter}
                 onChange={(e) => {
                   setWarehouseFilter(e.target.value)
@@ -694,7 +834,7 @@ export default function DeviceAssetsPage() {
               </NativeSelect>
 
               <Input
-                className="h-8 w-40 text-xs"
+                className="h-8 w-38 text-xs"
                 placeholder="输入验收单号筛选…"
                 value={receiptNumber}
                 onChange={(e) => {

@@ -34,6 +34,7 @@ export function getWarrantyMeta(
         label: `验收起 ${warranty.months} 个月`,
         detail: provider || undefined,
         variant: "outline",
+        className: "border-border/80 bg-muted/50 text-muted-foreground",
       }
     }
     return {
@@ -41,11 +42,12 @@ export function getWarrantyMeta(
       label: "未约定",
       detail: provider || undefined,
       variant: "outline",
+      className: "border-dashed border-border/80 text-muted-foreground",
     }
   }
 
   const endDateStr = warranty.end_date
-  const detailParts = [`${endDateStr} 到期`]
+  const detailParts = [endDateStr]
   if (provider) detailParts.push(provider)
 
   if (endDateStr < today) {
@@ -53,7 +55,8 @@ export function getWarrantyMeta(
       kind: "expired",
       label: "已到期",
       detail: detailParts.join(" · "),
-      variant: "destructive",
+      variant: "outline",
+      className: "border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300",
     }
   }
 
@@ -61,8 +64,9 @@ export function getWarrantyMeta(
     return {
       kind: "pending",
       label: "待生效",
-      detail: `${warranty.start_date} 生效 · ${detailParts.join(" · ")}`,
+      detail: [`${warranty.start_date} ~ ${endDateStr}`, provider].filter(Boolean).join(" · "),
       variant: "outline",
+      className: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300",
     }
   }
 
@@ -75,8 +79,7 @@ export function getWarrantyMeta(
         label: remainingDays === 0 ? "今日到期" : `${remainingDays} 天后到期`,
         detail: detailParts.join(" · "),
         variant: "outline",
-        className:
-          "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400",
+        className: "border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300",
       }
     }
   }
@@ -85,7 +88,8 @@ export function getWarrantyMeta(
     kind: "active",
     label: "在保",
     detail: detailParts.join(" · "),
-    variant: "secondary",
+    variant: "outline",
+    className: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
   }
 }
 
