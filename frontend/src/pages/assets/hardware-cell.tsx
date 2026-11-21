@@ -37,7 +37,7 @@ export function HardwareCell({ hardware }: { hardware?: HardwareGroup[] }) {
     <Popover>
       <PopoverTrigger
         aria-label="查看完整装机配置"
-        className="group flex max-w-60 items-center gap-4 rounded px-1 py-1 text-left hover:bg-muted focus-visible:outline-primary"
+        className="group flex w-full max-w-full items-center justify-between gap-3 rounded px-1 py-1 text-left hover:bg-muted focus-visible:outline-primary"
       >
         <span className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-xs leading-4">
           {kinds

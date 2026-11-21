@@ -1,5 +1,7 @@
 import { hardwareSummary } from "./hardware-summary"
+import { getWarrantyMeta } from "./warranty"
 import { formatYuan, hasProcurementRole, warrantyLabel } from "@/lib/procurement"
+import { cn } from "@/lib/utils"
 import { procurement } from "@/services/procurement"
 import { useMemo, useState } from "react"
 import { useNavigate, useParams } from "react-router-dom"
@@ -31,7 +33,18 @@ import { formatDateTime } from "@/lib/format"
 import { queryKeys } from "@/lib/query-keys"
 import { assetsService, type ConfigurationDiffKind } from "@/services/assets"
 import { attachmentContentUrl, type AssetAttachmentDTO } from "@/services/receipts"
+import type { Envelope, PageData } from "@/services/types"
 import { useAuth } from "@/stores/auth-context"
+
+const DETAIL_PAGE_SIZE = 100
+
+async function fetchAllPages<T>(load: (page: number) => Promise<Envelope<PageData<T>>>): Promise<T[]> {
+  const first = await load(1)
+  const pageCount = Math.max(0, Math.ceil(first.data.total / DETAIL_PAGE_SIZE) - 1)
+  if (pageCount === 0) return first.data.items
+  const rest = await Promise.all(Array.from({ length: pageCount }, (_, i) => load(i + 2)))
+  return [first, ...rest].flatMap((result) => result.data.items)
+}
 
 export default function DeviceAssetDetailPage() {
   const { id = "" } = useParams<{ id: string }>()
@@ -52,6 +65,7 @@ function DeviceDetail({ id }: { id: string }) {
   const canHistory = can("assets:devices:history")
   const canReadComponents = can("assets:components:read")
 
+  const [activeTab, setActiveTab] = useState<"original" | "current" | "diff">("current")
   const [includeCurrentIdentity, setIncludeCurrentIdentity] = useState(false)
   const [diffFilter, setDiffFilter] = useState<"all" | ConfigurationDiffKind>("all")
   const [expectedConfigVersion, setExpectedConfigVersion] = useState<number | undefined>(undefined)
@@ -75,15 +89,17 @@ function DeviceDetail({ id }: { id: string }) {
 
   const originalItemsQuery = useQuery({
     queryKey: queryKeys.assetDeviceOriginalItems(id, {
-      page: 1,
-      page_size: 100,
+      all: true,
+      page_size: DETAIL_PAGE_SIZE,
       include_current_identity: includeCurrentIdentity,
     }),
     queryFn: ({ signal }) =>
-      assetsService.listOriginalConfigurationItems(
-        id,
-        { page: 1, page_size: 100, include_current_identity: includeCurrentIdentity },
-        signal,
+      fetchAllPages((page) =>
+        assetsService.listOriginalConfigurationItems(
+          id,
+          { page, page_size: DETAIL_PAGE_SIZE, include_current_identity: includeCurrentIdentity },
+          signal,
+        ),
       ),
     enabled: canRead && Boolean(id),
   })
@@ -119,50 +135,54 @@ function DeviceDetail({ id }: { id: string }) {
   const currentItemsQuery = useQuery({
     queryKey: queryKeys.assetDeviceCurrentItems(id, {
       all: true,
-      page_size: 100,
+      page_size: DETAIL_PAGE_SIZE,
       expected_configuration_version: expectedConfigVersion,
     }),
     queryFn: async ({ signal }) => {
       try {
-        const load = (page: number) =>
+        return await fetchAllPages((page) =>
           assetsService.listCurrentConfigurationItems(
             id,
-            { page, page_size: 100, expected_configuration_version: expectedConfigVersion },
+            {
+              page,
+              page_size: DETAIL_PAGE_SIZE,
+              expected_configuration_version: expectedConfigVersion,
+            },
             signal,
-          )
-        const first = await load(1)
-        const rest = await Promise.all(
-          Array.from({ length: Math.max(0, Math.ceil(first.data.total / 100) - 1) }, (_, i) =>
-            load(i + 2),
           ),
         )
-        return [first, ...rest].flatMap((result) => result.data.items)
       } catch (err) {
         handleConfigError(err)
         throw err
       }
     },
-    enabled: canRead && Boolean(id) && showUnitDetails && expectedConfigVersion !== undefined,
+    enabled:
+      canRead &&
+      Boolean(id) &&
+      (showUnitDetails || activeTab === "diff") &&
+      expectedConfigVersion !== undefined,
   })
 
   const diffQuery = useQuery({
     queryKey: queryKeys.assetDeviceDiff(id, {
-      page: 1,
-      page_size: 100,
+      all: true,
+      page_size: DETAIL_PAGE_SIZE,
       filter: diffFilter === "all" ? undefined : diffFilter,
       expected_configuration_version: expectedConfigVersion,
     }),
     queryFn: async ({ signal }) => {
       try {
-        return await assetsService.getConfigurationDiff(
-          id,
-          {
-            page: 1,
-            page_size: 100,
-            filter: diffFilter === "all" ? undefined : diffFilter,
-            expected_configuration_version: expectedConfigVersion,
-          },
-          signal,
+        return await fetchAllPages((page) =>
+          assetsService.getConfigurationDiff(
+            id,
+            {
+              page,
+              page_size: DETAIL_PAGE_SIZE,
+              filter: diffFilter === "all" ? undefined : diffFilter,
+              expected_configuration_version: expectedConfigVersion,
+            },
+            signal,
+          ),
         )
       } catch (err) {
         handleConfigError(err)
@@ -175,7 +195,7 @@ function DeviceDetail({ id }: { id: string }) {
   const device = deviceQuery.data?.data
 
   const original = originalQuery.data?.data
-  const originalItems = originalItemsQuery.data?.data.items ?? []
+  const originalItems = useMemo(() => originalItemsQuery.data ?? [], [originalItemsQuery.data])
   const currentSummary = currentSummaryQuery.data?.data
   const hardwareByKind = useMemo(() => {
     const groups = new Map<string, NonNullable<typeof device>["hardware"]>()
@@ -193,7 +213,40 @@ function DeviceDetail({ id }: { id: string }) {
     }
     return groups
   }, [currentItemsQuery.data])
-  const diffItems = diffQuery.data?.data.items ?? []
+
+  const partLookup = useMemo(() => {
+    const revisionNameById = new Map<string, string>()
+    for (const group of device?.hardware ?? []) {
+      revisionNameById.set(group.revision_id, group.name)
+    }
+    for (const group of original?.hardware ?? []) {
+      if (!revisionNameById.has(group.revision_id)) {
+        revisionNameById.set(group.revision_id, group.name)
+      }
+    }
+    const map = new Map<
+      string,
+      { name?: string; internalCode?: string; serialNumber?: string | null }
+    >()
+    for (const item of originalItems) {
+      map.set(item.part_item_id, {
+        name: item.snapshot.name,
+        internalCode: item.current_identity?.internal_code,
+        serialNumber: item.current_identity?.serial_number ?? item.serial_number_at_receipt,
+      })
+    }
+    for (const alloc of currentItemsQuery.data ?? []) {
+      const prev = map.get(alloc.part_item_id)
+      map.set(alloc.part_item_id, {
+        name: prev?.name ?? revisionNameById.get(alloc.part.part_model_revision_id),
+        internalCode: alloc.part.internal_code || prev?.internalCode,
+        serialNumber: alloc.part.serial_number ?? prev?.serialNumber,
+      })
+    }
+    return map
+  }, [device?.hardware, original?.hardware, originalItems, currentItemsQuery.data])
+
+  const diffItems = diffQuery.data ?? []
   const canMoveComponents = Boolean(metadataQuery.data?.data.capabilities.component_movement)
 
   if (deviceQuery.isLoading) {
@@ -290,7 +343,20 @@ function DeviceDetail({ id }: { id: string }) {
                 </CardTitle>
               </CardHeader>
               <CardContent className="text-xs text-muted-foreground space-y-1">
-                <div>维保：{warrantyLabel(device.warranty)}</div>
+                {(() => {
+                  const warrantyMeta = getWarrantyMeta(device.warranty)
+                  return (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span>维保：{warrantyLabel(device.warranty)}</span>
+                      <Badge
+                        variant={warrantyMeta.variant}
+                        className={cn("h-4 px-1.5 text-[10px] font-normal", warrantyMeta.className)}
+                      >
+                        {warrantyMeta.label}
+                      </Badge>
+                    </div>
+                  )
+                })()}
                 {showCost && (
                   <div>
                     采购单价：
@@ -328,7 +394,11 @@ function DeviceDetail({ id }: { id: string }) {
         </div>
       )}
 
-      <Tabs defaultValue="current" className="w-full">
+      <Tabs
+        value={activeTab}
+        onValueChange={(value) => setActiveTab(value as "original" | "current" | "diff")}
+        className="w-full"
+      >
         <TabsList className="flex-wrap h-auto">
           <TabsTrigger value="original">到货原始配置（验收基线 · 只读）</TabsTrigger>
           <TabsTrigger value="current">
@@ -624,30 +694,43 @@ function DeviceDetail({ id }: { id: string }) {
                   当前筛选条件下无差异记录
                 </div>
               ) : (
-                diffItems.map((row) => (
-                  <div
-                    key={row.part_item_id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-xs"
-                  >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <AssetStatusBadge state={row.change} />
-                      <span className="font-mono">组件 ID: {row.part_item_id}</span>
-                      <span className="text-muted-foreground">
-                        原始槽位：{row.original_slot_key ?? "未指定"} → 当前槽位：
-                        {row.current_slot_key ?? "未指定"}
-                      </span>
+                diffItems.map((row) => {
+                  const partInfo = partLookup.get(row.part_item_id)
+                  return (
+                    <div
+                      key={row.part_item_id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-xs"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <AssetStatusBadge state={row.change} />
+                        {partInfo?.internalCode ? (
+                          <span className="font-mono font-semibold">{partInfo.internalCode}</span>
+                        ) : (
+                          <span className="font-mono">组件 ID: {row.part_item_id}</span>
+                        )}
+                        {partInfo?.name && <span className="font-medium">{partInfo.name}</span>}
+                        {partInfo?.serialNumber && (
+                          <span className="font-mono text-[11px] text-muted-foreground">
+                            SN: {partInfo.serialNumber}
+                          </span>
+                        )}
+                        <span className="text-muted-foreground">
+                          原始槽位：{row.original_slot_key ?? "未指定"} → 当前槽位：
+                          {row.current_slot_key ?? "未指定"}
+                        </span>
+                      </div>
+                      {canReadComponents && (
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          onClick={() => navigate(`/assets/components/${row.part_item_id}`)}
+                        >
+                          组件详情
+                        </Button>
+                      )}
                     </div>
-                    {canReadComponents && (
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        onClick={() => navigate(`/assets/components/${row.part_item_id}`)}
-                      >
-                        组件详情
-                      </Button>
-                    )}
-                  </div>
-                ))
+                  )
+                })
               )}
             </CardContent>
           </Card>

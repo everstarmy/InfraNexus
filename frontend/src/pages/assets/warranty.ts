@@ -1,0 +1,98 @@
+import { differenceInCalendarDays, format, isValid, parseISO } from "date-fns"
+import type { Warranty } from "@/services/procurement"
+
+export type WarrantyStatusKind =
+  | "unset"
+  | "months_only"
+  | "pending"
+  | "active"
+  | "expiring_soon"
+  | "expired"
+
+export interface WarrantyDisplayMeta {
+  kind: WarrantyStatusKind
+  label: string
+  detail?: string
+  variant: "default" | "secondary" | "outline" | "destructive"
+  className?: string
+}
+
+/**
+ * Compute warranty status using local calendar dates to avoid UTC day-boundary drift.
+ */
+export function getWarrantyMeta(
+  warranty?: Warranty,
+  referenceDate: Date = new Date(),
+): WarrantyDisplayMeta {
+  const today = format(referenceDate, "yyyy-MM-dd")
+  const provider = warranty?.provider?.trim()
+
+  if (!warranty?.end_date) {
+    if (warranty?.months) {
+      return {
+        kind: "months_only",
+        label: `验收起 ${warranty.months} 个月`,
+        detail: provider || undefined,
+        variant: "outline",
+      }
+    }
+    return {
+      kind: "unset",
+      label: "未约定",
+      detail: provider || undefined,
+      variant: "outline",
+    }
+  }
+
+  const endDateStr = warranty.end_date
+  const detailParts = [`${endDateStr} 到期`]
+  if (provider) detailParts.push(provider)
+
+  if (endDateStr < today) {
+    return {
+      kind: "expired",
+      label: "已到期",
+      detail: detailParts.join(" · "),
+      variant: "destructive",
+    }
+  }
+
+  if (warranty.start_date && warranty.start_date > today) {
+    return {
+      kind: "pending",
+      label: "待生效",
+      detail: `${warranty.start_date} 生效 · ${detailParts.join(" · ")}`,
+      variant: "outline",
+    }
+  }
+
+  const parsedEnd = parseISO(endDateStr)
+  if (isValid(parsedEnd)) {
+    const remainingDays = differenceInCalendarDays(parsedEnd, referenceDate)
+    if (remainingDays <= 30) {
+      return {
+        kind: "expiring_soon",
+        label: remainingDays === 0 ? "今日到期" : `${remainingDays} 天后到期`,
+        detail: detailParts.join(" · "),
+        variant: "outline",
+        className:
+          "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400",
+      }
+    }
+  }
+
+  return {
+    kind: "active",
+    label: "在保",
+    detail: detailParts.join(" · "),
+    variant: "secondary",
+  }
+}
+
+export function formatWarrantyExport(
+  warranty?: Warranty,
+  referenceDate: Date = new Date(),
+): string {
+  const meta = getWarrantyMeta(warranty, referenceDate)
+  return meta.detail ? `${meta.label} (${meta.detail})` : meta.label
+}
