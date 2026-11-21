@@ -1,3 +1,4 @@
+import { hardwareSummary } from "./hardware-summary"
 import { formatYuan, hasProcurementRole, warrantyLabel } from "@/lib/procurement"
 import { procurement } from "@/services/procurement"
 import { useMemo, useState } from "react"
@@ -8,11 +9,14 @@ import { PageHeader } from "@/components/common/page-header"
 import {
   AssetStatusBadge,
   formatSpecSummary,
-  useCompanyNames,
+  labelComponentKind,
   useReceivingMetadata,
 } from "@/components/receiving/receiving-meta"
 import { ReceivingHistorySheet } from "@/components/receiving/receiving-history-sheet"
-import { VersionConflictAlert, type VersionConflictState } from "@/components/receiving/version-conflict-alert"
+import {
+  VersionConflictAlert,
+  type VersionConflictState,
+} from "@/components/receiving/version-conflict-alert"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -31,10 +35,18 @@ import { useAuth } from "@/stores/auth-context"
 
 export default function DeviceAssetDetailPage() {
   const { id = "" } = useParams<{ id: string }>()
+  return <DeviceDetail key={id} id={id} />
+}
+
+function DeviceDetail({ id }: { id: string }) {
   const navigate = useNavigate()
   const { can, user } = useAuth()
   const showCost = hasProcurementRole(user) && can("arrival-orders:pricing")
-  const cost = useQuery({queryKey:["procurement","asset-cost",id],queryFn:({signal})=>procurement.cost(id,signal),enabled:showCost && Boolean(id)})
+  const cost = useQuery({
+    queryKey: ["procurement", "asset-cost", id],
+    queryFn: ({ signal }) => procurement.cost(id, signal),
+    enabled: showCost && Boolean(id),
+  })
 
   const canRead = can("assets:devices:read")
   const canHistory = can("assets:devices:history")
@@ -103,25 +115,34 @@ export default function DeviceAssetDetailPage() {
     enabled: canRead && Boolean(id),
   })
 
+  const [showUnitDetails, setShowUnitDetails] = useState(false)
   const currentItemsQuery = useQuery({
     queryKey: queryKeys.assetDeviceCurrentItems(id, {
-      page: 1,
+      all: true,
       page_size: 100,
       expected_configuration_version: expectedConfigVersion,
     }),
     queryFn: async ({ signal }) => {
       try {
-        return await assetsService.listCurrentConfigurationItems(
-          id,
-          { page: 1, page_size: 100, expected_configuration_version: expectedConfigVersion },
-          signal,
+        const load = (page: number) =>
+          assetsService.listCurrentConfigurationItems(
+            id,
+            { page, page_size: 100, expected_configuration_version: expectedConfigVersion },
+            signal,
+          )
+        const first = await load(1)
+        const rest = await Promise.all(
+          Array.from({ length: Math.max(0, Math.ceil(first.data.total / 100) - 1) }, (_, i) =>
+            load(i + 2),
+          ),
         )
+        return [first, ...rest].flatMap((result) => result.data.items)
       } catch (err) {
         handleConfigError(err)
         throw err
       }
     },
-    enabled: canRead && Boolean(id),
+    enabled: canRead && Boolean(id) && showUnitDetails && expectedConfigVersion !== undefined,
   })
 
   const diffQuery = useQuery({
@@ -152,14 +173,26 @@ export default function DeviceAssetDetailPage() {
   })
 
   const device = deviceQuery.data?.data
-  const companyMap = useCompanyNames(
-    [device?.manufacturer_id, device?.supplier_id],
-    canRead,
-  )
+
   const original = originalQuery.data?.data
   const originalItems = originalItemsQuery.data?.data.items ?? []
   const currentSummary = currentSummaryQuery.data?.data
-  const currentItems = currentItemsQuery.data?.data.items ?? []
+  const hardwareByKind = useMemo(() => {
+    const groups = new Map<string, NonNullable<typeof device>["hardware"]>()
+    for (const g of device?.hardware ?? []) groups.set(g.kind, [...(groups.get(g.kind) ?? []), g])
+    return groups
+  }, [device])
+  const unitsByRevision = useMemo(() => {
+    const units = currentItemsQuery.data ?? []
+    const groups = new Map<string, typeof units>()
+    for (const unit of units) {
+      const key = unit.part.part_model_revision_id
+      const group = groups.get(key)
+      if (group) group.push(unit)
+      else groups.set(key, [unit])
+    }
+    return groups
+  }, [currentItemsQuery.data])
   const diffItems = diffQuery.data?.data.items ?? []
   const canMoveComponents = Boolean(metadataQuery.data?.data.capabilities.component_movement)
 
@@ -177,7 +210,7 @@ export default function DeviceAssetDetailPage() {
         title={device ? `${device.asset_code} · SN ${device.serial_number}` : "设备资产详情"}
         description={
           device
-            ? `制造商：${companyMap.get(device.manufacturer_id) ?? device.manufacturer_id} · 供应商：${companyMap.get(device.supplier_id) ?? device.supplier_id} · 当前配置版本 v${device.configuration_version}`
+            ? `${[device.manufacturer_name, device.model_name].filter(Boolean).join(" ") || "型号未记录"} · 供应商：${device.supplier_name || "未记录"}`
             : ""
         }
         badge={device ? <AssetStatusBadge state={device.lifecycle_state} /> : undefined}
@@ -210,14 +243,11 @@ export default function DeviceAssetDetailPage() {
         conflict={conflict}
         onDismiss={() => setConflict(null)}
         onReload={async () => {
-          setExpectedConfigVersion(undefined)
-          setConflict(null)
-          await Promise.all([
-            deviceQuery.refetch(),
-            currentSummaryQuery.refetch(),
-            currentItemsQuery.refetch(),
-            diffQuery.refetch(),
-          ])
+          const updated = await deviceQuery.refetch()
+          if (updated.isSuccess) {
+            setExpectedConfigVersion(updated.data.data.configuration_version)
+            setConflict(null)
+          }
         }}
       />
 
@@ -229,7 +259,9 @@ export default function DeviceAssetDetailPage() {
                 <CardDescription className="text-xs">当前保管位置</CardDescription>
                 <CardTitle className="text-sm font-medium">
                   {device.location?.path ||
-                    [device.location?.warehouse_name, device.location?.bin_name].filter(Boolean).join(" / ") ||
+                    [device.location?.warehouse_name, device.location?.bin_name]
+                      .filter(Boolean)
+                      .join(" / ") ||
                     device.current_custody_location_id}
                 </CardTitle>
               </CardHeader>
@@ -242,15 +274,39 @@ export default function DeviceAssetDetailPage() {
           <div className="col-span-12 md:col-span-4">
             <Card className="h-full">
               <CardHeader className="pb-2">
-                <CardDescription className="text-xs">来源验收单明细 / 基线记录</CardDescription>
+                <CardDescription className="text-xs">采购与验收</CardDescription>
                 <CardTitle className="text-xs font-mono">
-                  验收明细：{device.source_receipt_item_id}
+                  验收单：
+                  {can("receipts:read") && device.receipt_id ? (
+                    <button
+                      className="text-primary hover:underline"
+                      onClick={() => navigate(`/receipts/${device.receipt_id}`)}
+                    >
+                      {device.receipt_number}
+                    </button>
+                  ) : (
+                    device.receipt_number || "未记录"
+                  )}
                 </CardTitle>
               </CardHeader>
               <CardContent className="text-xs text-muted-foreground space-y-1">
                 <div>维保：{warrantyLabel(device.warranty)}</div>
-                {showCost && <div>采购单价：{cost.isError ? <Button variant="link" onClick={()=>cost.refetch()}>加载失败，重试</Button> : cost.isPending ? "读取中…" : formatYuan(cost.data.data.acquisition_cents)}</div>}
-                <div>原始型号名称：{original?.snapshot.name ?? "—"}</div>
+                {showCost && (
+                  <div>
+                    采购单价：
+                    {cost.isError ? (
+                      <Button variant="link" onClick={() => cost.refetch()}>
+                        加载失败，重试
+                      </Button>
+                    ) : cost.isPending ? (
+                      "读取中…"
+                    ) : (
+                      formatYuan(cost.data.data.acquisition_cents)
+                    )}
+                  </div>
+                )}
+                <div>订购配置：{device.configuration_name || "未记录"}</div>
+                <div>采购订单：{device.order_number || "未记录"}</div>
                 <div>入库验收时间：{formatDateTime(original?.accepted_at, "yyyy-MM-dd HH:mm")}</div>
               </CardContent>
             </Card>
@@ -265,20 +321,19 @@ export default function DeviceAssetDetailPage() {
                 </CardTitle>
               </CardHeader>
               <CardContent className="text-xs text-muted-foreground">
-                未分配槽位：{currentSummary?.unknown_slot_count ?? 0} 件 · 配置版本 v{currentSummary?.configuration_version ?? device.configuration_version}
+                未分配槽位：{currentSummary?.unknown_slot_count ?? 0} 件
               </CardContent>
             </Card>
           </div>
         </div>
       )}
 
-      <Tabs defaultValue="original" className="w-full">
+      <Tabs defaultValue="current" className="w-full">
         <TabsList className="flex-wrap h-auto">
-          <TabsTrigger value="original">
-            到货原始配置（验收基线 · 只读）
-          </TabsTrigger>
+          <TabsTrigger value="original">到货原始配置（验收基线 · 只读）</TabsTrigger>
           <TabsTrigger value="current">
-            当前配置（v{currentSummary?.configuration_version ?? device?.configuration_version ?? 1}）
+            当前配置（v{currentSummary?.configuration_version ?? device?.configuration_version ?? 1}
+            ）
           </TabsTrigger>
           <TabsTrigger value="diff">配置差异对比</TabsTrigger>
         </TabsList>
@@ -300,7 +355,8 @@ export default function DeviceAssetDetailPage() {
                     到货原始组件基线 ({original?.component_count ?? originalItems.length} 件)
                   </CardTitle>
                   <CardDescription className="text-xs">
-                    {original?.snapshot.manufacturer_name} · {original?.snapshot.name} · 基线动作 {original?.action_id}
+                    {original?.snapshot.manufacturer_name} · {original?.snapshot.name} · 基线动作{" "}
+                    {original?.action_id}
                   </CardDescription>
                 </div>
 
@@ -349,7 +405,10 @@ export default function DeviceAssetDetailPage() {
                           </span>
                           {includeCurrentIdentity && item.current_identity && (
                             <span className="text-primary">
-                              当前序列号：<span className="font-mono">{item.current_identity.serial_number ?? "仍待补"}</span>
+                              当前序列号：
+                              <span className="font-mono">
+                                {item.current_identity.serial_number ?? "仍待补"}
+                              </span>
                             </span>
                           )}
                         </div>
@@ -374,7 +433,9 @@ export default function DeviceAssetDetailPage() {
 
           <Card>
             <CardHeader className="pb-3">
-              <CardTitle className="text-base">验收照片凭证 ({original?.photos.length ?? 0})</CardTitle>
+              <CardTitle className="text-base">
+                验收照片凭证 ({original?.photos.length ?? 0})
+              </CardTitle>
               <CardDescription className="text-xs">验收归档后的原始照片附件</CardDescription>
             </CardHeader>
             <CardContent>
@@ -422,60 +483,99 @@ export default function DeviceAssetDetailPage() {
 
           <Card>
             <CardHeader className="pb-3">
-              <CardTitle className="text-base">当前机内配置明细 ({currentItems.length} 件)</CardTitle>
+              <CardTitle className="text-base">
+                当前装机配置（{currentSummary?.component_count ?? "—"} 件）
+              </CardTitle>
               <CardDescription className="text-xs">
-                配置版本 v{currentSummary?.configuration_version ?? device?.configuration_version} · 最近确认时间{" "}
-                {formatDateTime(currentSummary?.confirmed_at, "yyyy-MM-dd HH:mm")}
+                配置版本 v{currentSummary?.configuration_version ?? device?.configuration_version} ·
+                最近确认时间 {formatDateTime(currentSummary?.confirmed_at, "yyyy-MM-dd HH:mm")}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-2">
-              {currentItems.length === 0 ? (
-                <div className="rounded-lg border border-dashed p-6 text-center text-xs text-muted-foreground">
-                  当前无在位安装的组件
-                </div>
+              {deviceQuery.isError ? (
+                <Button variant="outline" onClick={() => deviceQuery.refetch()}>
+                  配置加载失败，重试
+                </Button>
+              ) : hardwareByKind.size === 0 ? (
+                <p>暂无在位组件记录</p>
               ) : (
-                currentItems.map((alloc, idx) => (
-                  <div
-                    key={alloc.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-xs"
-                  >
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Badge variant="outline" className="font-mono text-[11px]">
-                          #{idx + 1}
-                        </Badge>
-                        <span className="font-mono font-semibold">{alloc.part.internal_code}</span>
-                        <AssetStatusBadge state={alloc.part.quality_state} />
-                        {alloc.slot_key && (
-                          <Badge variant="outline" className="font-mono text-[11px]">
-                            当前槽位: {alloc.slot_key}
-                          </Badge>
-                        )}
-                      </div>
-                      <div className="text-[11px] text-muted-foreground flex flex-wrap items-center gap-3">
-                        <span>
-                          当前序列号：
-                          {alloc.part.serial_number ? (
-                            <span className="font-mono text-foreground">{alloc.part.serial_number}</span>
-                          ) : (
-                            <span className="text-amber-600 font-medium">待补录</span>
-                          )}
-                        </span>
-                        <span>记录时间：{formatDateTime(alloc.recorded_at, "yyyy-MM-dd HH:mm")}</span>
-                      </div>
-                    </div>
-
-                    {canReadComponents && (
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        onClick={() => navigate(`/assets/components/${alloc.part_item_id}`)}
+                Array.from(hardwareByKind, ([kind, groups]) => (
+                  <section key={kind} className="space-y-2">
+                    <h3 className="text-sm font-medium">{labelComponentKind(kind)}</h3>
+                    {groups.map((group) => (
+                      <details
+                        key={group.revision_id}
+                        className="rounded-lg border p-3"
+                        onToggle={(e) => {
+                          if (e.currentTarget.open) setShowUnitDetails(true)
+                        }}
                       >
-                        {alloc.part.serial_number ? "查看组件详情" : "前往补录 SN"}
-                        <ArrowRight className="ml-1 size-3.5" />
-                      </Button>
-                    )}
-                  </div>
+                        <summary className="cursor-pointer text-sm">
+                          {group.name} × {group.quantity} · {formatSpecSummary(group.spec)}
+                        </summary>
+                        {currentItemsQuery.isError ? (
+                          <Button variant="outline" onClick={() => currentItemsQuery.refetch()}>
+                            组件加载失败，重试
+                          </Button>
+                        ) : currentItemsQuery.isPending ? (
+                          <Spinner />
+                        ) : (
+                          (unitsByRevision.get(group.revision_id) ?? []).map((alloc, idx) => (
+                            <div
+                              key={alloc.id}
+                              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-xs"
+                            >
+                              <div className="space-y-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <Badge variant="outline" className="font-mono text-[11px]">
+                                    #{idx + 1}
+                                  </Badge>
+                                  <span className="font-mono font-semibold">
+                                    {alloc.part.internal_code}
+                                  </span>
+                                  <AssetStatusBadge state={alloc.part.quality_state} />
+                                  {alloc.slot_key && (
+                                    <Badge variant="outline" className="font-mono text-[11px]">
+                                      当前槽位: {alloc.slot_key}
+                                    </Badge>
+                                  )}
+                                </div>
+                                <div className="text-[11px] text-muted-foreground flex flex-wrap items-center gap-3">
+                                  <span>
+                                    当前序列号：
+                                    {alloc.part.serial_number ? (
+                                      <span className="font-mono text-foreground">
+                                        {alloc.part.serial_number}
+                                      </span>
+                                    ) : (
+                                      <span className="text-amber-600 font-medium">待补录</span>
+                                    )}
+                                  </span>
+                                  <span>
+                                    记录时间：
+                                    {formatDateTime(alloc.recorded_at, "yyyy-MM-dd HH:mm")}
+                                  </span>
+                                </div>
+                              </div>
+
+                              {canReadComponents && (
+                                <Button
+                                  size="xs"
+                                  variant="outline"
+                                  onClick={() =>
+                                    navigate(`/assets/components/${alloc.part_item_id}`)
+                                  }
+                                >
+                                  {alloc.part.serial_number ? "查看组件详情" : "前往补录 SN"}
+                                  <ArrowRight className="ml-1 size-3.5" />
+                                </Button>
+                              )}
+                            </div>
+                          ))
+                        )}
+                      </details>
+                    ))}
+                  </section>
                 ))
               )}
             </CardContent>
@@ -507,6 +607,18 @@ export default function DeviceAssetDetailPage() {
             </CardHeader>
 
             <CardContent className="space-y-2">
+              {original?.hardware && device?.hardware && (
+                <dl className="grid gap-3 rounded-lg bg-muted/40 p-3 text-sm sm:grid-cols-2">
+                  <div>
+                    <dt className="text-xs text-muted-foreground">验收时装机配置</dt>
+                    <dd>{hardwareSummary(original.hardware)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted-foreground">当前装机配置</dt>
+                    <dd>{hardwareSummary(device.hardware)}</dd>
+                  </div>
+                </dl>
+              )}
               {diffItems.length === 0 ? (
                 <div className="rounded-lg border border-dashed p-6 text-center text-xs text-muted-foreground">
                   当前筛选条件下无差异记录
@@ -521,7 +633,8 @@ export default function DeviceAssetDetailPage() {
                       <AssetStatusBadge state={row.change} />
                       <span className="font-mono">组件 ID: {row.part_item_id}</span>
                       <span className="text-muted-foreground">
-                        原始槽位：{row.original_slot_key ?? "未指定"} → 当前槽位：{row.current_slot_key ?? "未指定"}
+                        原始槽位：{row.original_slot_key ?? "未指定"} → 当前槽位：
+                        {row.current_slot_key ?? "未指定"}
                       </span>
                     </div>
                     {canReadComponents && (
@@ -544,7 +657,9 @@ export default function DeviceAssetDetailPage() {
       <Dialog open={Boolean(previewPhoto)} onOpenChange={(open) => !open && setPreviewPhoto(null)}>
         <DialogContent className="sm:max-w-3xl">
           <DialogHeader>
-            <DialogTitle className="text-sm truncate">{previewPhoto?.original_filename}</DialogTitle>
+            <DialogTitle className="text-sm truncate">
+              {previewPhoto?.original_filename}
+            </DialogTitle>
           </DialogHeader>
           {previewPhoto && (
             <div className="max-h-[75vh] overflow-auto flex items-center justify-center rounded-md bg-muted/30 p-2">
@@ -565,7 +680,9 @@ export default function DeviceAssetDetailPage() {
         recordLabel={device ? `${device.asset_code} (${device.serial_number})` : undefined}
         recordId={id}
         queryKey={(page) => queryKeys.assetDeviceHistory(id, page)}
-        fetchHistory={(targetId, params, signal) => assetsService.getDeviceHistory(targetId, params, signal)}
+        fetchHistory={(targetId, params, signal) =>
+          assetsService.getDeviceHistory(targetId, params, signal)
+        }
       />
     </div>
   )

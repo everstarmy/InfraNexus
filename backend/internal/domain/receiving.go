@@ -293,6 +293,35 @@ type AssetDevice struct {
 
 func (AssetDevice) TableName() string { return "ast_device" }
 
+// HardwareGroup describes installed units with the same published component revision.
+type HardwareGroup struct {
+	DeviceID   uuid.UUID                     `json:"-"`
+	RevisionID uuid.UUID                     `json:"revision_id"`
+	Kind       string                        `json:"kind"`
+	Name       string                        `json:"name"`
+	Quantity   int                           `json:"quantity"`
+	Spec       datatypes.JSONType[AssetSpec] `json:"spec"`
+}
+type DeviceLedgerInfo struct {
+	DeviceID          uuid.UUID       `json:"-"`
+	ManufacturerName  string          `json:"manufacturer_name"`
+	SupplierName      string          `json:"supplier_name"`
+	ModelName         string          `json:"model_name"`
+	ConfigurationName string          `json:"configuration_name"`
+	LocationPath      string          `json:"location_path"`
+	ReceiptID         uuid.UUID       `json:"receipt_id"`
+	ReceiptNumber     string          `json:"receipt_number"`
+	OrderNumber       string          `json:"order_number"`
+	ContractNumber    string          `json:"contract_number"`
+	AcceptedAt        *time.Time      `json:"accepted_at"`
+	Hardware          []HardwareGroup `gorm:"-" json:"hardware"`
+}
+
+type DeviceLedgerRepository interface {
+	OriginalHardware(context.Context, uuid.UUID) ([]HardwareGroup, error)
+	Info(context.Context, []uuid.UUID) (map[uuid.UUID]DeviceLedgerInfo, error)
+}
+
 type AssetPart struct {
 	SNRuleVersion int `gorm:"not null;default:1" json:"sn_rule_version"`
 	AssetRecord
@@ -476,6 +505,7 @@ type SupplyModelRepository interface {
 }
 
 type ReceivingRepositories struct {
+	DeviceLedger         DeviceLedgerRepository
 	Procurement          ProcurementRepository
 	OrderContracts       AssetRepository[OrderContract]
 	SupplyModels         SupplyModelRepository
@@ -570,6 +600,7 @@ type ReceivingCall struct {
 	Query                            map[string]string
 	File                             []byte
 	Filename                         string
+	CanReadCost                      bool
 	CanReadReceipt, CanReadDevice    bool
 }
 type ReceivingFile struct {

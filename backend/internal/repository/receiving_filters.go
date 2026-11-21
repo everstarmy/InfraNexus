@@ -31,6 +31,8 @@ func assetDerivedFilter(q *gorm.DB, table string, f domain.AssetFilter) (*gorm.D
 		switch f.Field {
 		case "device_model_id":
 			return q.Where("device_model_revision_id IN (SELECT id FROM ast_device_model_revision WHERE model_id = ?)", f.Value), true, nil
+		case "receipt_number":
+			return q.Where("source_receipt_item_id IN (SELECT i.id FROM ast_receipt_item i JOIN ast_receipt r ON r.id=i.receipt_id WHERE strpos(lower(r.number), lower(?)) > 0)", f.Value), true, nil
 		case "source_receipt_id":
 			return q.Where("source_receipt_item_id IN (SELECT id FROM ast_receipt_item WHERE receipt_id = ?)", f.Value), true, nil
 		case "warehouse_id":
@@ -38,6 +40,8 @@ func assetDerivedFilter(q *gorm.DB, table string, f domain.AssetFilter) (*gorm.D
 		}
 	case "part_item":
 		switch f.Field {
+		case "part_ids":
+			return q.Where("id IN ?", f.Value), true, nil
 		case "part_model_id":
 			return q.Where("part_model_revision_id IN (SELECT id FROM part_model_revision WHERE model_id = ?)", f.Value), true, nil
 		case "source_device_id":

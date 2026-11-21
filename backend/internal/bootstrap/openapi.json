@@ -6370,6 +6370,223 @@
           "contract",
           "order_version"
         ]
+      },
+      "ReceivingHardwareGroup": {
+        "type": "object",
+        "properties": {
+          "revision_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer"
+          },
+          "spec": {
+            "$ref": "#/components/schemas/ReceivingAssetSpec"
+          }
+        },
+        "required": [
+          "revision_id",
+          "kind",
+          "name",
+          "quantity",
+          "spec"
+        ]
+      },
+      "ReceivingDeviceLedgerInfo": {
+        "type": "object",
+        "properties": {
+          "manufacturer_name": {
+            "type": "string"
+          },
+          "supplier_name": {
+            "type": "string"
+          },
+          "model_name": {
+            "type": "string"
+          },
+          "configuration_name": {
+            "type": "string"
+          },
+          "location_path": {
+            "type": "string"
+          },
+          "receipt_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "receipt_number": {
+            "type": "string"
+          },
+          "order_number": {
+            "type": "string"
+          },
+          "contract_number": {
+            "type": "string"
+          },
+          "accepted_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "hardware": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivingHardwareGroup"
+            }
+          }
+        },
+        "required": [
+          "manufacturer_name",
+          "supplier_name",
+          "model_name",
+          "configuration_name",
+          "location_path",
+          "receipt_id",
+          "receipt_number",
+          "order_number",
+          "contract_number",
+          "accepted_at",
+          "hardware"
+        ]
+      },
+      "ReceivingdeviceLedgerRow": {
+        "type": "object",
+        "properties": {
+          "warranty": {
+            "$ref": "#/components/schemas/ReceivingWarrantyTerms"
+          },
+          "sn_rule_version": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "asset_code": {
+            "type": "string"
+          },
+          "device_model_revision_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "manufacturer_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "serial_number": {
+            "type": "string"
+          },
+          "supplier_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source_receipt_item_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lifecycle_state": {
+            "type": "string"
+          },
+          "current_custody_location_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "configuration_version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "manufacturer_name": {
+            "type": "string"
+          },
+          "supplier_name": {
+            "type": "string"
+          },
+          "model_name": {
+            "type": "string"
+          },
+          "configuration_name": {
+            "type": "string"
+          },
+          "location_path": {
+            "type": "string"
+          },
+          "receipt_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "receipt_number": {
+            "type": "string"
+          },
+          "order_number": {
+            "type": "string"
+          },
+          "contract_number": {
+            "type": "string"
+          },
+          "accepted_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "hardware": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivingHardwareGroup"
+            }
+          },
+          "purchase_price_cents": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          }
+        },
+        "required": [
+          "warranty",
+          "sn_rule_version",
+          "id",
+          "version",
+          "created_at",
+          "updated_at",
+          "asset_code",
+          "device_model_revision_id",
+          "manufacturer_id",
+          "serial_number",
+          "supplier_id",
+          "source_receipt_item_id",
+          "lifecycle_state",
+          "current_custody_location_id",
+          "configuration_version",
+          "manufacturer_name",
+          "supplier_name",
+          "model_name",
+          "configuration_name",
+          "location_path",
+          "receipt_id",
+          "receipt_number",
+          "order_number",
+          "contract_number",
+          "accepted_at",
+          "hardware"
+        ]
       }
     },
     "responses": {
@@ -30530,6 +30747,20 @@
             }
           },
           {
+            "name": "receipt_number",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_cost",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "search",
             "in": "query",
             "schema": {
@@ -30558,7 +30789,7 @@
                         "items": {
                           "type": "array",
                           "items": {
-                            "$ref": "#/components/schemas/ReceivingAssetDevice"
+                            "$ref": "#/components/schemas/ReceivingdeviceLedgerRow"
                           }
                         },
                         "total": {
@@ -30660,6 +30891,9 @@
                       "allOf": [
                         {
                           "$ref": "#/components/schemas/ReceivingAssetDevice"
+                        },
+                        {
+                          "$ref": "#/components/schemas/ReceivingDeviceLedgerInfo"
                         },
                         {
                           "type": "object",
@@ -30884,6 +31118,12 @@
                         {
                           "type": "object",
                           "properties": {
+                            "hardware": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/components/schemas/ReceivingHardwareGroup"
+                              }
+                            },
                             "component_count": {
                               "type": "integer"
                             },

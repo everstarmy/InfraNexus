@@ -99,7 +99,24 @@ func TestProcurementSubmissionCostAndDisclosure(t *testing.T) {
 	if device.Warranty.Months != 36 || device.Warranty.StartDate == nil || device.Warranty.EndDate == nil || device.Warranty.Provider != "Warranty service" {
 		t.Fatalf("missing warranty snapshot: %+v", device.Warranty)
 	}
+	ledger := receivingOK[domain.AssetRows[struct {
+		domain.DeviceLedgerInfo
+		Price *int64 `json:"purchase_price_cents"`
+	}]](t, f.app, "GET", "/assets/devices?include_cost=true&receipt_number="+rec.Number, manager, nil)
+	if len(ledger.Items) != 1 {
+		t.Fatalf("unexpected ledger: %+v", ledger)
+	}
+	row := ledger.Items[0]
+	if row.Price == nil || *row.Price != 0 || row.ReceiptID != rec.ID || row.OrderNumber != opened.Number || row.LocationPath != f.warehouse.Name || row.ModelName == "" || len(row.Hardware) != 1 || row.Hardware[0].Quantity != 16 {
+		t.Fatalf("incomplete device ledger: %+v", row)
+	}
 	assetPath := "/assets/devices/" + device.ID.String()
+	units := receivingOK[domain.AssetRows[struct {
+		Part domain.AssetPart `json:"part"`
+	}]](t, f.app, "GET", assetPath+"/current-configuration/items?page_size=100", f.token, nil)
+	if len(units.Items) != 16 || units.Items[0].Part.PartModelRevisionID != row.Hardware[0].RevisionID {
+		t.Fatalf("incorrect installed units: %+v", units)
+	}
 	cost := receivingOK[struct {
 		Cents *int64 `json:"acquisition_cents"`
 	}](t, f.app, "GET", assetPath+"/acquisition-cost", manager, nil)
@@ -123,10 +140,10 @@ func TestProcurementSubmissionCostAndDisclosure(t *testing.T) {
 	expectCode(t, assignRolePermissions(t, f.app, f.token, readerRole.ID, permissionIDs(t, f.container, codes...)), 200, response.CodeSuccess)
 	createLocalUser(t, f.app, f.token, "order-reader", map[string]any{"role_ids": []uuid.UUID{readerRole.ID}})
 	reader := tokenFor(t, f.app, "order-reader", "Str0ng!pass")
-	for _, endpoint := range []string{path + "/pricing", path + "/contracts", contractPath, assetPath + "/acquisition-cost", "/reports/supplier-procurement"} {
+	for _, endpoint := range []string{"/assets/devices?include_cost=true", path + "/pricing", path + "/contracts", contractPath, assetPath + "/acquisition-cost", "/reports/supplier-procurement"} {
 		expectCode(t, receivingRequest(t, f.app, "GET", endpoint, reader, "", nil), 403, response.CodePermissionDenied)
 	}
-	for _, endpoint := range []string{path, path + "/lines", path + "/history", assetPath} {
+	for _, endpoint := range []string{"/assets/devices", path, path + "/lines", path + "/history", assetPath} {
 		res := receivingRequest(t, f.app, "GET", endpoint, reader, "", nil)
 		expectCode(t, res, 200, response.CodeSuccess)
 		for _, field := range []string{"price_cents", "acquisition_cents", "total_cents", "contract.pdf"} {

@@ -5,11 +5,31 @@ import {
   type AssetActionDTO,
   type AssetLocation,
   type AssetSnapshotDTO,
+  type AssetSpec,
 } from "./receiving-metadata"
 import type { AssetAttachmentDTO, PlacementKind } from "./receipts"
 import type { Envelope, PageData } from "./types"
 
+export interface HardwareGroup {
+  revision_id: string
+  kind: string
+  name: string
+  quantity: number
+  spec: AssetSpec
+}
 export interface AssetDeviceDTO {
+  manufacturer_name: string
+  supplier_name: string
+  model_name: string
+  configuration_name: string
+  location_path: string
+  receipt_id: string
+  receipt_number: string
+  order_number: string
+  contract_number: string
+  accepted_at: string | null
+  hardware: HardwareGroup[]
+  purchase_price_cents?: number
   warranty?: Warranty
   id: string
   version: number
@@ -30,6 +50,7 @@ export interface AssetDeviceDTO {
 }
 
 export interface OriginalConfigurationDTO {
+  hardware: HardwareGroup[]
   id: string
   version: number
   created_at: string
@@ -132,6 +153,8 @@ export interface AssetPartDetailDTO extends AssetPartDTO {
 }
 
 export interface AssetDeviceListParams {
+  include_cost?: boolean
+  receipt_number?: string
   page?: number
   page_size?: number
   search?: string

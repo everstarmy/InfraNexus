@@ -55,6 +55,12 @@ func partDetails(ctx context.Context, r domain.ReceivingRepositories, p domain.A
 	return out, e
 }
 
+type deviceLedgerRow struct {
+	domain.AssetDevice
+	domain.DeviceLedgerInfo
+	PurchasePriceCents *int64 `json:"purchase_price_cents,omitempty"`
+}
+
 type currentConfigurationItem struct {
 	domain.PartAllocation
 	Part domain.AssetPart `json:"part"`
@@ -83,11 +89,31 @@ func (s *receivingService) asset(ctx context.Context, r domain.ReceivingReposito
 		return domain.ReceivingFile{Content: content, MIME: a.DetectedMIME}, nil
 	}
 	if op == "devices.list" {
-		q, e := assetFilterQuery(c, "manufacturer_id", "supplier_id", "lifecycle_state", "device_model_id", "warehouse_id", "source_receipt_id")
+		q, e := assetFilterQuery(c, "manufacturer_id", "supplier_id", "lifecycle_state", "device_model_id", "warehouse_id", "source_receipt_id", "receipt_number")
 		if e != nil {
 			return nil, e
 		}
-		return r.AssetDevices.List(ctx, q)
+		page, err := r.AssetDevices.List(ctx, q)
+		if err != nil {
+			return nil, err
+		}
+		ids := make([]uuid.UUID, len(page.Items))
+		for i, d := range page.Items {
+			ids[i] = d.ID
+		}
+		info, err := r.DeviceLedger.Info(ctx, ids)
+		if err != nil {
+			return nil, err
+		}
+		out := domain.AssetRows[deviceLedgerRow]{Items: make([]deviceLedgerRow, 0, len(ids)), Total: page.Total, Page: page.Page, PageSize: page.PageSize}
+		for _, d := range page.Items {
+			row := deviceLedgerRow{AssetDevice: d, DeviceLedgerInfo: info[d.ID]}
+			if c.CanReadCost {
+				row.PurchasePriceCents = d.AcquisitionCents
+			}
+			out.Items = append(out.Items, row)
+		}
+		return out, nil
 	}
 	if op == "components.list" {
 		q, e := assetFilterQuery(c, "part_model_id", "source_device_id", "current_device_id", "warehouse_id", "placement_kind", "serial_status")
@@ -193,12 +219,17 @@ func (s *receivingService) asset(ctx context.Context, r domain.ReceivingReposito
 	}
 	switch op {
 	case "devices.get":
+		info, err := r.DeviceLedger.Info(ctx, []uuid.UUID{d.ID})
+		if err != nil {
+			return nil, err
+		}
 		loc, e := assetLocationView(ctx, r, d.CurrentCustodyLocationID)
 		return struct {
 			domain.AssetDevice
+			domain.DeviceLedgerInfo
 			Location   *domain.AssetLocation `json:"location"`
 			BaselineID uuid.UUID             `json:"baseline_id"`
-		}{*d, loc, base.ID}, e
+		}{*d, info[d.ID], loc, base.ID}, e
 	case "devices.history":
 		q, e := assetPage(c)
 		if e != nil {
@@ -207,6 +238,10 @@ func (s *receivingService) asset(ctx context.Context, r domain.ReceivingReposito
 		q.Filters = []domain.AssetFilter{{Field: "device_history", Value: d.ID}}
 		return r.AssetActions.List(ctx, q)
 	case "devices.original.get":
+		hardware, err := r.DeviceLedger.OriginalHardware(ctx, base.ID)
+		if err != nil {
+			return nil, err
+		}
 		parts, e := r.ReceiptBaselineItems.List(ctx, assetQ("baseline_id", base.ID))
 		if e != nil {
 			return nil, e
@@ -214,9 +249,10 @@ func (s *receivingService) asset(ctx context.Context, r domain.ReceivingReposito
 		photos, e := r.AssetAttachments.List(ctx, assetQ("baseline_id", base.ID))
 		return struct {
 			domain.ReceiptBaseline
+			Hardware       []domain.HardwareGroup   `json:"hardware"`
 			ComponentCount int64                    `json:"component_count"`
 			Photos         []domain.AssetAttachment `json:"photos"`
-		}{*base, parts.Total, photos.Items}, e
+		}{*base, hardware, parts.Total, photos.Items}, e
 	case "devices.original.items.list":
 		q, e := assetPage(c)
 		if e != nil {
@@ -275,12 +311,27 @@ func (s *receivingService) asset(ctx context.Context, r domain.ReceivingReposito
 			}{d.ConfigurationVersion, p.Total, unknown, confirmed}, nil
 		}
 		out := domain.AssetRows[currentConfigurationItem]{Items: []currentConfigurationItem{}, Total: p.Total, Page: p.Page, PageSize: p.PageSize}
+		if len(p.Items) == 0 {
+			return out, nil
+		}
+		ids := make([]uuid.UUID, len(p.Items))
+		for i, v := range p.Items {
+			ids[i] = v.PartItemID
+		}
+		parts, err := r.AssetParts.List(ctx, assetQ("part_ids", ids))
+		if err != nil {
+			return nil, err
+		}
+		byID := make(map[uuid.UUID]domain.AssetPart, len(parts.Items))
+		for _, part := range parts.Items {
+			byID[part.ID] = part
+		}
 		for _, v := range p.Items {
-			part, e := r.AssetParts.Get(ctx, v.PartItemID, false)
-			if e != nil {
-				return nil, e
+			part, ok := byID[v.PartItemID]
+			if !ok {
+				return nil, assetErr("NOT_FOUND", "装机组件不存在")
 			}
-			out.Items = append(out.Items, currentConfigurationItem{PartAllocation: v, Part: *part})
+			out.Items = append(out.Items, currentConfigurationItem{PartAllocation: v, Part: part})
 		}
 		return out, nil
 	case "devices.diff":

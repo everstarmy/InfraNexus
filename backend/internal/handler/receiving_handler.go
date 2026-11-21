@@ -50,7 +50,8 @@ func RegisterReceivingRoutes(router fiber.Router, svc domain.ReceivingService, a
 			if e != nil {
 				return e
 			}
-			if route.Permission == "arrival-orders:pricing" || route.Permission == "arrival-orders:submit" || strings.HasPrefix(route.Permission, "arrival-orders:contract-") {
+			includeCost := route.Operation == "asset.devices.list" && c.Query("include_cost") == "true"
+			if includeCost || route.Permission == "arrival-orders:pricing" || route.Permission == "arrival-orders:submit" || strings.HasPrefix(route.Permission, "arrival-orders:contract-") {
 				p, err := currentPrincipal(c)
 				if err != nil {
 					return err
@@ -58,9 +59,18 @@ func RegisterReceivingRoutes(router fiber.Router, svc domain.ReceivingService, a
 				if !slices.Contains(p.Roles, domain.AdminRoleCode) && !slices.Contains(p.Roles, domain.OrderAdminRoleCode) {
 					return coreerrors.ErrPermissionDenied
 				}
+				if includeCost {
+					codes, admin, err := authz.EffectivePermissions(c.Context(), p.Roles)
+					if err != nil {
+						return err
+					}
+					if !admin && !slices.Contains(codes, domain.APIPermissionCode("GET", "/api/v1/assets/devices/:id/acquisition-cost")) {
+						return coreerrors.ErrPermissionDenied
+					}
+				}
 				c.Set("Cache-Control", "private, no-store")
 			}
-			call := domain.ReceivingCall{Operation: route.Operation, ActorID: actor, Key: strings.Clone(c.Get("Idempotency-Key")), Query: map[string]string{}}
+			call := domain.ReceivingCall{Operation: route.Operation, CanReadCost: includeCost, ActorID: actor, Key: strings.Clone(c.Get("Idempotency-Key")), Query: map[string]string{}}
 			for name, ptr := range map[string]*uuid.UUID{"id": &call.ID, "childID": &call.ChildID, "itemID": &call.ItemID, "componentID": &call.ComponentID} {
 				if raw := c.Params(name); raw != "" {
 					id, e := uuid.Parse(raw)
@@ -70,7 +80,7 @@ func RegisterReceivingRoutes(router fiber.Router, svc domain.ReceivingService, a
 					*ptr = id
 				}
 			}
-			for _, key := range []string{"page", "page_size", "search", "counterpart_ids", "selectable", "status", "state", "kind", "category", "manufacturer_id", "supplier_id", "purchase_batch_id", "device_model_id", "part_model_id", "source_device_id", "current_device_id", "warehouse_id", "lifecycle_state", "source_receipt_id", "serial_status", "placement_kind", "expected_version", "expected_configuration_version", "include_current_identity", "filter", "created_from", "created_to"} {
+			for _, key := range []string{"page", "page_size", "search", "counterpart_ids", "selectable", "status", "state", "kind", "category", "manufacturer_id", "supplier_id", "purchase_batch_id", "device_model_id", "part_model_id", "source_device_id", "current_device_id", "warehouse_id", "lifecycle_state", "source_receipt_id", "receipt_number", "serial_status", "placement_kind", "expected_version", "expected_configuration_version", "include_current_identity", "filter", "created_from", "created_to"} {
 				if v := c.Query(key); v != "" {
 					call.Query[key] = strings.Clone(v)
 				}

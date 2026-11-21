@@ -268,9 +268,9 @@ complete 只提交 `{expected_version:9}`，不让前端重复上传一整份已
 
 | 方法与路径 | 参数与返回 |
 | --- | --- |
-| GET `/assets/devices` | search（编号/SN）、device_model_id、manufacturer_id、supplier_id、warehouse_id、lifecycle_state、source_receipt_id；分页设备摘要 |
+| GET `/assets/devices` | search（编号/SN）、device_model_id、manufacturer_id、supplier_id、warehouse_id、lifecycle_state、source_receipt_id、receipt_number（验收单号片段）；分页返回型号、订购配置、当前位置、来源验收单与订单号、合同号、入库时间、维保及 hardware。hardware 按在位组件型号版本分组，每组含 kind、name、spec、quantity、revision_id。include_cost=true 仅允许具备采购价接口权限的系统管理员或订单管理员调用，返回 purchase_price_cents（人民币分，缺价省略，免费为 0）。默认响应省略单价。 |
 | GET `/assets/devices/:id` | 编号、SN、型号版本、状态、当前位置、来源订单/验收、version、configuration_version、组件数量汇总 |
-| GET `/assets/devices/:id/original-configuration` | 不可变基线头、验收时型号/位置快照、照片和组件总数；不内嵌全部明细 |
+| GET `/assets/devices/:id/original-configuration` | 不可变基线头、验收时型号/位置快照、照片、组件总数和验收时已安装的 hardware 规格汇总；不内嵌全部明细 |
 | GET `/assets/devices/:id/original-configuration/items` | 分页原始成员；含 part_item_id、serial_number_at_receipt、original_slot_key、snapshot；include_current_identity=true 可返回独立 current_identity，默认 false |
 | GET `/assets/devices/:id/current-configuration` | 当前配置摘要、configuration_version、confirmed_at、是否有未知槽位；不等同于实时采集结果 |
 | GET `/assets/devices/:id/current-configuration/items` | 分页有效安装成员；含 part_item_id、当前 SN、slot_key、型号版本、allocation_id |

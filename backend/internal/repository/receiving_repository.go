@@ -53,6 +53,7 @@ func (u *receivingUnitOfWork) Write(ctx context.Context, key string, fn func(dom
 }
 func receivingRepositories(db *gorm.DB) domain.ReceivingRepositories {
 	return domain.ReceivingRepositories{
+		DeviceLedger:         &deviceLedgerRepository{db},
 		Procurement:          &procurementRepository{db},
 		OrderContracts:       newAssetRepository[domain.OrderContract](db, "ast_order_contract"),
 		SupplyModels:         newSupplyModelRepository(db),

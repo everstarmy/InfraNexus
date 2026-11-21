@@ -1,5 +1,6 @@
+import { HardwareCell } from "./hardware-cell"
 import { useMemo, useState } from "react"
-import { useNavigate } from "react-router-dom"
+import { Link, useNavigate } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 import { Eye, HardDrive, History } from "lucide-react"
 import {
@@ -13,7 +14,6 @@ import { ManufacturerPicker, SupplierPicker } from "@/components/common/company-
 import { PageHeader } from "@/components/common/page-header"
 import {
   AssetStatusBadge,
-  useCompanyNames,
 } from "@/components/receiving/receiving-meta"
 import { ReceivingHistorySheet } from "@/components/receiving/receiving-history-sheet"
 import { Input } from "@/components/ui/input"
@@ -26,9 +26,16 @@ import { warehousesService } from "@/services/locations"
 import { deviceModelsService } from "@/services/receiving-models"
 import { useAuth } from "@/stores/auth-context"
 
+import { formatYuan, hasProcurementRole } from "@/lib/procurement"
+
 export default function DeviceAssetsPage() {
   const navigate = useNavigate()
-  const { can } = useAuth()
+  const { can, user } = useAuth()
+  const showCost =
+    hasProcurementRole(user) &&
+    can("arrival-orders:pricing") &&
+    can("api:GET:/api/v1/assets/devices/:id/acquisition-cost")
+  const canReadReceipt = can("receipts:read")
 
   const canRead = can("assets:devices:read")
   const canHistory = can("assets:devices:history")
@@ -40,11 +47,11 @@ export default function DeviceAssetsPage() {
   const [supplierFilter, setSupplierFilter] = useState("all")
   const [warehouseFilter, setWarehouseFilter] = useState("all")
   const [stateFilter, setStateFilter] = useState("all")
-  const [sourceReceiptId, setSourceReceiptId] = useState("")
+  const [receiptNumber, setReceiptNumber] = useState("")
   const [historyTarget, setHistoryTarget] = useState<AssetDeviceDTO | null>(null)
 
   const debouncedSearch = useDebouncedValue(search.trim(), 250)
-  const debouncedReceiptId = useDebouncedValue(sourceReceiptId.trim(), 250)
+  const debouncedReceiptNumber = useDebouncedValue(receiptNumber.trim(), 250)
 
   const deviceModelsQuery = useQuery({
     queryKey: queryKeys.deviceModels({ page: 1, page_size: 100 }),
@@ -68,7 +75,8 @@ export default function DeviceAssetsPage() {
       supplier_id: supplierFilter === "all" ? undefined : supplierFilter,
       warehouse_id: warehouseFilter === "all" ? undefined : warehouseFilter,
       lifecycle_state: stateFilter === "all" ? undefined : stateFilter,
-      source_receipt_id: debouncedReceiptId || undefined,
+      include_cost: showCost || undefined,
+      receipt_number: debouncedReceiptNumber || undefined,
       page: pagination.pageIndex + 1,
       page_size: pagination.pageSize,
     }),
@@ -79,7 +87,8 @@ export default function DeviceAssetsPage() {
       supplierFilter,
       warehouseFilter,
       stateFilter,
-      debouncedReceiptId,
+      debouncedReceiptNumber,
+      showCost,
       pagination,
     ],
   )
@@ -89,15 +98,6 @@ export default function DeviceAssetsPage() {
     queryFn: ({ signal }) => assetsService.listDevices(queryParams, signal),
     enabled: canRead,
   })
-
-  const companyIds = useMemo(() => {
-    const ids: string[] = []
-    for (const d of listQuery.data?.data.items ?? []) {
-      ids.push(d.manufacturer_id, d.supplier_id)
-    }
-    return ids
-  }, [listQuery.data])
-  const companyMap = useCompanyNames(companyIds, canRead)
 
   const columns = useMemo<ColumnDef<AssetDeviceDTO>[]>(
     () => [
@@ -121,34 +121,93 @@ export default function DeviceAssetsPage() {
         },
       },
       {
-        id: "manufacturer_supplier",
-        header: "制造商 / 供应商",
-        cell: ({ row }) => (
-          <div className="text-xs space-y-0.5">
-            <div>{companyMap.get(row.original.manufacturer_id) ?? row.original.manufacturer_id}</div>
-            <div className="text-[11px] text-muted-foreground">
-              供应：{companyMap.get(row.original.supplier_id) ?? row.original.supplier_id}
+        accessorKey: "model_name",
+        header: "设备型号",
+        cell: ({ row: { original: d } }) => (
+          <div>
+            {[d.manufacturer_name, d.model_name].filter(Boolean).join(" · ") || "未记录型号"}
+            <div className="text-xs text-muted-foreground">
+              {d.configuration_name && "订购配置：" + d.configuration_name}
             </div>
           </div>
         ),
       },
       {
+        id: "hardware",
+        header: "当前装机配置",
+        size: 180,
+        cell: ({ row }) => <HardwareCell hardware={row.original.hardware} />,
+      },
+      {
         accessorKey: "lifecycle_state",
-        header: "生命周期状态",
-        cell: ({ row }) => <AssetStatusBadge state={row.original.lifecycle_state} />,
-      },
-      {
-        accessorKey: "configuration_version",
-        header: "当前配置版本",
-        cell: ({ row }) => <span className="font-mono text-xs">v{row.original.configuration_version}</span>,
-      },
-      {
-        accessorKey: "created_at",
-        header: "入库时间",
-        cell: ({ row }) => (
-          <span className="text-xs text-muted-foreground">{formatDateTime(row.original.created_at)}</span>
+        header: "状态 / 当前位置",
+        cell: ({ row: { original: d } }) => (
+          <div>
+            <AssetStatusBadge state={d.lifecycle_state} />
+            <div className="text-xs text-muted-foreground">{d.location_path || "位置未登记"}</div>
+          </div>
         ),
       },
+      {
+        id: "warranty",
+        header: "维保状态",
+        cell: ({ row }) => {
+          const w = row.original.warranty
+          const today = new Date().toISOString().slice(0, 10)
+          if (!w?.end_date) return "未约定"
+          const status =
+            w.end_date < today ? "已到期" : w.start_date && w.start_date > today ? "待生效" : "在保"
+          return (
+            <div>
+              {status}
+              <div className="text-xs text-muted-foreground">{w.end_date} 到期</div>
+            </div>
+          )
+        },
+      },
+      {
+        accessorKey: "receipt_number",
+        header: "来源验收单 / 入库日期",
+        cell: ({ row: { original: d } }) => (
+          <div>
+            {canReadReceipt && d.receipt_id ? (
+              <Link className="text-primary hover:underline" to={`/receipts/${d.receipt_id}`}>
+                {d.receipt_number}
+              </Link>
+            ) : (
+              d.receipt_number || "未记录"
+            )}
+            <div className="text-xs text-muted-foreground">
+              {formatDateTime(d.accepted_at ?? d.created_at, "yyyy-MM-dd")}
+            </div>
+          </div>
+        ),
+      },
+      {
+        accessorKey: "supplier_name",
+        header: "供应商",
+        cell: ({ row }) => row.original.supplier_name || "未记录",
+      },
+      {
+        accessorKey: "order_number",
+        header: "采购订单号",
+        cell: ({ row }) => row.original.order_number || "未记录",
+      },
+      {
+        accessorKey: "contract_number",
+        header: "合同号",
+        cell: ({ row }) => row.original.contract_number || "未记录",
+      },
+      ...(showCost
+        ? [
+            {
+              accessorKey: "purchase_price_cents",
+              header: "含税采购单价",
+              cell: ({ row }: { row: { original: AssetDeviceDTO } }) =>
+                formatYuan(row.original.purchase_price_cents),
+            },
+          ]
+        : []),
       createActionsColumn<AssetDeviceDTO>({
         actions: (item) => [
           {
@@ -167,14 +226,14 @@ export default function DeviceAssetsPage() {
         ],
       }),
     ],
-    [canHistory, companyMap, navigate],
+    [canHistory, canReadReceipt, showCost, navigate],
   )
 
   return (
     <div className="table-workspace flex min-w-0 flex-col gap-2">
       <PageHeader
         title="设备资产台账"
-        description="查询已验收建账的实物设备，追溯来源到货单与验收基线、现场照片及配置变更差异。"
+        description="查询已验收建账的实物设备，追溯来源采购订单与验收基线、现场照片及配置变更差异。"
         icon={HardDrive}
       />
 
@@ -193,6 +252,23 @@ export default function DeviceAssetsPage() {
             mobileContent: true,
             pending: listQuery.isPlaceholderData,
             queryKey: JSON.stringify(queryParams),
+          }}
+          showViewOptions
+          columnLabels={{
+            asset_code: "资产编码 / 序列号",
+            model_name: "设备型号",
+            lifecycle_state: "状态 / 当前位置",
+            receipt_number: "来源验收单 / 入库日期",
+            supplier_name: "供应商",
+            order_number: "采购订单号",
+            contract_number: "合同号",
+            purchase_price_cents: "含税采购单价",
+          }}
+          initialColumnVisibility={{
+            supplier_name: false,
+            order_number: false,
+            contract_number: false,
+            purchase_price_cents: false,
           }}
           columns={columns}
           data={listQuery.data?.data.items ?? []}
@@ -289,10 +365,10 @@ export default function DeviceAssetsPage() {
 
               <Input
                 className="w-44"
-                placeholder="按来源验收单 ID 筛选..."
-                value={sourceReceiptId}
+                placeholder="输入验收单号筛选…"
+                value={receiptNumber}
                 onChange={(e) => {
-                  setSourceReceiptId(e.target.value)
+                  setReceiptNumber(e.target.value)
                   setPagination((p) => ({ ...p, pageIndex: 0 }))
                 }}
               />
@@ -305,7 +381,9 @@ export default function DeviceAssetsPage() {
         open={Boolean(historyTarget)}
         onOpenChange={(open) => !open && setHistoryTarget(null)}
         title="设备资产"
-        recordLabel={historyTarget ? `${historyTarget.asset_code} (${historyTarget.serial_number})` : undefined}
+        recordLabel={
+          historyTarget ? `${historyTarget.asset_code} (${historyTarget.serial_number})` : undefined
+        }
         recordId={historyTarget?.id}
         queryKey={(page) => queryKeys.assetDeviceHistory(historyTarget?.id ?? "", page)}
         fetchHistory={(id, params, signal) => assetsService.getDeviceHistory(id, params, signal)}

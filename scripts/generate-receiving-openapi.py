@@ -200,9 +200,9 @@ def result(op):
     if op.startswith(('receipt.items.','receipt.components.','receipt.photos.')): return ref('receiptWriteResult')
     if op.startswith('receipt.'):
         return page(ref('receiptView')) if op.endswith('.list') else ref('receiptView') if op.endswith('.get') else ref('Receipt')
-    if op == 'asset.devices.list': return page(ref('AssetDevice'))
-    if op == 'asset.devices.get': return {'allOf':[ref('AssetDevice'),obj({'location':ref('AssetLocation'),'baseline_id':uuid})]}
-    if op == 'asset.devices.original.get': return {'allOf':[ref('ReceiptBaseline'),obj({'component_count':{'type':'integer'},'photos':{'type':'array','items':ref('AssetAttachment')}})]}
+    if op == 'asset.devices.list': return page(ref('deviceLedgerRow'))
+    if op == 'asset.devices.get': return {'allOf':[ref('AssetDevice'),ref('DeviceLedgerInfo'),obj({'location':ref('AssetLocation'),'baseline_id':uuid})]}
+    if op == 'asset.devices.original.get': return {'allOf':[ref('ReceiptBaseline'),obj({'hardware':{'type':'array','items':ref('HardwareGroup')},'component_count':{'type':'integer'},'photos':{'type':'array','items':ref('AssetAttachment')}})]}
     if op == 'asset.devices.original.items.list': return page({'allOf':[ref('ReceiptBaselineItem'),obj({'current_identity':ref('AssetPart')})]})
     if op == 'asset.devices.current.get': return obj({'configuration_version':version,'component_count':{'type':'integer'},'unknown_slot_count':{'type':'integer'},'confirmed_at':{'type':'string','format':'date-time'}})
     if op == 'asset.devices.current.items.list': return page(ref('currentConfigurationItem'))
@@ -232,7 +232,7 @@ for method, path, op, permission in routes:
         elif op=='procurement.spend.list': filters=['supplier_id','created_from','created_to']
         elif op=='order.list': filters=['state','supplier_id','search','created_from','created_to']
         elif op=='receipt.list': filters=['state','purchase_batch_id','search','created_from','created_to']
-        elif op=='asset.devices.list': filters=['manufacturer_id','supplier_id','lifecycle_state','device_model_id','warehouse_id','source_receipt_id','search']
+        elif op=='asset.devices.list': filters=['manufacturer_id','supplier_id','lifecycle_state','device_model_id','warehouse_id','source_receipt_id','receipt_number','include_cost','search']
         elif op=='asset.components.list': filters=['part_model_id','source_device_id','current_device_id','warehouse_id','placement_kind','serial_status','search']
         elif op=='receipt.components.list': filters=['serial_status','kind','placement_kind']
         elif op=='model.device.revisions.compatible.list': filters=['kind','search']
@@ -242,7 +242,7 @@ for method, path, op, permission in routes:
         if op=='asset.devices.diff': filters+=['filter']
         if op=='asset.devices.original.items.list': filters+=['include_current_identity']
         revision_filters = {'status': {'type':'integer','enum':[1,2]}, 'selectable': {'type':'boolean'}} if op=='model.device.revisions.list' or op.startswith('supply.') else {}
-        params += [{'name':name,'in':'query','schema':revision_filters.get(name, uuid if name.endswith('_id') else {'type':'string'})} for name in filters]
+        params += [{'name':name,'in':'query','schema':revision_filters.get(name, {'type':'boolean'} if name=='include_cost' else uuid if name.endswith('_id') else {'type':'string'})} for name in filters]
     envelope=obj({'code':{'type':'integer','example':200000},'message':{'type':'string'},'data':result(op),'request_id':{'type':'string'},'timestamp':{'type':'integer','format':'int64'}}, ['code','message','data','request_id','timestamp'])
     operation={'tags':['到货验收与实物资产'],'summary':op,'operationId':op.replace('.','_'),'x-required-api-permission':'api:'+method+':'+re.sub(r'{(\w+)}',r':\1',path),'x-button-permission':permission,'parameters':params,'responses':{'200':{'description':'成功','content':{'application/json':{'schema':envelope}}}}}
     for status in ('400','401','403','404','409','500','503'):

@@ -471,6 +471,16 @@ func TestReceivingConfigurationHistorySurvivesFutureMovement(t *testing.T) {
 	}); e != nil {
 		t.Fatal(e)
 	}
+	ledger := receivingOK[domain.AssetRows[domain.DeviceLedgerInfo]](t, f.app, "GET", "/assets/devices?receipt_number="+b.Number, f.token, nil)
+	if len(ledger.Items) != 1 || len(ledger.Items[0].Hardware) != 1 || ledger.Items[0].Hardware[0].Quantity != 8 {
+		t.Fatalf("ended installations counted as current: %+v", ledger)
+	}
+	snapshot := receivingOK[struct {
+		Hardware []domain.HardwareGroup `json:"hardware"`
+	}](t, f.app, "GET", "/assets/devices/"+devices[1].ID.String()+"/original-configuration", f.token, nil)
+	if len(snapshot.Hardware) != 1 || snapshot.Hardware[0].Quantity != 16 {
+		t.Fatalf("original configuration changed: %+v", snapshot.Hardware)
+	}
 	var afterRows []domain.ReceiptBaselineItem
 	if e = f.container.DB.Order("id").Find(&afterRows, "baseline_id = ?", base.ID).Error; e != nil {
 		t.Fatal(e)
