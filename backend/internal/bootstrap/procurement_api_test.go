@@ -5,11 +5,100 @@ import (
 	"io"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/datatypes"
+	"gorm.io/gorm"
+
 	"infranexus/internal/core/response"
 	"infranexus/internal/domain"
 )
+
+func TestProcurementMigrationPreservesOpenOrderAndAllowsReceiving(t *testing.T) {
+	var order domain.ArrivalOrder
+	var line domain.ArrivalLine
+	container, app, _ := setupTestAppWithMigrationFixture(t, true, func(db *gorm.DB) {
+		migrateTestDatabaseThrough(t, db, migrationSupplierDeviceModels)
+		actor := domain.User{ID: uuid.New(), Username: "legacy-buyer", Password: "test-only"}
+		supplier := domain.Company{ID: uuid.New(), Type: domain.CompanyBoth, Name: "Legacy supplier", Status: 1, Version: 1}
+		physical := datatypes.NewJSONType(domain.DevicePhysicalSpec{
+			MountingType: "rack", HeightU: new(2), Spec: domain.AssetSpec{SchemaVersion: 1},
+		})
+		model := domain.CatalogModel{ID: uuid.New(), ManufacturerID: supplier.ID, ModelName: "LEGACY-SRV", Name: "Legacy server",
+			NormalizedKey: "legacy-srv", Status: 1, Category: "server", PhysicalSpec: &physical}
+		openedAt := time.Now().UTC().Truncate(time.Second)
+		revision := domain.CatalogRevision{ID: uuid.New(), ModelID: model.ID, Name: "Base", Status: 1,
+			RevisionNo: 1, State: "published", PublishedAt: &openedAt, PublishedBy: &actor.ID,
+			Spec: datatypes.NewJSONType(domain.AssetSpec{SchemaVersion: 1})}
+		for _, record := range []any{&actor, &supplier, &model, &revision} {
+			if err := db.Create(record).Error; err != nil {
+				t.Fatalf("create legacy %T: %v", record, err)
+			}
+		}
+		order = domain.ArrivalOrder{ID: uuid.New(), Number: "LEGACY-ORDER-01", Name: "Legacy open order",
+			SupplierID: supplier.ID, CreatedBy: actor.ID, State: "draft"}
+		line = domain.ArrivalLine{ID: uuid.New(), PurchaseBatchID: order.ID, LineNo: 1,
+			DeviceModelRevisionID: revision.ID, PlannedQuantity: 1}
+		for _, record := range []any{&order, &line} {
+			if err := db.Create(record).Error; err != nil {
+				t.Fatalf("create legacy %T: %v", record, err)
+			}
+		}
+		if err := db.Model(&order).Updates(map[string]any{"state": "open", "opened_at": openedAt}).Error; err != nil {
+			t.Fatal(err)
+		}
+		// Replayed historical AutoMigrate calls use today's Go models. Remove the
+		// newer columns to match a database actually created before procurement.
+		if err := db.Exec(`
+ALTER TABLE ast_purchase_batch DROP COLUMN IF EXISTS contract_no,
+ DROP COLUMN IF EXISTS submitted_contract_id, DROP COLUMN IF EXISTS submitted_by;
+ALTER TABLE ast_purchase_line DROP COLUMN IF EXISTS unit_price_cents,
+ DROP COLUMN IF EXISTS warranty_months, DROP COLUMN IF EXISTS warranty_start_date,
+ DROP COLUMN IF EXISTS warranty_end_date, DROP COLUMN IF EXISTS warranty_provider;
+ALTER TABLE ast_device DROP COLUMN IF EXISTS acquisition_cents,
+ DROP COLUMN IF EXISTS warranty_months, DROP COLUMN IF EXISTS warranty_start_date,
+ DROP COLUMN IF EXISTS warranty_end_date, DROP COLUMN IF EXISTS warranty_provider;
+`).Error; err != nil {
+			t.Fatal(err)
+		}
+	})
+	token := adminToken(t, app)
+	orderPath := "/arrival-orders/" + order.ID.String()
+	upgraded := receivingOK[domain.ArrivalOrder](t, app, "GET", orderPath, token, nil)
+	if upgraded.Number != order.Number || upgraded.State != "open" || upgraded.ContractNo != nil || upgraded.SubmittedContractID != nil {
+		t.Fatalf("legacy order changed on upgrade: %+v", upgraded)
+	}
+	pricing := receivingOK[struct {
+		Total    *int64 `json:"total_cents"`
+		Unpriced int    `json:"unpriced_lines"`
+	}](t, app, "GET", orderPath+"/pricing", token, nil)
+	if pricing.Total != nil || pricing.Unpriced != 1 {
+		t.Fatalf("legacy pricing should remain unknown: %+v", pricing)
+	}
+	center := createTestLocation(t, app, token, "datacenter", "Legacy receiving center", nil,
+		map[string]any{"address": "test", "contact": map[string]any{"name": "test"}})
+	warehouse := managedCreate[domain.Warehouse](t, app, token, "/api/v1/locations/warehouses",
+		map[string]any{"name": "Legacy receiving warehouse", "datacenter_id": center.UID})
+	f := receivingFixture{app: app, token: token, order: upgraded, line: line, warehouse: warehouse}
+	receipt, item := f.draft(t, "LEGACY-SERVER-01")
+	result := receivingOK[domain.ReceiptResult](t, app, "POST", "/receipts/"+receipt.ID.String()+"/complete", token,
+		map[string]any{"expected_version": receipt.Version})
+	if result.AcceptedDeviceCount != 1 {
+		t.Fatalf("legacy receipt failed to create a device: %+v", result)
+	}
+	var device domain.AssetDevice
+	if err := container.DB.First(&device, "source_receipt_item_id = ?", item.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if device.AcquisitionCents != nil {
+		t.Fatalf("legacy device should have unknown acquisition cost: %+v", device.AcquisitionCents)
+	}
+	completed := receivingOK[domain.ArrivalOrder](t, app, "GET", orderPath, token, nil)
+	if completed.State != "completed" {
+		t.Fatalf("fully received legacy order has state %q", completed.State)
+	}
+}
 
 func TestProcurementSubmissionCostAndDisclosure(t *testing.T) {
 	f := newReceivingFixture(t, 3)

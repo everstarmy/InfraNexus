@@ -33,18 +33,10 @@ import { formatDateTime } from "@/lib/format"
 import { queryKeys } from "@/lib/query-keys"
 import { assetsService, type ConfigurationDiffKind } from "@/services/assets"
 import { attachmentContentUrl, type AssetAttachmentDTO } from "@/services/receipts"
-import type { Envelope, PageData } from "@/services/types"
+import { fetchAllPages } from "@/lib/fetch-all-pages"
 import { useAuth } from "@/stores/auth-context"
 
 const DETAIL_PAGE_SIZE = 100
-
-async function fetchAllPages<T>(load: (page: number) => Promise<Envelope<PageData<T>>>): Promise<T[]> {
-  const first = await load(1)
-  const pageCount = Math.max(0, Math.ceil(first.data.total / DETAIL_PAGE_SIZE) - 1)
-  if (pageCount === 0) return first.data.items
-  const rest = await Promise.all(Array.from({ length: pageCount }, (_, i) => load(i + 2)))
-  return [first, ...rest].flatMap((result) => result.data.items)
-}
 
 export default function DeviceAssetDetailPage() {
   const { id = "" } = useParams<{ id: string }>()

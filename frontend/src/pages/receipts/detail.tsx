@@ -33,6 +33,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { getErrorMessage, getReceivingError, isVersionConflict, type ReceiptIssueDTO } from "@/lib/api-error"
+import { fetchAllPages } from "@/lib/fetch-all-pages"
 import { formatDateTime } from "@/lib/format"
 import { notify } from "@/lib/notify"
 import { queryKeys } from "@/lib/query-keys"
@@ -46,6 +47,7 @@ import { ReceiptComponentsPanel } from "./components/receipt-components-panel"
 import { ReceiptPhotosPanel } from "./components/receipt-photos-panel"
 import { ReceiptPreviewPanel } from "./components/receipt-preview-panel"
 import { ReceiptResultView } from "./components/receipt-result-view"
+import { compareReceiptConfiguration } from "./configuration-comparison"
 
 function toLocalDateTimeInput(iso?: string | null): string {
   const date = iso ? new Date(iso) : new Date()
@@ -180,45 +182,20 @@ export default function ReceiptDetailPage() {
     }
   }, [selectedItem, itemDirty])
 
-  // Query selected item's full component counts to show planned vs actual configuration delta clearly
   const selectedItemAllComponentsQuery = useQuery({
     queryKey: ["receiving", "receipts", "item-diff-check", id, selectedItemId],
-    queryFn: ({ signal }) => receiptsService.listComponents(id, selectedItemId!, { page: 1, page_size: 100 }, signal),
+    queryFn: ({ signal }) => fetchAllPages((page) =>
+      receiptsService.listComponents(id, selectedItemId!, { page, page_size: 100 }, signal),
+    ),
     enabled: canRead && Boolean(id && selectedItemId),
   })
 
+  const expectedComponents = selectedItem && lineMap.get(selectedItem.purchase_line_id)?.expected_components
+  const receivedComponents = selectedItemAllComponentsQuery.data
   const configComparison = useMemo(() => {
-    if (!selectedItem) return { hasDiff: false, plannedTotal: 0, actualTotal: 0, rows: [] as Array<{ label: string; planned: number; actual: number }> }
-    const line = lineMap.get(selectedItem.purchase_line_id)
-    const plannedMap = new Map<string, number>()
-    for (const exp of line?.expected_components ?? []) {
-      plannedMap.set(exp.part_model_revision_id, (plannedMap.get(exp.part_model_revision_id) ?? 0) + exp.quantity)
-    }
-    const actualMap = new Map<string, number>()
-    for (const act of selectedItemAllComponentsQuery.data?.data.items ?? []) {
-      if (act.initial_placement === "installed") {
-        actualMap.set(act.part_model_revision_id, (actualMap.get(act.part_model_revision_id) ?? 0) + 1)
-      }
-    }
-    const keys = new Set([...plannedMap.keys(), ...actualMap.keys()])
-    let plannedTotal = 0
-    let actualTotal = 0
-    let hasDiff = false
-    const rows: Array<{ label: string; planned: number; actual: number }> = []
-    for (const key of keys) {
-      const p = plannedMap.get(key) ?? 0
-      const a = actualMap.get(key) ?? 0
-      plannedTotal += p
-      actualTotal += a
-      if (p !== a) hasDiff = true
-      rows.push({
-        label: componentRevMap.get(key) ?? key,
-        planned: p,
-        actual: a,
-      })
-    }
-    return { hasDiff, plannedTotal, actualTotal, rows }
-  }, [selectedItem, lineMap, selectedItemAllComponentsQuery.data, componentRevMap])
+    if (!expectedComponents || !receivedComponents) return null
+    return compareReceiptConfiguration(expectedComponents, receivedComponents)
+  }, [expectedComponents, receivedComponents])
 
   const refreshReceipt = async () => {
     await Promise.all([
@@ -396,7 +373,6 @@ export default function ReceiptDetailPage() {
         conflict={conflict}
         onDismiss={() => setConflict(null)}
         onReload={async () => {
-          setItemDirty(false)
           await refreshReceipt()
           setConflict(null)
         }}
@@ -509,9 +485,11 @@ export default function ReceiptDetailPage() {
 
             {receipt.state === "draft" && (
               <ReceiptPreviewPanel
+                key={receipt.id}
                 receiptId={receipt.id}
                 receiptVersion={receipt.version}
                 canComplete={allowComplete}
+                hasUnsavedItemChanges={itemDirty || saveItemMutation.isPending}
                 onLocateIssue={handleLocateIssue}
                 onCompleted={refreshReceipt}
                 onVersionConflict={(err) => handleVersionConflict(err)}
@@ -632,15 +610,15 @@ export default function ReceiptDetailPage() {
                       />
                     </div>
 
-                    {configComparison.rows.length > 0 && (
+                    {configComparison && configComparison.rows.length > 0 && (
                       <div className="rounded-lg border bg-muted/20 p-3 space-y-2 text-xs">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="font-medium">
-                            计划配置 vs 本台实收安装组件对照（计划共 {configComparison.plannedTotal} 件 / 实收安装 {configComparison.actualTotal} 件）
+                            计划与实收配置（计划 {configComparison.plannedTotal} 件 / 实收 {configComparison.receivedTotal} 件）
                           </span>
                           {configComparison.hasDiff ? (
                             <Badge variant="destructive" className="font-normal">
-                              存在配置数量差异 · 须填写差异原因
+                              数量或安装状态有差异 · 须填写差异原因
                             </Badge>
                           ) : (
                             <Badge variant="outline" className="font-normal text-emerald-600 border-emerald-500/40">
@@ -649,14 +627,14 @@ export default function ReceiptDetailPage() {
                           )}
                         </div>
                         <div className="grid grid-cols-12 gap-2">
-                          {configComparison.rows.map((r, i) => (
+                          {configComparison.rows.map((row) => (
                             <div
-                              key={i}
+                              key={row.revisionId}
                               className="col-span-12 sm:col-span-6 flex items-center justify-between rounded border bg-background px-2.5 py-1.5"
                             >
-                              <span className="truncate pr-2">{r.label}</span>
-                              <span className={cn("font-mono shrink-0", r.planned !== r.actual && "text-amber-600 font-semibold")}>
-                                计划 {r.planned} / 实收 {r.actual}
+                              <span className="truncate pr-2">{componentRevMap.get(row.revisionId) ?? row.revisionId}</span>
+                              <span className={cn("font-mono shrink-0", (row.planned !== row.installed || row.stored > 0) && "text-amber-600 font-semibold")}>
+                                计划 {row.planned} / 装机 {row.installed}{row.stored > 0 && ` / 散件 ${row.stored}`}
                               </span>
                             </div>
                           ))}
@@ -667,7 +645,7 @@ export default function ReceiptDetailPage() {
                     <div className="grid grid-cols-12 gap-3">
                       <div className="col-span-12 sm:col-span-6 space-y-1.5">
                         <Label htmlFor="field-difference_reason" className="text-xs">
-                          配置差异原因 {configComparison.hasDiff && itemForm.inspection_result === "pass" ? "*" : "（有差异时必填）"}
+                          配置差异原因 {configComparison?.hasDiff && itemForm.inspection_result === "pass" ? "*" : "（有差异时必填）"}
                         </Label>
                         <Textarea
                           id="field-difference_reason"

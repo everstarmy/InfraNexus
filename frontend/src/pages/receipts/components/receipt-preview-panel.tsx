@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { AlertCircle, AlertTriangle, CheckCircle2, FileSearch, RefreshCw, Send } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -18,6 +18,7 @@ export function ReceiptPreviewPanel({
   receiptId,
   receiptVersion,
   canComplete,
+  hasUnsavedItemChanges,
   onLocateIssue,
   onCompleted,
   onVersionConflict,
@@ -26,33 +27,28 @@ export function ReceiptPreviewPanel({
   receiptId: string
   receiptVersion: number
   canComplete: boolean
+  hasUnsavedItemChanges: boolean
   onLocateIssue: (issue: ReceiptIssueDTO) => void
-  onCompleted: () => void
+  onCompleted: () => Promise<void>
   onVersionConflict: (err: unknown) => void
   onQueryLatestState: () => Promise<void>
 }) {
   const [previewing, setPreviewing] = useState(false)
   const [completing, setCompleting] = useState(false)
-  const [previewData, setPreviewData] = useState<ReceiptPreviewDTO | null>(null)
+  const [previewResult, setPreviewResult] = useState<ReceiptPreviewDTO | null>(null)
   const [pendingCommit, setPendingCommit] = useState<{
     key: string
     expectedVersion: number
     errorMessage: string
   } | null>(null)
 
-  useEffect(() => {
-    // Clear stale precheck summary when receipt version advances.
-    if (previewData && previewData.checked_version !== receiptVersion) {
-      setPreviewData(null)
-    }
-    setPendingCommit(null)
-  }, [receiptVersion, previewData])
+  const previewData = previewResult?.checked_version === receiptVersion ? previewResult : null
 
   const runPreview = async () => {
     setPreviewing(true)
     try {
       const res = await receiptsService.preview(receiptId, receiptVersion)
-      setPreviewData(res.data)
+      setPreviewResult(res.data)
       if (res.data.can_complete) {
         notify.success("预检通过，可确认完成整单验收")
       } else {
@@ -60,7 +56,7 @@ export function ReceiptPreviewPanel({
       }
     } catch (err) {
       if (isVersionConflict(err)) {
-        setPreviewData(null)
+        setPreviewResult(null)
         onVersionConflict(err)
         return
       }
@@ -78,7 +74,7 @@ export function ReceiptPreviewPanel({
       notify.success(
         `验收完成：生成 ${res.data.accepted_device_count} 台设备与 ${res.data.created_part_count} 件组件资产`,
       )
-      onCompleted()
+      await onCompleted()
     } catch (err) {
       if (isVersionConflict(err)) {
         setPendingCommit(null)
@@ -110,18 +106,20 @@ export function ReceiptPreviewPanel({
           <div>
             <CardTitle className="text-base">提交预检与整单确认</CardTitle>
             <CardDescription className="text-xs">
-              提交前先校验每台设备序列号、图片凭证、数量差异原因及组件安装关系；组件序列号为空时会给出可提交提示。
+              {hasUnsavedItemChanges
+                ? "当前台次有未保存的修改，请先保存本台信息。"
+                : "预检会校验设备序列号、图片凭证、配置差异原因及组件安装状态。组件序列号可后补。"}
             </CardDescription>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" size="sm" variant="outline" disabled={previewing} onClick={runPreview}>
+            <Button type="button" size="sm" variant="outline" disabled={previewing || completing || hasUnsavedItemChanges} onClick={runPreview}>
               <FileSearch className="mr-1.5 size-4" />
               {previewing ? "预检中..." : "执行预检"}
             </Button>
             <Button
               type="button"
               size="sm"
-              disabled={completing || (previewData !== null && !previewData.can_complete)}
+              disabled={previewing || completing || Boolean(pendingCommit) || hasUnsavedItemChanges || previewData?.can_complete === false}
               onClick={() => executeComplete(createIdempotencyKey("complete"), receiptVersion)}
             >
               <Send className="mr-1.5 size-4" />

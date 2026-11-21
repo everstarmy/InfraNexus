@@ -269,19 +269,7 @@ func TestLDAPTaskMigrationPreservesLegacySyncRows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The prior platform migration already created users. Later migrations
-	// may legitimately reference it even though this test exercises LDAP data.
-	if err := db.AutoMigrate(&domain.SchemaMigration{}, &legacyBootstrapUser{}, &legacyLDAPConfig{}, &legacyLDAPSyncLog{}); err != nil {
-		t.Fatal(err)
-	}
-	for _, previous := range migrations {
-		if previous.version == migrationLDAPRecoverableTasks {
-			break
-		}
-		if err := db.Create(&domain.SchemaMigration{Version: previous.version}).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
+	migrateTestDatabaseThrough(t, db, migrationAuthorizationOutboxRetry)
 	config := legacyLDAPConfig{
 		Name: "Legacy directory", Type: domain.DirectoryTypeLDAP, Domain: "legacy.example.test",
 		ServerHost: "ldap.example.test", Port: 636, BaseDN: "DC=example,DC=test",
@@ -314,6 +302,22 @@ func TestLDAPTaskMigrationPreservesLegacySyncRows(t *testing.T) {
 	if !db.Migrator().HasTable(&domain.LDAPSyncPlanSnapshot{}) || !db.Migrator().HasIndex(&domain.LDAPSyncLog{}, "uidx_ldap_sync_idempotency") {
 		t.Fatal("PostgreSQL LDAP plan snapshot or idempotency index missing after upgrade")
 	}
+}
+
+func migrateTestDatabaseThrough(t *testing.T, db *gorm.DB, version string) {
+	t.Helper()
+	if err := db.AutoMigrate(&domain.SchemaMigration{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, previous := range migrations {
+		if err := applyMigration(db, previous); err != nil {
+			t.Fatalf("apply prerequisite migration %s: %v", previous.version, err)
+		}
+		if previous.version == version {
+			return
+		}
+	}
+	t.Fatalf("unknown prerequisite migration %s", version)
 }
 
 func TestIdentityIsScopedByDomainAndEmptyEmailsCoexist(t *testing.T) {

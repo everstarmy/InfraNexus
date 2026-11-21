@@ -12,6 +12,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 
 	"infranexus/internal/config"
 	"infranexus/internal/core/response"
@@ -28,6 +29,12 @@ func setupTestApp(t *testing.T) (*AppContainer, *fiber.App, func()) {
 }
 
 func setupTestAppWithAdmin(t *testing.T, initializeAdmin bool) (*AppContainer, *fiber.App, func()) {
+	t.Helper()
+	return setupTestAppWithMigrationFixture(t, initializeAdmin, nil)
+}
+
+func setupTestAppWithMigrationFixture(t *testing.T, initializeAdmin bool, beforeMigrate func(*gorm.DB)) (*AppContainer, *fiber.App, func()) {
+	t.Helper()
 	cfg := &config.Config{
 		App: config.AppConfig{
 			Name:  "InfraNexus-Test",
@@ -67,6 +74,9 @@ func setupTestAppWithAdmin(t *testing.T, initializeAdmin bool) (*AppContainer, *
 	cleanup := sync.OnceFunc(container.Close)
 	t.Cleanup(cleanup)
 
+	if beforeMigrate != nil {
+		beforeMigrate(container.DB)
+	}
 	// 迁移数据库
 	if err := Migrate(container.DB); err != nil {
 		t.Fatalf("Migrate failed: %v", err)
