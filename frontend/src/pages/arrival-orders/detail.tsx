@@ -1,3 +1,4 @@
+import { QuickStation } from "@/pages/receipts/quick-station"
 import { OrderCommercial } from "./commercial"
 import { WarrantyFields, validWarranty } from "@/components/receiving/warranty-fields"
 import { hasProcurementRole, warrantyLabel } from "@/lib/procurement"
@@ -90,6 +91,7 @@ export default function ArrivalOrderDetailPage() {
   const confirm = useConfirm()
   const { can, user } = useAuth()
 
+  const [quickOpen, setQuickOpen] = useState(false)
   const canRead = can("arrival-orders:read")
   const canUpdate = can("arrival-orders:update")
   const canClose = can("arrival-orders:close")
@@ -314,6 +316,9 @@ export default function ArrivalOrderDetailPage() {
                 操作历史
               </Button>
             )}
+            {order && order.state !== "draft" && canReadReceipts && (
+              <Button size="sm" variant="outline" onClick={() => setQuickOpen(!quickOpen)}>快捷收货</Button>
+            )}
             {allowReceive && (
               <Button size="sm" disabled={launchReceiptMutation.isPending} onClick={() => launchReceiptMutation.mutate()}>
                 <ClipboardCheck className="mr-1.5 size-4" />
@@ -336,6 +341,9 @@ export default function ArrivalOrderDetailPage() {
         }
       />
 
+      {quickOpen && order && user && (
+        <QuickStation key={user.id + id} order={id} operator={user.id} accepting={order.state === "open"} lines={lines} names={deviceRevMap} />
+      )}
       <VersionConflictAlert
         conflict={conflict}
         onDismiss={() => setConflict(null)}

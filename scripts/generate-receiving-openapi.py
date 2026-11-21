@@ -94,6 +94,10 @@ def selected(name, fields, required):
 
 
 def request(op):
+    if op=='quick.scans.batch': return ref('quickBatchScan')
+    if op=='quick.scan': return ref('quickScan')
+    if op=='quick.submit': return obj({'items':{'type':'array','minItems':1,'maxItems':50,'items':ref('quickSelection')}}, ['items'])
+    if op=='quick.photo': return obj({'file':{'type':'string','format':'binary'}}, ['file'])
     if op in ('order.submit','order.open'):
         line = obj({'line_id': uuid, 'unit_price_cents': {'type':'integer','format':'int64','minimum':0,'maximum':900000000}}, ['line_id','unit_price_cents'])
         return obj({'expected_version': version,'prices':{'type':'array','minItems':1,'maxItems':1000,'items':line}}, ['expected_version','prices'])
@@ -156,6 +160,10 @@ def page(item):
 
 
 def result(op):
+    if op=='quick.items.list': return page(ref('QuickItem'))
+    if op=='quick.scans.batch': return {'type':'integer'}
+    if op=='quick.submit': return ref('ReceiptResult')
+    if op.startswith('quick.'): return ref('QuickItem')
     if op=='order.pricing.get': return ref('orderPricingView')
     if op=='order.contracts.list': return page(ref('OrderContract'))
     if op=='order.contracts.create': return ref('uploadedContract')
@@ -230,6 +238,7 @@ for method, path, op, permission in routes:
         elif op.startswith('supply.'): filters=['status','search','counterpart_ids']
         elif op=='order.selectable-models.list': filters=['search']
         elif op=='procurement.spend.list': filters=['supplier_id','created_from','created_to']
+        elif op=='quick.items.list': filters=['search','state']
         elif op=='order.list': filters=['state','supplier_id','search','created_from','created_to']
         elif op=='receipt.list': filters=['state','purchase_batch_id','search','created_from','created_to']
         elif op=='asset.devices.list': filters=['manufacturer_id','supplier_id','lifecycle_state','device_model_id','warehouse_id','source_receipt_id','receipt_number','include_cost','search']
@@ -248,7 +257,7 @@ for method, path, op, permission in routes:
     for status in ('400','401','403','404','409','500','503'):
         operation['responses'][status]={'$ref':'#/components/responses/Error'+status}
     if method not in ('GET','DELETE'):
-        content='multipart/form-data' if op in ('receipt.photos.create','order.contracts.create') else 'application/json'
+        content='multipart/form-data' if op in ('receipt.photos.create','order.contracts.create','quick.photo') else 'application/json'
         operation['requestBody']={'required':True,'content':{content:{'schema':request(op)}}}
     if op=='asset.attachments.content':
         operation['responses']['200']['content']={'image/png':{'schema':{'type':'string','format':'binary'}},'image/jpeg':{'schema':{'type':'string','format':'binary'}}}

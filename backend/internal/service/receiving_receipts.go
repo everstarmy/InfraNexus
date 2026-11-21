@@ -279,28 +279,12 @@ func (s *receivingService) receipt(ctx context.Context, r domain.ReceivingReposi
 			return nil, e
 		}
 		item := domain.ReceiptItem{ReceiptID: rec.ID, PurchaseLineID: line.ID, DeviceModelRevisionID: line.DeviceModelRevisionID, SerialNumber: sn, NormalizedSN: norm, InspectionResult: "pending"}
-		if e = r.ReceiptItems.Create(ctx, &item); e != nil {
-			return nil, e
-		}
-		plans, e := assetAll(ctx, r.ArrivalComponents, "purchase_line_id", line.ID)
-		if e != nil {
-			return nil, e
-		}
 		count, e := receiptComponentCount(ctx, r, rec.ID)
 		if e != nil {
 			return nil, e
 		}
-		for _, p := range plans {
-			count += p.Quantity
-			if count > 4096 {
-				return nil, assetErr("LIMIT_EXCEEDED", "单批组件数量超限")
-			}
-			for range p.Quantity {
-				v := domain.ReceiptComponent{ReceiptItemID: item.ID, PartModelRevisionID: p.PartModelRevisionID, InitialPlacement: "installed"}
-				if e = r.ReceiptComponents.Create(ctx, &v); e != nil {
-					return nil, e
-				}
-			}
+		if e = createPlannedReceiptItem(ctx, r, &item, &count); e != nil {
+			return nil, e
 		}
 		if e = receiptBump(ctx, r, rec); e != nil {
 			return nil, e
@@ -606,6 +590,33 @@ func receiptUniqueSN(ctx context.Context, r domain.ReceivingRepositories, items 
 		}
 		if other.ManufacturerID == m.ManufacturerID {
 			return assetErr("SERIAL_CONFLICT", "该设备序列号已在本验收单中")
+		}
+	}
+	return nil
+}
+
+// createPlannedReceiptItem expands the ordered components once for this device.
+// A batch carries its running component count through the enclosing transaction.
+func createPlannedReceiptItem(ctx context.Context, r domain.ReceivingRepositories, item *domain.ReceiptItem, count *int) error {
+	plans, err := assetAll(ctx, r.ArrivalComponents, "purchase_line_id", item.PurchaseLineID)
+	if err != nil {
+		return err
+	}
+	for _, p := range plans {
+		*count += p.Quantity
+		if *count > 4096 {
+			return assetErr("LIMIT_EXCEEDED", "单批组件数量超限")
+		}
+	}
+	if err = r.ReceiptItems.Create(ctx, item); err != nil {
+		return err
+	}
+	for _, p := range plans {
+		for range p.Quantity {
+			component := domain.ReceiptComponent{ReceiptItemID: item.ID, PartModelRevisionID: p.PartModelRevisionID, InitialPlacement: "installed"}
+			if err = r.ReceiptComponents.Create(ctx, &component); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

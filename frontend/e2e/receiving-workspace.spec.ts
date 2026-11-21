@@ -324,3 +324,30 @@ test("供应商金额按提交日期查询并精确展示跨订单汇总",async(
   await filtered
   await expect(page.getByText("测试供货商")).toBeVisible()
 })
+
+for (const width of [360, 390]) {
+  test(`快捷收货号段和长 SN 适配 ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 })
+    await mockReceiving(page)
+    const ok = (data: unknown) => ({ json: { code: 200000, message: "ok", data } })
+    await page.route("**/api/v1/arrival-orders/order", route =>
+      route.fulfill(ok({ id: "order", number: "PO1", state: "open", version: 1, name: "测试订单" })),
+    )
+    const serial = "X".repeat(128)
+    await page.route("**/receiving-jobs/order/items?**", route =>
+      route.fulfill(ok({ page: 1, page_size: 100, total: 1, items: [
+        { id: "device", line_id: "line", version: 1, serial_number: serial, photo_count: 1, receipt_id: null },
+      ] })),
+    )
+    await page.goto("/arrival-orders/order")
+    await page.getByRole("button", { name: "快捷收货" }).click()
+    await page.getByRole("button", { name: "连续号段" }).click()
+    await expect(page.getByLabel("结束 SN")).toBeVisible()
+    await page.getByRole("button", { name: "选择补拍" }).click()
+    const camera = page.locator('input[capture="environment"]')
+    await expect(camera).toBeInViewport()
+    await expect(camera).toBeEnabled()
+    const station = page.locator("section").filter({ has: camera }).last()
+    expect(await station.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  })
+}

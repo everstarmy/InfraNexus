@@ -89,9 +89,9 @@ func RegisterReceivingRoutes(router fiber.Router, svc domain.ReceivingService, a
 			if requireKey && call.Key == "" {
 				return coreerrors.ErrParamInvalid.WithMessage("请提供 Idempotency-Key")
 			}
-			if route.Operation == "receipt.photos.create" || route.Operation == "order.contracts.create" {
+			if route.Operation == "quick.photo" || route.Operation == "receipt.photos.create" || route.Operation == "order.contracts.create" {
 				v, e := strconv.ParseInt(c.FormValue("expected_version"), 10, 64)
-				if e != nil || v < 1 {
+				if route.Operation != "quick.photo" && (e != nil || v < 1) {
 					return coreerrors.ErrParamInvalid.WithMessage("缺少 expected_version")
 				}
 				raw, e := json.Marshal(struct {

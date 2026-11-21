@@ -504,7 +504,34 @@ type SupplyModelRepository interface {
 	ListViews(context.Context, AssetQuery, uuid.UUID, bool) (AssetRows[SupplyModelView], error)
 }
 
+type QuickItem struct {
+	AssetRecord
+	OrderID        uuid.UUID  `json:"order_id"`
+	LineID         uuid.UUID  `json:"line_id"`
+	ManufacturerID uuid.UUID  `json:"manufacturer_id"`
+	SerialNumber   string     `json:"serial_number"`
+	NormalizedSN   string     `json:"-"`
+	LocationID     uuid.UUID  `json:"location_id"`
+	OperatorID     uuid.UUID  `json:"operator_id"`
+	PhotoCount     int        `json:"photo_count"`
+	ReceiptID      *uuid.UUID `json:"receipt_id"`
+}
+type QuickPhoto struct {
+	AssetRecord
+	ItemID     uuid.UUID
+	Filename   string
+	MIME       string
+	SHA256     string
+	OperatorID uuid.UUID
+	Content    []byte `json:"-"`
+}
+type QuickEvidenceRepository interface {
+	Transfer(context.Context, uuid.UUID, uuid.UUID, int) error
+}
 type ReceivingRepositories struct {
+	QuickEvidence        QuickEvidenceRepository
+	QuickItems           AssetRepository[QuickItem]
+	QuickPhotos          AssetRepository[QuickPhoto]
 	DeviceLedger         DeviceLedgerRepository
 	Procurement          ProcurementRepository
 	OrderContracts       AssetRepository[OrderContract]

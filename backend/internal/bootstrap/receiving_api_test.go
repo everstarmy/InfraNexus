@@ -160,40 +160,11 @@ func (f receivingFixture) addDraftItem(t *testing.T, rec domain.Receipt, sn stri
 	}](t, f.app, "POST", "/receipts/"+rec.ID.String()+"/items", f.token, map[string]any{"expected_version": rec.Version, "purchase_line_id": f.line.ID, "serial_number": sn, "configuration_source": "order"})
 	item := created.Item
 	rec.Version = created.ReceiptVersion
-	body := bytes.Buffer{}
-	w := multipart.NewWriter(&body)
-	if e := w.WriteField("expected_version", strconv.FormatInt(rec.Version, 10)); e != nil {
-		t.Fatal(e)
-	}
-	part, e := w.CreateFormFile("file", "evidence.png")
-	if e != nil {
-		t.Fatal(e)
-	}
-	img := image.NewRGBA(image.Rect(0, 0, 2, 2))
-	img.Set(0, 0, color.White)
-	if e = png.Encode(part, img); e != nil {
-		t.Fatal(e)
-	}
-	if e = w.Close(); e != nil {
-		t.Fatal(e)
-	}
-	req := httptest.NewRequest("POST", "/api/v1/receipts/"+rec.ID.String()+"/items/"+item.ID.String()+"/photos", &body)
-	req.Header.Set("Content-Type", w.FormDataContentType())
-	req.Header.Set("Authorization", f.token)
-	req.Header.Set("Idempotency-Key", uuid.NewString())
-	res, e := f.app.Test(req)
-	if e != nil {
-		t.Fatal(e)
-	}
-	defer res.Body.Close()
-	raw, e := io.ReadAll(res.Body)
-	if e != nil {
-		t.Fatal(e)
-	}
+	raw := f.uploadPhoto(t, "/receipts/"+rec.ID.String()+"/items/"+item.ID.String()+"/photos", rec.Version)
 	var uploaded response.Envelope[struct {
 		ReceiptVersion int64 `json:"receipt_version"`
 	}]
-	if e = json.Unmarshal(raw, &uploaded); e != nil || res.StatusCode != 200 {
+	if e := json.Unmarshal(raw, &uploaded); e != nil {
 		t.Fatalf("upload: %v %s", e, raw)
 	}
 	rec.Version = uploaded.Data.ReceiptVersion
@@ -580,4 +551,100 @@ func TestReceivingUsesActualComponentQuantity(t *testing.T) {
 	if err := f.container.DB.Model(&domain.ReceiptBaselineItem{}).Count(&baselineCount).Error; err != nil || baselineCount != 8 {
 		t.Fatalf("baseline count=%d error=%v", baselineCount, err)
 	}
+}
+
+func (f receivingFixture) uploadPhoto(t *testing.T, path string, version int64) []byte {
+	t.Helper()
+	body := bytes.Buffer{}
+	w := multipart.NewWriter(&body)
+	if e := w.WriteField("expected_version", strconv.FormatInt(version, 10)); e != nil {
+		t.Fatal(e)
+	}
+	part, e := w.CreateFormFile("file", "evidence.png")
+	if e != nil {
+		t.Fatal(e)
+	}
+	img := image.NewRGBA(image.Rect(0, 0, 2, 2))
+	img.Set(0, 0, color.White)
+	if e = png.Encode(part, img); e != nil {
+		t.Fatal(e)
+	}
+	if e = w.Close(); e != nil {
+		t.Fatal(e)
+	}
+	req := httptest.NewRequest("POST", "/api/v1"+path, &body)
+	req.Header.Set("Content-Type", w.FormDataContentType())
+	req.Header.Set("Authorization", f.token)
+	req.Header.Set("Idempotency-Key", uuid.NewString())
+	res, e := f.app.Test(req)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer res.Body.Close()
+	raw, e := io.ReadAll(res.Body)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if res.StatusCode != 200 {
+		t.Fatalf("upload failed: %s", raw)
+	}
+	return raw
+}
+
+func TestQuickReceivingRollbackAndReplay(t *testing.T) {
+	f := newReceivingFixture(t, 2)
+	path := "/receiving-jobs/" + f.order.ID.String()
+	scan := map[string]any{"serial_number": "QUICK-001", "line_id": f.line.ID, "location": map[string]any{"warehouse_id": f.warehouse.ID}}
+	item := receivingOK[domain.QuickItem](t, f.app, "POST", path+"/scans", f.token, scan)
+	again := receivingOK[domain.QuickItem](t, f.app, "POST", path+"/scans", f.token, scan)
+	if again.ID != item.ID {
+		t.Fatal("duplicate scan created another device")
+	}
+	body := map[string]any{"items": []any{map[string]any{"id": item.ID, "version": item.Version}}}
+	if res := receivingRequest(t, f.app, "POST", path+"/submit", f.token, uuid.NewString(), body); res.Status != 409 {
+		t.Fatalf("expected missing evidence conflict: %+v", res)
+	}
+	root := path + "/items/" + item.ID.String()
+	raw := f.uploadPhoto(t, root+"/photos", 0)
+	var uploaded response.Envelope[domain.QuickItem]
+	if err := json.Unmarshal(raw, &uploaded); err != nil || uploaded.Data.PhotoCount != 1 {
+		t.Fatalf("unexpected photo result: %s", raw)
+	}
+	body["items"] = []any{map[string]any{"id": item.ID, "version": uploaded.Data.Version}}
+	key := uuid.NewString()
+	for range 2 {
+		res := receivingRequest(t, f.app, "POST", path+"/submit", f.token, key, body)
+		expectCode(t, res, 200, response.CodeSuccess)
+		if result := decode[domain.ReceiptResult](t, res.Data); result.AcceptedDeviceCount != 1 || result.CreatedPartCount != 16 {
+			t.Fatalf("unexpected result %+v", result)
+		}
+	}
+	var photos, receipts int64
+	if err := f.container.DB.Table("core_attachment").Where("baseline_id IS NOT NULL").Count(&photos).Error; err != nil || photos != 1 {
+		t.Fatalf("baseline photos %d error %v", photos, err)
+	}
+	if err := f.container.DB.Table("ast_receipt").Count(&receipts).Error; err != nil || receipts != 1 {
+		t.Fatalf("receipts %d error %v", receipts, err)
+	}
+}
+
+func TestQuickBatchRegistration(t *testing.T) {
+	f := newReceivingFixture(t, 1200)
+	path := "/receiving-jobs/" + f.order.ID.String()
+	for start := 0; start < 1200; start += 100 {
+		sn := make([]string, 100)
+		for i := range sn {
+			sn[i] = "BULK-" + strconv.Itoa(10000+start+i)
+		}
+		body := map[string]any{"serial_numbers": sn, "line_id": f.line.ID, "location": map[string]any{"warehouse_id": f.warehouse.ID}}
+		if n := receivingOK[int](t, f.app, "POST", path+"/scans/batch", f.token, body); n != 100 {
+			t.Fatalf("registered %d items", n)
+		}
+	}
+	list := receivingOK[response.PageData[domain.QuickItem]](t, f.app, "GET", path+"/items?page=12&page_size=100&state=pending", f.token, nil)
+	if list.Total != 1200 || len(list.Items) != 100 {
+		t.Fatalf("total %d, last page %d", list.Total, len(list.Items))
+	}
+	item := list.Items[0]
+	receivingOK[domain.QuickItem](t, f.app, "DELETE", path+"/items/"+item.ID.String()+"?expected_version="+strconv.FormatInt(item.Version, 10), f.token, nil)
 }

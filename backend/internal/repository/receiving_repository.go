@@ -53,6 +53,9 @@ func (u *receivingUnitOfWork) Write(ctx context.Context, key string, fn func(dom
 }
 func receivingRepositories(db *gorm.DB) domain.ReceivingRepositories {
 	return domain.ReceivingRepositories{
+		QuickEvidence:        &quickEvidenceRepository{db},
+		QuickItems:           newAssetRepository[domain.QuickItem](db, "ast_quick_item"),
+		QuickPhotos:          newAssetRepository[domain.QuickPhoto](db, "ast_quick_photo"),
 		DeviceLedger:         &deviceLedgerRepository{db},
 		Procurement:          &procurementRepository{db},
 		OrderContracts:       newAssetRepository[domain.OrderContract](db, "ast_order_contract"),
@@ -211,4 +214,19 @@ func (r *assetRepository[T]) Save(ctx context.Context, in *T) error {
 }
 func (r *assetRepository[T]) Delete(ctx context.Context, id uuid.UUID) error {
 	return r.db.WithContext(ctx).Table(r.table).Where("id = ?", id).Delete(new(T)).Error
+}
+
+type quickEvidenceRepository struct{ db *gorm.DB }
+
+func (r *quickEvidenceRepository) Transfer(ctx context.Context, item, receiptItem uuid.UUID, expected int) error {
+	result := r.db.WithContext(ctx).Exec(`WITH moved AS (DELETE FROM ast_quick_photo WHERE item_id=? RETURNING *)
+INSERT INTO core_attachment(id,version,created_at,updated_at,receipt_item_id,original_filename,detected_mime,size_bytes,sha256,content,uploaded_by)
+SELECT id,1,created_at,updated_at,?,filename,mime,octet_length(content),sha256,content,operator_id FROM moved`, item, receiptItem)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != int64(expected) {
+		return fmt.Errorf("quick receipt evidence count mismatch")
+	}
+	return nil
 }

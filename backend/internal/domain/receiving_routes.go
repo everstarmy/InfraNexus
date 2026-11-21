@@ -5,6 +5,12 @@ type ReceivingRoute struct{ Method, Path, Operation, Permission string }
 
 func ReceivingRoutes() []ReceivingRoute {
 	return []ReceivingRoute{
+		{Method: "GET", Path: "/receiving-jobs/:id/items", Operation: "quick.items.list", Permission: "receipts:read"},
+		{Method: "POST", Path: "/receiving-jobs/:id/scans/batch", Operation: "quick.scans.batch", Permission: "receipts:update"},
+		{Method: "POST", Path: "/receiving-jobs/:id/scans", Operation: "quick.scan", Permission: "receipts:update"},
+		{Method: "POST", Path: "/receiving-jobs/:id/items/:itemID/photos", Operation: "quick.photo", Permission: "receipts:evidence"},
+		{Method: "DELETE", Path: "/receiving-jobs/:id/items/:itemID", Operation: "quick.discard", Permission: "receipts:update"},
+		{Method: "POST", Path: "/receiving-jobs/:id/submit", Operation: "quick.submit", Permission: "receipts:complete"},
 		{Method: "POST", Path: "/arrival-orders/:id/submit", Operation: "order.submit", Permission: "arrival-orders:submit"},
 		{Method: "GET", Path: "/arrival-orders/:id/pricing", Operation: "order.pricing.get", Permission: "arrival-orders:pricing"},
 		{Method: "GET", Path: "/arrival-orders/:id/contracts", Operation: "order.contracts.list", Permission: "arrival-orders:contract-read"},

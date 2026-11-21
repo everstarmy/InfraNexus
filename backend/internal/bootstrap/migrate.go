@@ -42,6 +42,7 @@ var migrations = []migration{
 	{version: migrationReceivingRevisionOptions, apply: migrateReceivingRevisionOptions},
 	{version: migrationSupplierDeviceModels, apply: migrateSupplierDeviceModels},
 	{version: "20261120_v16_procurement", apply: migrateProcurement},
+	{version: "20261121_v17_quick_receiving", apply: migrateQuickReceiving},
 }
 
 var legacyIndexes = []legacyIndex{
