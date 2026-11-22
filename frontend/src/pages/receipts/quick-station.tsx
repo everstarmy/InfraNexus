@@ -1,41 +1,55 @@
-import { useCallback, useEffect, useRef, useState } from "react"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useEffect, useRef, useState } from "react"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "react-router-dom"
+import { ScanBarcode } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { NativeSelect } from "@/components/ui/native-select"
 import { AssetLocationPicker } from "@/components/receiving/asset-location-picker"
+import { ReasonPromptDialog } from "@/components/receiving/reason-dialog"
 import { useConfirm } from "@/components/common/confirm-dialog"
-import { getErrorMessage, getErrorStatus } from "@/lib/api-error"
+import { getErrorMessage } from "@/lib/api-error"
 import { fetchAllPages } from "@/lib/fetch-all-pages"
 import { notify } from "@/lib/notify"
 import { queryKeys } from "@/lib/query-keys"
-import type { ArrivalLineDTO } from "@/services/arrival-orders"
+import type { ArrivalLineDTO, ArrivalOrderState } from "@/services/arrival-orders"
 import { createIdempotencyKey, type AssetLocationInput } from "@/services/receiving-metadata"
 import {
   matchReceivingPhotos,
   discardQuickItem,
-  openStation,
-  queueOperation,
   quickItems,
-  sendQuickEntry,
+  quickProgress,
+  queuedPhotoTargets,
+  QUICK_RECEIVING_REFRESH_MS,
   splitQuickSubmission,
   serialRange,
   type PhotoTarget,
   type QueueEntry,
+  type QuickItem,
+  type QuickItemState,
+  selectionOf,
+  transferQuickItem,
 } from "@/services/quick-receiving"
 import { useAuth } from "@/stores/auth-context"
+import { CameraReceivingDialog } from "./camera-receiving-dialog"
+import { QuickReceivingFailures, QuickReceivingResults } from "./quick-receiving-feedback"
+import { QuickReceivingProgressPanel } from "./quick-receiving-progress"
+import { useQuickReceivingQueue, type QuickQueueFailure } from "./use-quick-receiving-queue"
+
+type QuickView = "" | Exclude<QuickItemState, "pending"> | "failed"
 
 export function QuickStation({
   order,
   operator,
-  accepting,
+  orderState,
+  orderVersion,
   lines,
   names,
 }: {
   order: string
   operator: string
-  accepting: boolean
+  orderState: ArrivalOrderState
+  orderVersion: number
   lines: ArrivalLineDTO[]
   names: Map<string, string>
 }) {
@@ -44,133 +58,112 @@ export function QuickStation({
   const confirm = useConfirm()
   const [lineId, setLine] = useState("")
   const [location, setLocation] = useState<AssetLocationInput | null>(null)
+  const [cameraScope, setCameraScope] = useState<{
+    line: string
+    lineName: string
+    location: AssetLocationInput
+  } | null>(null)
   const [sn, setSN] = useState("")
   const [rangeEnd, setRangeEnd] = useState("")
   const [rangeMode, setRangeMode] = useState(false)
   const [excluded, setExcluded] = useState(new Set<string>())
-  const [failed, setFailed] = useState<{ key: IDBValidKey; message: string }[]>([])
   const [active, setActive] = useState<PhotoTarget | null>(null)
-  const [db, setDB] = useState<IDBDatabase | null>(null)
-  const [pending, setPending] = useState(0)
-  const [error, setError] = useState("")
   const [search, setSearch] = useState("")
+  const [filterLine, setFilterLine] = useState("")
+  const [filterOperator, setFilterOperator] = useState("")
+  const [view, setView] = useState<QuickView>("")
   const [page, setPage] = useState(1)
   const [busy, setBusy] = useState(false)
+  const [preparing, setPreparing] = useState(false)
+  const [transfer, setTransfer] = useState<{ item: QuickItem; key: string } | null>(null)
   const input = useRef<HTMLInputElement>(null)
-  const running = useRef(false)
-  const mounted = useRef(true)
   const photoSection = useRef<HTMLDivElement>(null)
   const photoTarget = useRef<PhotoTarget | null>(null)
-  const list = useQuery({
-    queryKey: ["quick-items", order, page, search],
-    queryFn: ({ signal }) => quickItems(order, page, search, false, signal),
-    refetchInterval: 5000,
+  const deviceFilters = useRef<HTMLDivElement>(null)
+  const {
+    db,
+    pending,
+    submitting,
+    failures,
+    error,
+    recentReceipts,
+    enqueue,
+    sync,
+    getFailedEntry,
+    resolveFailure,
+  } = useQuickReceivingQueue(order, operator)
+  const progress = useQuery({
+    queryKey: queryKeys.quickReceivingProgress(order),
+    queryFn: ({ signal }) => quickProgress(order, signal),
+    refetchInterval: QUICK_RECEIVING_REFRESH_MS,
+    staleTime: 0,
   })
+  const sharedVersion = progress.data?.order_version ?? 0
+  const currentState =
+    progress.data && sharedVersion >= orderVersion ? progress.data.state : orderState
+  const accepting = currentState === "open"
+  const allowReview = accepting || currentState === "completed"
+  const canUseCamera = accepting && can("receipts:update") && can("receipts:evidence")
+  const operators = progress.data?.operators ?? []
+  const operatorNames = new Map(operators.map(({ id, name }) => [id, name]))
+  operatorNames.set(operator, "我")
+
   useEffect(() => {
-    mounted.current = true
-    let closed = false
-    let opened: IDBDatabase | undefined
-    openStation(operator, order)
-      .then((value) => {
-        opened = value
-        if (closed) value.close()
-        else setDB(value)
-      })
-      .catch(() => setError("本机无法保存收货记录，请检查浏览器存储"))
-    return () => {
-      closed = true
-      mounted.current = false
-      opened?.close()
+    if (sharedVersion > orderVersion) {
+      void Promise.all([
+        client.invalidateQueries({ queryKey: queryKeys.arrivalOrder(order) }),
+        client.invalidateQueries({ queryKey: queryKeys.arrivalOrderLines(order) }),
+        client.invalidateQueries({
+          queryKey: queryKeys.receipts({ purchase_batch_id: order, page: 1, page_size: 20 }),
+        }),
+      ])
     }
-  }, [operator, order])
-  const sync = useCallback(async () => {
-    if (!db || running.current) return
-    running.current = true
-    let changed = false
-    let submitted = false
-    const failures: { key: IDBValidKey; message: string }[] = []
-    let transient = ""
-    try {
-      const keys = await queueOperation(db, "readonly", (store) => store.getAllKeys())
-      setPending(keys.length)
-      for (const key of keys) {
-        if (!mounted.current || !navigator.onLine) break
-        const entry: QueueEntry | undefined = await queueOperation(db, "readonly", (store) =>
-          store.get(key),
-        )
-        if (!entry) continue
-        if (entry.failure) {
-          failures.push({ key, message: entry.failure })
-          continue
-        }
-        try {
-          await sendQuickEntry(order, entry)
-          await queueOperation(db, "readwrite", (store) => store.delete(key))
-          changed = true
-          if (entry.command.kind === "submit") submitted = true
-          if (mounted.current) setPending((n) => Math.max(0, n - 1))
-        } catch (err) {
-          const target =
-            entry.command.kind === "submit"
-              ? "批量入库"
-              : entry.command.kind === "batch"
-                ? entry.command.serials[0] + " 至 " + entry.command.serials.at(-1)
-                : "id" in entry.command.device
-                  ? entry.command.device.serial
-                  : entry.command.device.data.serial_number
-          const message = target + "：" + getErrorMessage(err, "同步失败")
-          const status = getErrorStatus(err)
-          if (!status || status >= 500 || [401, 408, 429].includes(status)) {
-            transient = message
-            break
-          }
-          await queueOperation(db, "readwrite", (store) =>
-            store.put({ ...entry, failure: message }, key),
-          )
-          failures.push({ key, message })
-        }
-      }
-      if (mounted.current) {
-        setPending(await queueOperation(db, "readonly", (store) => store.count()))
-        setFailed(failures)
-        setError(transient)
-      }
-    } catch {
-      if (mounted.current) setError("本地队列读取失败")
-    } finally {
-      running.current = false
-    }
-    if (changed && mounted.current) {
-      await client.invalidateQueries({ queryKey: ["quick-items", order] })
-      if (submitted)
-        await Promise.all(
-          [
-            queryKeys.arrivalOrdersAll,
-            queryKeys.receiptsAll,
-            queryKeys.assetDevicesAll,
-            queryKeys.assetComponentsAll,
-          ].map((queryKey) => client.invalidateQueries({ queryKey })),
-        )
-    }
-  }, [client, db, order])
-  useEffect(() => {
-    void sync()
-    const timer = setInterval(() => void sync(), 4000)
-    window.addEventListener("online", sync)
-    return () => {
-      clearInterval(timer)
-      window.removeEventListener("online", sync)
-    }
-  }, [sync])
-  async function enqueue(entries: QueueEntry[]) {
-    if (!db) throw new Error("本机存储未就绪")
-    await queueOperation(db, "readwrite", (store) => {
-      const requests = entries.map((entry) => store.add(entry))
-      return requests[requests.length - 1]
-    })
-    setPending((n) => n + entries.length)
-    void sync()
+  }, [client, order, orderVersion, sharedVersion])
+
+  const scope = {
+    search: search.trim() || undefined,
+    line: filterLine || undefined,
+    operator: filterOperator || undefined,
   }
+  const listState = view && view !== "failed" ? view : undefined
+  const list = useQuery({
+    queryKey: ["quick-items", order, page, scope, listState],
+    queryFn: ({ signal }) => quickItems(order, page, { ...scope, state: listState }, signal),
+    enabled: view !== "failed",
+    refetchInterval: QUICK_RECEIVING_REFRESH_MS,
+  })
+  const transferMutation = useMutation({
+    mutationFn: async ({ item, key, reason }: { item: QuickItem; key: string; reason: string }) => {
+      if (db) {
+        const photos = await queuedPhotoTargets(db, item.line_id)
+        if (photos.itemIds.has(item.id) || photos.serials.has(item.serial_number.toUpperCase())) {
+          throw new Error(
+            `请先同步 ${item.serial_number} 的本机照片，或在待处理清单中处理失败的上传`,
+          )
+        }
+      }
+      return transferQuickItem(order, item, reason, key)
+    },
+    onSuccess: async () => {
+      setTransfer(null)
+      setView("review")
+      setPage(1)
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ["quick-items", order] }),
+        client.invalidateQueries({ queryKey: ["quick-camera-item", order] }),
+        client.invalidateQueries({ queryKey: queryKeys.quickReceivingProgress(order) }),
+        client.invalidateQueries({ queryKey: queryKeys.receiptsAll }),
+      ])
+      notify.success("已建立普通验收草稿，请打开验收单继续处理")
+    },
+    onError: (cause) => {
+      notify.error(
+        getErrorMessage(cause, cause instanceof Error ? cause.message : "转普通验收失败"),
+      )
+      void client.invalidateQueries({ queryKey: ["quick-items", order] })
+    },
+  })
+
   async function register() {
     const serial = sn.trim()
     if (!accepting || !can("receipts:update") || !serial || !location || !lineId || busy) return
@@ -226,44 +219,128 @@ export function QuickStation({
     }
   }
   async function submit() {
+    if (preparing || submitting) return
+    setPreparing(true)
     try {
-      const rows = await fetchAllPages((p) => quickItems(order, p, "", true))
+      const rows = await fetchAllPages((p) => quickItems(order, p, { ...scope, state: "ready" }))
       const batches = splitQuickSubmission(
         rows.filter((item) => !excluded.has(item.id)),
         new Map(
-          lines.map((l) => [l.id, l.expected_components.reduce((n, c) => n + c.quantity, 0)]),
+          lines.map((line) => [
+            line.id,
+            line.expected_components.reduce((total, item) => total + item.quantity, 0),
+          ]),
         ),
       )
-      const count = batches.reduce((n, b) => n + b.length, 0)
+      const count = batches.reduce((total, batch) => total + batch.length, 0)
       if (!count) {
-        notify.info("当前没有已上传照片的待验设备")
+        notify.info("当前筛选下没有可核验入库的设备")
         return
       }
       if (
         !(await confirm({
           tone: "default",
-          title: `确认 ${count} 台设备符合订单配置并入库？`,
-          description: `范围为整张订单，包含其他页面和搜索范围外已勾选的设备，共生成 ${batches.length} 张验收单。缺少照片的设备继续保留。`,
-          confirmText: "确认配置并入库",
+          title: `确认 ${count} 台设备已按订单配置核验？`,
+          description: `提交当前筛选范围内勾选的设备，共 ${batches.length} 批。合格设备先入库，异常设备保留在待处理清单。`,
+          confirmText: "确认并分批入库",
         }))
       )
         return
       await enqueue(
         batches.map((items) => ({
           key: createIdempotencyKey("submit"),
-          command: { kind: "submit", items },
+          command: { kind: "submit", items, partial: true },
         })),
       )
-    } catch (err) {
-      notify.error(getErrorMessage(err, "无法准备入库批次"))
+    } catch (cause) {
+      notify.error(getErrorMessage(cause, "无法准备入库批次"))
+    } finally {
+      setPreparing(false)
     }
   }
+
+  function locateDevice(serial: string, line?: string) {
+    setSearch(serial)
+    setFilterLine(line ?? "")
+    setFilterOperator("")
+    setView("")
+    setPage(1)
+  }
+
+  async function retryFailure(failure: QuickQueueFailure) {
+    try {
+      const entry = await getFailedEntry(failure)
+      if (!entry) return
+      if (entry.command.kind !== "submit") {
+        await resolveFailure(failure, entry, { key: entry.key, command: entry.command })
+        return
+      }
+      const itemIds =
+        entry.feedback?.issues.map((issue) => issue.item_id) ??
+        entry.command.items.map((item) => item.id)
+      const { data } = await quickItems(order, 1, { itemIds, state: "pending" })
+      if (!data.items.length) {
+        notify.info("该批设备已入库、转验收或撤回，可移除本机失败记录")
+        return
+      }
+      if (
+        !(await confirm({
+          tone: "default",
+          title: `重新核验这批 ${data.items.length} 台设备？`,
+          description: "已按最新的设备版本准备重试。请确认这些设备已完成现场核验。",
+          confirmText: "核验后重试",
+        }))
+      )
+        return
+      await resolveFailure(failure, entry, {
+        key: createIdempotencyKey("submit"),
+        command: { kind: "submit", items: data.items.map(selectionOf), partial: true },
+      })
+    } catch (cause) {
+      notify.error(getErrorMessage(cause, "无法重试该操作"))
+    }
+  }
+
+  function removeFailure(failure: QuickQueueFailure) {
+    void confirm({
+      title: "移除这条本机失败记录？",
+      description:
+        failure.kind === "photo"
+          ? "此操作会移除本机尚未上传的照片，请确认已留存需要的证据。"
+          : "该记录将从本机待处理清单移除。",
+      confirmText: "移除记录",
+      onConfirm: async () => {
+        try {
+          const entry = await getFailedEntry(failure)
+          if (entry) await resolveFailure(failure, entry)
+        } catch (cause) {
+          notify.error(getErrorMessage(cause, "移除本机记录失败"))
+          throw cause
+        }
+      },
+    })
+  }
+
+  const serialQuery = search.trim().toUpperCase()
+  const matchesSerial = (serial: string) => serial.toUpperCase().includes(serialQuery)
+  const visibleFailures = failures.flatMap((failure) => {
+    if (failure.issues.length) {
+      const issues = failure.issues.filter(
+        (issue) =>
+          (!filterLine || !issue.line_id || issue.line_id === filterLine) &&
+          matchesSerial(issue.serial_number ?? issue.item_id),
+      )
+      return issues.length ? [{ ...failure, issues }] : []
+    }
+    const matchesLine = !filterLine || !failure.lines.length || failure.lines.includes(filterLine)
+    return matchesLine && failure.serials.some(matchesSerial) ? [failure] : []
+  })
   return (
     <section className="grid min-w-0 grid-cols-12 gap-3 rounded-lg border p-3 sm:gap-4 sm:p-4 max-sm:[&_button]:min-h-11 max-sm:[&_select]:min-h-11 max-sm:[&_input:not([type=checkbox])]:min-h-11 max-sm:[&_input]:text-base max-sm:[&_select]:text-base">
       <div className="col-span-12 flex flex-wrap justify-between gap-2">
         <h2 className="font-semibold">快捷收货</h2>
-        <span>
-          本机待同步 {pending} 条 · 已登记 {list.data?.data.total ?? 0} 台
+        <span className="text-sm text-muted-foreground">
+          本机待同步 {pending} 条 · 本机待处理 {failures.length} 条
         </span>
       </div>
       <div className="col-span-12 md:col-span-6">
@@ -287,6 +364,39 @@ export function QuickStation({
       <div className="col-span-12">
         <AssetLocationPicker value={location} onChange={setLocation} />
       </div>
+      {canUseCamera && (
+        <div className="col-span-12">
+          <Button
+            className="w-full sm:w-auto"
+            disabled={!db || !lineId || !location}
+            onClick={() => {
+              const line = lines.find((item) => item.id === lineId)
+              if (!line || !location) return
+              setCameraScope({
+                line: line.id,
+                lineName: `#${line.line_no} ${names.get(line.device_model_revision_id) ?? line.device_model_revision_id}`,
+                location: { ...location },
+              })
+            }}
+          >
+            <ScanBarcode aria-hidden="true" />
+            手机连续扫码拍照
+          </Button>
+        </div>
+      )}
+      {cameraScope && db && (
+        <CameraReceivingDialog
+          {...cameraScope}
+          order={order}
+          orderState={currentState}
+          operatorNames={operatorNames}
+          db={db}
+          enqueue={enqueue}
+          pending={pending}
+          syncIssue={error || (failures.length ? `有 ${failures.length} 条待处理记录` : undefined)}
+          onClose={() => setCameraScope(null)}
+        />
+      )}
       <form
         className="col-span-12 grid min-w-0 gap-2 sm:flex"
         onSubmit={(e) => {
@@ -321,6 +431,7 @@ export function QuickStation({
           />
         )}
         <Button
+          type="submit"
           disabled={
             !accepting ||
             !db ||
@@ -348,7 +459,7 @@ export function QuickStation({
             accept="image/jpeg,image/png"
             capture="environment"
             multiple
-            disabled={!accepting || !active || !db || !can("receipts:evidence")}
+            disabled={!allowReview || !active || !db || !can("receipts:evidence")}
             onClick={() => {
               photoTarget.current = active
             }}
@@ -388,13 +499,15 @@ export function QuickStation({
             type="file"
             accept="image/jpeg,image/png"
             multiple
-            disabled={!db || !lineId || pending > failed.length}
+            disabled={!db || !lineId}
             onChange={async (e) => {
               const files = Array.from(e.target.files ?? [])
               e.target.value = ""
               if (!files.length) return
               try {
-                const items = await fetchAllPages((p) => quickItems(order, p, "", true))
+                const items = await fetchAllPages((p) =>
+                  quickItems(order, p, { line: lineId, state: "pending" }),
+                )
                 const entries = matchReceivingPhotos(files, items, lineId)
                 if (
                   await confirm({
@@ -412,42 +525,6 @@ export function QuickStation({
           />
         </label>
       )}
-      {failed[0] && db && (
-        <div className="col-span-12 text-destructive">
-          待处理 {failed.length} 条 · {failed[0].message}
-          <Button
-            variant="outline"
-            onClick={() =>
-              confirm({
-                title: "移除这条失败的本机操作？",
-                description: "如操作含有未上传的照片，本机会移除此照片。其他记录保留。",
-                confirmText: "移除",
-                onConfirm: async () => {
-                  await queueOperation(db, "readwrite", (store) => store.delete(failed[0].key))
-                  await sync()
-                },
-              })
-            }
-          >
-            移除失败操作
-          </Button>
-          <Button
-            variant="outline"
-            onClick={async () => {
-              const key = failed[0].key
-              const entry: QueueEntry = await queueOperation(db, "readonly", (s) => s.get(key))
-              if (entry) {
-                delete entry.failure
-                await queueOperation(db, "readwrite", (s) => s.put(entry, key))
-                await sync()
-              }
-            }}
-          >
-            重新同步此条
-          </Button>
-        </div>
-      )}
-      {list.isError && <p className="col-span-12 text-destructive">设备列表加载失败</p>}
       {error && (
         <div className="col-span-12 text-destructive">
           {error}{" "}
@@ -456,8 +533,86 @@ export function QuickStation({
           </Button>
         </div>
       )}
-      <div className="col-span-12 grid gap-2 sm:flex">
+      <div className="col-span-12">
+        <QuickReceivingResults receipts={recentReceipts} />
+      </div>
+      <div className="col-span-12">
+        <QuickReceivingProgressPanel
+          query={progress}
+          names={names}
+          onInspectLine={(line) => {
+            setFilterLine(line)
+            setFilterOperator("")
+            setSearch("")
+            setView("")
+            setPage(1)
+            deviceFilters.current?.scrollIntoView({ block: "nearest" })
+          }}
+        />
+      </div>
+      <div
+        ref={deviceFilters}
+        className="col-span-12 grid min-w-0 gap-2 sm:grid-cols-2 lg:grid-cols-4"
+      >
+        <NativeSelect
+          className="w-full"
+          aria-label="筛选订单明细"
+          value={filterLine}
+          onChange={(e) => {
+            setFilterLine(e.target.value)
+            setPage(1)
+          }}
+        >
+          <option value="">全部订单明细</option>
+          {lines.map((line) => (
+            <option key={line.id} value={line.id}>
+              #{line.line_no}{" "}
+              {names.get(line.device_model_revision_id) ?? line.device_model_revision_id}
+            </option>
+          ))}
+        </NativeSelect>
+        <NativeSelect
+          className="w-full"
+          aria-label="筛选收货状态"
+          value={view}
+          onChange={(e) => {
+            setView(e.target.value as QuickView)
+            setPage(1)
+          }}
+        >
+          <option value="">全部登记</option>
+          <option value="missing_photo">缺照片</option>
+          <option value="ready">待核验入库</option>
+          <option value="review">普通验收中</option>
+          <option value="accepted">已入库</option>
+          <option value="failed">本机待处理（{failures.length}）</option>
+        </NativeSelect>
+        {view !== "failed" && (
+          <NativeSelect
+            aria-label="筛选登记人"
+            className="w-full"
+            value={filterOperator}
+            onChange={(e) => {
+              setFilterOperator(e.target.value)
+              setPage(1)
+            }}
+          >
+            <option value="">全部登记人</option>
+            <option value={operator}>我的登记</option>
+            {filterOperator && !operatorNames.has(filterOperator) && (
+              <option value={filterOperator}>所选登记人</option>
+            )}
+            {operators
+              .filter(({ id }) => id !== operator)
+              .map(({ id, name }) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+          </NativeSelect>
+        )}
         <Input
+          aria-label="筛选序列号"
           placeholder="查询已登记 SN"
           value={search}
           onChange={(e) => {
@@ -465,94 +620,169 @@ export function QuickStation({
             setPage(1)
           }}
         />
-        {can("receipts:complete") && (
-          <Button
-            disabled={!accepting || !db || pending > failed.length}
-            onClick={() => void submit()}
-          >
-            核验并分批入库
-          </Button>
-        )}
       </div>
-      <ul className="col-span-12 min-w-0 max-h-80 overflow-y-auto sm:max-h-64">
-        {list.data?.data.items.map((item) => (
-          <li
-            className="grid min-w-0 grid-cols-2 items-center gap-2 border-b py-2 sm:flex sm:justify-between"
-            key={item.id}
-          >
-            <label className="col-span-2 min-w-0 break-all">
-              {!item.receipt_id && item.photo_count > 0 && (
-                <input
-                  type="checkbox"
-                  aria-label={`本次入库 ${item.serial_number}`}
-                  checked={!excluded.has(item.id)}
-                  onChange={(e) =>
-                    setExcluded((prev) => {
-                      const next = new Set(prev)
-                      if (e.target.checked) next.delete(item.id)
-                      else next.add(item.id)
-                      return next
-                    })
-                  }
-                />
-              )}{" "}
-              {item.serial_number}
-            </label>
-            {!item.receipt_id && can("receipts:evidence") && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setActive({ id: item.id, serial: item.serial_number })
-                  photoSection.current?.scrollIntoView({ block: "center" })
-                }}
-              >
-                选择补拍
+      {view === "failed" ? (
+        <div className="col-span-12">
+          <QuickReceivingFailures
+            failures={visibleFailures}
+            accepting={accepting}
+            allowReview={allowReview}
+            submitting={submitting}
+            onRetry={(failure) => void retryFailure(failure)}
+            onRemove={removeFailure}
+            onLocate={locateDevice}
+          />
+        </div>
+      ) : (
+        <>
+          <div className="col-span-12 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-muted-foreground">
+              {list.isError
+                ? "设备列表加载失败"
+                : list.isPending
+                  ? "加载设备记录…"
+                  : `符合筛选的设备 ${list.data?.data.total ?? 0} 台`}
+            </p>
+            {accepting && can("receipts:complete") && (view === "" || view === "ready") && (
+              <Button disabled={!db || submitting || preparing} onClick={() => void submit()}>
+                {submitting ? "正在提交入库批次" : preparing ? "正在准备批次" : "核验并分批入库"}
               </Button>
             )}
-            {!item.receipt_id && can("receipts:update") && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() =>
-                  confirm({
-                    title: `撤回 ${item.serial_number} 的登记？`,
-                    description: `此操作将移除该设备的 ${item.photo_count} 张暂存照片。`,
-                    confirmText: "撤回登记",
-                    onConfirm: async () => {
-                      try {
-                        await discardQuickItem(order, item)
-                      } catch (err) {
-                        notify.error(getErrorMessage(err, "撤回失败"))
-                        throw err
+          </div>
+          <ul className="col-span-12 min-w-0 max-h-80 overflow-y-auto sm:max-h-64">
+            {list.data?.data.items.map((item) => (
+              <li
+                className="grid min-w-0 grid-cols-2 items-center gap-2 border-b py-2 sm:flex sm:justify-between"
+                key={item.id}
+              >
+                <label className="col-span-2 min-w-0 flex-1 break-all">
+                  <span className="block text-xs text-muted-foreground">
+                    #{lines.find((line) => line.id === item.line_id)?.line_no ?? "—"} · 登记人{" "}
+                    {operatorNames.get(item.operator_id) ?? "—"}
+                  </span>
+                  {!item.receipt_id && item.photo_count > 0 && (
+                    <input
+                      type="checkbox"
+                      aria-label={`本次入库 ${item.serial_number}`}
+                      checked={!excluded.has(item.id)}
+                      onChange={(e) =>
+                        setExcluded((prev) => {
+                          const next = new Set(prev)
+                          if (e.target.checked) next.delete(item.id)
+                          else next.add(item.id)
+                          return next
+                        })
                       }
-                      await client.invalidateQueries({ queryKey: ["quick-items", order] })
-                    },
-                  })
-                }
-              >
-                撤回
-              </Button>
-            )}
-            <span className="order-first col-span-2 text-sm text-muted-foreground sm:order-none">
-              {item.photo_count} 张照片 ·{" "}
-              {item.receipt_id ? <Link to={`/receipts/${item.receipt_id}`}>已入库</Link> : "待核验"}
-            </span>
-          </li>
-        ))}
-      </ul>
-      <div className="col-span-12 flex gap-2">
-        <Button variant="outline" disabled={page === 1} onClick={() => setPage(page - 1)}>
-          上一页
-        </Button>
-        <Button
-          variant="outline"
-          disabled={page * 100 >= (list.data?.data.total ?? 0)}
-          onClick={() => setPage(page + 1)}
-        >
-          下一页
-        </Button>
-      </div>
+                    />
+                  )}{" "}
+                  {item.serial_number}
+                </label>
+                {allowReview && !item.receipt_id && can("receipts:evidence") && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setActive({ id: item.id, serial: item.serial_number, line_id: item.line_id })
+                      photoSection.current?.scrollIntoView({ block: "center" })
+                    }}
+                  >
+                    选择补拍
+                  </Button>
+                )}
+                {allowReview && !item.receipt_id && can("receipts:create") && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setTransfer({ item, key: createIdempotencyKey("review") })}
+                  >
+                    转普通验收
+                  </Button>
+                )}
+                {!item.receipt_id && can("receipts:update") && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      confirm({
+                        title: `撤回 ${item.serial_number} 的登记？`,
+                        description: `此操作将移除该设备的 ${item.photo_count} 张暂存照片。`,
+                        confirmText: "撤回登记",
+                        onConfirm: async () => {
+                          try {
+                            await discardQuickItem(order, item)
+                          } catch (err) {
+                            notify.error(getErrorMessage(err, "撤回失败"))
+                            throw err
+                          }
+                          await Promise.all([
+                            client.invalidateQueries({ queryKey: ["quick-items", order] }),
+                            client.invalidateQueries({ queryKey: ["quick-camera-item", order] }),
+                            client.invalidateQueries({
+                              queryKey: queryKeys.quickReceivingProgress(order),
+                            }),
+                          ])
+                        },
+                      })
+                    }
+                  >
+                    撤回
+                  </Button>
+                )}
+                <span className="order-first col-span-2 text-sm text-muted-foreground sm:order-none">
+                  {item.photo_count} 张照片 ·{" "}
+                  {item.receipt_id ? (
+                    <Link
+                      className="text-primary underline underline-offset-4"
+                      to={`/receipts/${item.receipt_id}`}
+                    >
+                      {item.review_item_id ? "打开普通验收" : "已入库"}
+                    </Link>
+                  ) : item.photo_count ? (
+                    accepting ? (
+                      "待核验"
+                    ) : (
+                      "待处理"
+                    )
+                  ) : (
+                    "缺照片"
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <div className="col-span-12 flex gap-2">
+            <Button variant="outline" disabled={page === 1} onClick={() => setPage(page - 1)}>
+              上一页
+            </Button>
+            <Button
+              variant="outline"
+              disabled={page * 100 >= (list.data?.data.total ?? 0)}
+              onClick={() => setPage(page + 1)}
+            >
+              下一页
+            </Button>
+          </div>
+        </>
+      )}
+      <ReasonPromptDialog
+        open={!!transfer}
+        onOpenChange={(open) => {
+          if (!open && !transferMutation.isPending) setTransfer(null)
+        }}
+        title="转普通验收"
+        description={
+          transfer
+            ? `将设备 ${transfer.item.serial_number} 的 SN、库位和已同步照片带入普通验收草稿。`
+            : undefined
+        }
+        label="异常原因"
+        placeholder="填写型号不符、外观破损等现场情况"
+        confirmText="创建验收草稿"
+        pending={transferMutation.isPending}
+        onConfirm={(reason) => {
+          if (transfer) transferMutation.mutate({ ...transfer, reason })
+        }}
+      />
     </section>
   )
 }

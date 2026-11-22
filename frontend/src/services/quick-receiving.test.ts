@@ -1,5 +1,11 @@
 import { describe, it, vi, expect } from "vitest"
-import { matchReceivingPhotos, serialRange, splitQuickSubmission } from "./quick-receiving"
+import { api } from "./api"
+import {
+  matchReceivingPhotos,
+  sendQuickEntry,
+  serialRange,
+  splitQuickSubmission,
+} from "./quick-receiving"
 
 describe("快捷收货", () => {
   it("保留前导零和超出 Number 精度的数字后缀", () => {
@@ -13,6 +19,7 @@ describe("快捷收货", () => {
       id: "device",
       line_id: "line",
       serial_number: "SN-0001",
+      operator_id: "operator",
       photo_count: 0,
       receipt_id: null,
       version: 1,
@@ -37,6 +44,7 @@ describe("快捷收货", () => {
       serial_number: id,
       version: 3,
       line_id: "line",
+      operator_id: "operator",
       photo_count: 1,
       receipt_id: null as string | null,
     }))
@@ -51,6 +59,46 @@ describe("快捷收货", () => {
       expect(groups.every((group) => group.length <= limit)).toBe(true)
       expect(groups.flat().map((item) => item.id)).toEqual(rows.slice(2).map((item) => item.id))
     }
+  })
+
+  it("更新前保存的批次仍按原地址和幂等键重放", async () => {
+    const receipt = { receipt_id: "existing-receipt", accepted_device_count: 1 }
+    vi.mocked(api.post).mockResolvedValueOnce({ data: receipt })
+    await expect(
+      sendQuickEntry("order", {
+        key: "old-key",
+        command: { kind: "submit", items: [{ id: "device", version: 2 }] },
+      }),
+    ).resolves.toEqual({ receipt, issues: [] })
+    expect(api.post).toHaveBeenLastCalledWith(
+      "/receiving-jobs/order/submit",
+      { items: [{ id: "device", version: 2 }] },
+      expect.objectContaining({ headers: { "Idempotency-Key": "old-key" } }),
+    )
+  })
+
+  it("单 SN 重复登记保留服务端返回的原登记人", async () => {
+    const device = {
+      id: "existing",
+      serial_number: "SN-0001",
+      line_id: "line",
+      operator_id: "first-operator",
+      already_registered: true,
+    }
+    vi.mocked(api.post).mockResolvedValueOnce({ data: device })
+    const location = { warehouse_id: "warehouse", bin_id: null }
+    await expect(
+      sendQuickEntry("order", {
+        key: "second-key",
+        command: {
+          kind: "scan",
+          device: {
+            key: "second-key",
+            data: { serial_number: "sn-0001", line_id: "line", location },
+          },
+        },
+      }),
+    ).resolves.toEqual({ duplicate: device, issues: [] })
   })
 })
 

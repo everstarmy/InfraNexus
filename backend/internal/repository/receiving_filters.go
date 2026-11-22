@@ -23,6 +23,26 @@ func assetDerivedFilter(q *gorm.DB, table string, f domain.AssetFilter) (*gorm.D
 		}
 	}
 	switch table {
+	case "ast_quick_item":
+		if f.Field == "quick_item_ids" {
+			return q.Where("id IN ?", f.Value), true, nil
+		}
+		if f.Field == "quick_state" {
+			switch f.Value {
+			case "pending":
+				return q.Where("receipt_id IS NULL"), true, nil
+			case "missing_photo":
+				return q.Where("receipt_id IS NULL AND photo_count = 0"), true, nil
+			case "ready":
+				return q.Where("receipt_id IS NULL AND photo_count > 0"), true, nil
+			case "review":
+				return q.Where("review_item_id IS NOT NULL"), true, nil
+			case "accepted":
+				return q.Where("receipt_id IS NOT NULL AND review_item_id IS NULL"), true, nil
+			default:
+				return q, true, &domain.ReceivingError{Reason: "VALIDATION_FAILED", Message: "收货状态筛选无效"}
+			}
+		}
 	case "ast_asset_action":
 		if f.Field == "device_history" {
 			return q.Where("resource_id = ? OR id IN (SELECT action_id FROM ast_receipt_baseline WHERE device_id = ?)", f.Value, f.Value), true, nil

@@ -341,8 +341,16 @@ export default function ArrivalOrderDetailPage() {
         }
       />
 
-      {quickOpen && order && user && (
-        <QuickStation key={user.id + id} order={id} operator={user.id} accepting={order.state === "open"} lines={lines} names={deviceRevMap} />
+      {quickOpen && order && user && canReadReceipts && (
+        <QuickStation
+          key={user.id + id}
+          order={id}
+          operator={user.id}
+          orderState={order.state}
+          orderVersion={order.version}
+          lines={lines}
+          names={deviceRevMap}
+        />
       )}
       <VersionConflictAlert
         conflict={conflict}

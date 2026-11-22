@@ -6637,6 +6637,11 @@
             "type": "string",
             "format": "uuid",
             "nullable": true
+          },
+          "review_item_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
           }
         },
         "required": [
@@ -6712,6 +6717,294 @@
           "line_id",
           "location",
           "serial_numbers"
+        ]
+      },
+      "ReceivingquickReviewResult": {
+        "type": "object",
+        "properties": {
+          "quick_item_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "receipt_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "receipt_item_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "quick_item_id",
+          "receipt_id",
+          "receipt_item_id"
+        ]
+      },
+      "ReceivingquickSubmitIssue": {
+        "type": "object",
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "line_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "serial_number": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "current_version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "item_id",
+          "reason",
+          "message"
+        ]
+      },
+      "ReceivingquickSubmitFeedback": {
+        "type": "object",
+        "properties": {
+          "receipt": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReceivingReceiptResult"
+              }
+            ],
+            "nullable": true
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivingquickSubmitIssue"
+            }
+          }
+        },
+        "required": [
+          "issues"
+        ]
+      },
+      "ReceivingQuickProgressCounts": {
+        "type": "object",
+        "properties": {
+          "planned_quantity": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "registered_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "missing_photo_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "ready_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "review_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "accepted_quantity": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "planned_quantity",
+          "registered_count",
+          "missing_photo_count",
+          "ready_count",
+          "review_count",
+          "accepted_quantity"
+        ]
+      },
+      "ReceivingQuickLineProgress": {
+        "type": "object",
+        "properties": {
+          "line_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "line_no": {
+            "type": "integer"
+          },
+          "device_model_revision_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "planned_quantity": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "registered_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "missing_photo_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "ready_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "review_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "accepted_quantity": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "line_id",
+          "line_no",
+          "device_model_revision_id",
+          "planned_quantity",
+          "registered_count",
+          "missing_photo_count",
+          "ready_count",
+          "review_count",
+          "accepted_quantity"
+        ]
+      },
+      "ReceivingQuickOperator": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "ReceivingQuickProgress": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string"
+          },
+          "order_version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/ReceivingQuickProgressCounts"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivingQuickLineProgress"
+            }
+          },
+          "operators": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivingQuickOperator"
+            }
+          }
+        },
+        "required": [
+          "state",
+          "order_version",
+          "totals",
+          "lines",
+          "operators"
+        ]
+      },
+      "ReceivingquickScanResult": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "order_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "line_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "manufacturer_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "serial_number": {
+            "type": "string"
+          },
+          "location_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "operator_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "photo_count": {
+            "type": "integer"
+          },
+          "receipt_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "review_item_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "already_registered": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "created_at",
+          "updated_at",
+          "order_id",
+          "line_id",
+          "manufacturer_id",
+          "serial_number",
+          "location_id",
+          "operator_id",
+          "photo_count",
+          "receipt_id"
         ]
       }
     },
@@ -34826,6 +35119,36 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "line_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "operator_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "serial_number",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "item_ids",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -34957,7 +35280,7 @@
                       "type": "string"
                     },
                     "data": {
-                      "$ref": "#/components/schemas/ReceivingQuickItem"
+                      "$ref": "#/components/schemas/ReceivingquickScanResult"
                     },
                     "request_id": {
                       "type": "string"
@@ -35439,6 +35762,325 @@
                 "$ref": "#/components/schemas/ReceivingquickBatchScan"
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/receiving-jobs/{id}/submit-batch": {
+      "post": {
+        "tags": [
+          "到货验收与实物资产"
+        ],
+        "summary": "quick.submit.batch",
+        "operationId": "quick_submit_batch",
+        "x-required-api-permission": "api:POST:/api/v1/receiving-jobs/:id/submit-batch",
+        "x-button-permission": "receipts:complete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 200000
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ReceivingquickSubmitFeedback"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "items": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "items": {
+                      "$ref": "#/components/schemas/ReceivingquickSelection"
+                    }
+                  }
+                },
+                "required": [
+                  "items"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/receiving-jobs/{id}/items/{itemID}/transfer": {
+      "post": {
+        "tags": [
+          "到货验收与实物资产"
+        ],
+        "summary": "quick.transfer",
+        "operationId": "quick_transfer",
+        "x-required-api-permission": "api:POST:/api/v1/receiving-jobs/:id/items/:itemID/transfer",
+        "x-button-permission": "receipts:create",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "itemID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 200000
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ReceivingquickReviewResult"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expected_version": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 1
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024
+                  }
+                },
+                "required": [
+                  "expected_version",
+                  "reason"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/receiving-jobs/{id}/progress": {
+      "get": {
+        "tags": [
+          "到货验收与实物资产"
+        ],
+        "summary": "quick.progress.get",
+        "operationId": "quick_progress_get",
+        "x-required-api-permission": "api:GET:/api/v1/receiving-jobs/:id/progress",
+        "x-button-permission": "receipts:read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 200000
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ReceivingQuickProgress"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }

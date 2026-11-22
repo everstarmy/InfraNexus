@@ -515,6 +515,7 @@ type QuickItem struct {
 	OperatorID     uuid.UUID  `json:"operator_id"`
 	PhotoCount     int        `json:"photo_count"`
 	ReceiptID      *uuid.UUID `json:"receipt_id"`
+	ReviewItemID   *uuid.UUID `json:"review_item_id,omitempty"`
 }
 type QuickPhoto struct {
 	AssetRecord
@@ -527,11 +528,48 @@ type QuickPhoto struct {
 }
 type QuickEvidenceRepository interface {
 	Transfer(context.Context, uuid.UUID, uuid.UUID, int) error
+	CopyForReview(context.Context, uuid.UUID, uuid.UUID, int) error
+	Clear(context.Context, uuid.UUID) error
 }
+
+type QuickProgressCounts struct {
+	PlannedQuantity   int64 `json:"planned_quantity"`
+	RegisteredCount   int64 `json:"registered_count"`
+	MissingPhotoCount int64 `json:"missing_photo_count"`
+	ReadyCount        int64 `json:"ready_count"`
+	ReviewCount       int64 `json:"review_count"`
+	AcceptedQuantity  int64 `json:"accepted_quantity"`
+}
+
+type QuickLineProgress struct {
+	LineID                uuid.UUID `json:"line_id"`
+	LineNo                int       `json:"line_no"`
+	DeviceModelRevisionID uuid.UUID `json:"device_model_revision_id"`
+	QuickProgressCounts
+}
+
+type QuickOperator struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+}
+
+type QuickProgress struct {
+	State        string              `json:"state"`
+	OrderVersion int64               `json:"order_version"`
+	Totals       QuickProgressCounts `json:"totals"`
+	Lines        []QuickLineProgress `json:"lines"`
+	Operators    []QuickOperator     `json:"operators"`
+}
+
+type QuickProgressRepository interface {
+	Get(context.Context, uuid.UUID) (QuickProgress, error)
+}
+
 type ReceivingRepositories struct {
 	QuickEvidence        QuickEvidenceRepository
 	QuickItems           AssetRepository[QuickItem]
 	QuickPhotos          AssetRepository[QuickPhoto]
+	QuickProgress        QuickProgressRepository
 	DeviceLedger         DeviceLedgerRepository
 	Procurement          ProcurementRepository
 	OrderContracts       AssetRepository[OrderContract]

@@ -59,8 +59,12 @@ func receivingOK[T any](t *testing.T, app *fiber.App, method, path, token string
 	return decode[T](t, res.Data)
 }
 
-func testPrices(version int64, line uuid.UUID) map[string]any {
-	return map[string]any{"expected_version": version, "prices": []any{map[string]any{"line_id": line, "unit_price_cents": 123456}}}
+func testPrices(version int64, lines ...uuid.UUID) map[string]any {
+	prices := make([]map[string]any, 0, len(lines))
+	for _, line := range lines {
+		prices = append(prices, map[string]any{"line_id": line, "unit_price_cents": 123456})
+	}
+	return map[string]any{"expected_version": version, "prices": prices}
 }
 
 func uploadTestContract(t *testing.T, app *fiber.App, token string, order uuid.UUID, version int64) int64 {
@@ -111,10 +115,11 @@ type receivingFixture struct {
 	partRev, deviceRev uuid.UUID
 	order              domain.ArrivalOrder
 	line               domain.ArrivalLine
+	lines              []domain.ArrivalLine
 	warehouse          domain.Warehouse
 }
 
-func newReceivingFixture(t *testing.T, quantity int) receivingFixture {
+func newReceivingFixture(t *testing.T, quantity int, moreQuantities ...int) receivingFixture {
 	t.Helper()
 	container, app, _ := setupTestApp(t)
 	token := adminToken(t, app)
@@ -136,16 +141,23 @@ func newReceivingFixture(t *testing.T, quantity int) receivingFixture {
 	dr = receivingOK[domain.CatalogRevision](t, app, "PUT", devicePath+"/"+dr.ID.String(), token, map[string]any{"expected_version": dr.Version, "data": map[string]any{"standard_components": []any{map[string]any{"part_model_revision_id": pr.ID, "quantity": 16, "required": true}}}})
 	dr = receivingOK[domain.CatalogRevision](t, app, "POST", devicePath+"/"+dr.ID.String()+"/publish", token, map[string]any{"expected_version": dr.Version})
 	order := receivingOK[domain.ArrivalOrder](t, app, "POST", "/arrival-orders", token, map[string]any{"name": "Receiving order", "supplier_id": company.ID, "expected_arrival_date": "2026-11-14"})
-	lineResult := receivingOK[struct {
-		Line         domain.ArrivalLine `json:"line"`
-		OrderVersion int64              `json:"order_version"`
-	}](t, app, "POST", "/arrival-orders/"+order.ID.String()+"/lines", token, map[string]any{"expected_version": order.Version, "device_model_revision_id": dr.ID, "planned_quantity": quantity, "configuration_source": "model"})
-	version := uploadTestContract(t, app, token, order.ID, lineResult.OrderVersion)
-	order = receivingOK[domain.ArrivalOrder](t, app, "POST", "/arrival-orders/"+order.ID.String()+"/submit", token, testPrices(version, lineResult.Line.ID))
+	lineIDs := make([]uuid.UUID, 0, 1+len(moreQuantities))
+	lines := make([]domain.ArrivalLine, 0, 1+len(moreQuantities))
+	for _, quantity := range append([]int{quantity}, moreQuantities...) {
+		created := receivingOK[struct {
+			Line         domain.ArrivalLine `json:"line"`
+			OrderVersion int64              `json:"order_version"`
+		}](t, app, "POST", "/arrival-orders/"+order.ID.String()+"/lines", token, map[string]any{"expected_version": order.Version, "device_model_revision_id": dr.ID, "planned_quantity": quantity, "configuration_source": "model"})
+		lines = append(lines, created.Line)
+		lineIDs = append(lineIDs, created.Line.ID)
+		order.Version = created.OrderVersion
+	}
+	version := uploadTestContract(t, app, token, order.ID, order.Version)
+	order = receivingOK[domain.ArrivalOrder](t, app, "POST", "/arrival-orders/"+order.ID.String()+"/submit", token, testPrices(version, lineIDs...))
 	if order.ExpectedArrivalDate == nil || *order.ExpectedArrivalDate != "2026-11-14" {
 		t.Fatalf("arrival date did not round trip: %v", order.ExpectedArrivalDate)
 	}
-	return receivingFixture{container: container, app: app, token: token, partRev: pr.ID, deviceRev: dr.ID, order: order, line: lineResult.Line, warehouse: warehouse}
+	return receivingFixture{container: container, app: app, token: token, partRev: pr.ID, deviceRev: dr.ID, order: order, line: lines[0], lines: lines, warehouse: warehouse}
 }
 func (f receivingFixture) draft(t *testing.T, sn string) (domain.Receipt, domain.ReceiptItem) {
 	t.Helper()
@@ -644,6 +656,16 @@ func TestQuickBatchRegistration(t *testing.T) {
 	list := receivingOK[response.PageData[domain.QuickItem]](t, f.app, "GET", path+"/items?page=12&page_size=100&state=pending", f.token, nil)
 	if list.Total != 1200 || len(list.Items) != 100 {
 		t.Fatalf("total %d, last page %d", list.Total, len(list.Items))
+	}
+	lookup := func(lineID uuid.UUID, serial string) response.PageData[domain.QuickItem] {
+		t.Helper()
+		return receivingOK[response.PageData[domain.QuickItem]](t, f.app, "GET", path+"/items?page_size=1&line_id="+lineID.String()+"&serial_number="+serial, f.token, nil)
+	}
+	if match := lookup(f.line.ID, "bulk-10000"); match.Total != 1 || len(match.Items) != 1 || match.Items[0].SerialNumber != "BULK-10000" {
+		t.Fatalf("exact SN mismatch: %+v", match)
+	}
+	if lookup(f.line.ID, "BULK-10").Total != 0 || lookup(uuid.New(), "BULK-10000").Total != 0 {
+		t.Fatal("camera lookup matched a partial serial or another line")
 	}
 	item := list.Items[0]
 	receivingOK[domain.QuickItem](t, f.app, "DELETE", path+"/items/"+item.ID.String()+"?expected_version="+strconv.FormatInt(item.Version, 10), f.token, nil)

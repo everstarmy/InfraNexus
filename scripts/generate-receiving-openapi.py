@@ -96,7 +96,8 @@ def selected(name, fields, required):
 def request(op):
     if op=='quick.scans.batch': return ref('quickBatchScan')
     if op=='quick.scan': return ref('quickScan')
-    if op=='quick.submit': return obj({'items':{'type':'array','minItems':1,'maxItems':50,'items':ref('quickSelection')}}, ['items'])
+    if op in ('quick.submit','quick.submit.batch'): return obj({'items':{'type':'array','minItems':1,'maxItems':50,'items':ref('quickSelection')}}, ['items'])
+    if op=='quick.transfer': return reason_command
     if op=='quick.photo': return obj({'file':{'type':'string','format':'binary'}}, ['file'])
     if op in ('order.submit','order.open'):
         line = obj({'line_id': uuid, 'unit_price_cents': {'type':'integer','format':'int64','minimum':0,'maximum':900000000}}, ['line_id','unit_price_cents'])
@@ -161,8 +162,12 @@ def page(item):
 
 def result(op):
     if op=='quick.items.list': return page(ref('QuickItem'))
+    if op=='quick.progress.get': return ref('QuickProgress')
+    if op=='quick.scan': return ref('quickScanResult')
     if op=='quick.scans.batch': return {'type':'integer'}
     if op=='quick.submit': return ref('ReceiptResult')
+    if op=='quick.submit.batch': return ref('quickSubmitFeedback')
+    if op=='quick.transfer': return ref('quickReviewResult')
     if op.startswith('quick.'): return ref('QuickItem')
     if op=='order.pricing.get': return ref('orderPricingView')
     if op=='order.contracts.list': return page(ref('OrderContract'))
@@ -238,7 +243,7 @@ for method, path, op, permission in routes:
         elif op.startswith('supply.'): filters=['status','search','counterpart_ids']
         elif op=='order.selectable-models.list': filters=['search']
         elif op=='procurement.spend.list': filters=['supplier_id','created_from','created_to']
-        elif op=='quick.items.list': filters=['search','state']
+        elif op=='quick.items.list': filters=['search','state','line_id','operator_id','serial_number','item_ids']
         elif op=='order.list': filters=['state','supplier_id','search','created_from','created_to']
         elif op=='receipt.list': filters=['state','purchase_batch_id','search','created_from','created_to']
         elif op=='asset.devices.list': filters=['manufacturer_id','supplier_id','lifecycle_state','device_model_id','warehouse_id','source_receipt_id','receipt_number','include_cost','search']

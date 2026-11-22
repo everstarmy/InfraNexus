@@ -264,6 +264,30 @@ complete 只提交 `{expected_version:9}`，不让前端重复上传一整份已
 
 请求超时/断网：保留同键与相同 expected_version 重试，或 GET receipt/result 核实；不能立即新建第二份验收。HTTP 409 要求重读并让用户确认差异，不自动换新 version 提交。已完成不能回到草稿，也不能通过原编辑页面移动组件。
 
+### 7.1 快捷收货异常与分批入库
+
+以下接口以 `/receiving-jobs/:id` 为前缀，`:id` 是采购订单 ID。写入请求必带 `Idempotency-Key`。
+
+| 方法与路径 | 请求与结果 | 权限 |
+| --- | --- | --- |
+| GET `/items` | 可按 `line_id`、`operator_id`、完整 `serial_number`、`search`、`item_ids` 组合过滤。`operator_id` 是首位快捷登记人。`item_ids` 最多 50 个 UUID，以逗号分隔。 | `receipts:read` |
+| GET `/progress` | 返回订单 `state`、`order_version`、汇总 `totals`、明细 `lines` 和本订单的登记人 `operators`（`id`、`name`）。 | `receipts:read` |
+| POST `/scans` | 单 SN 登记返回设备记录。同一订单、明细和库位上的重复登记返回原记录，并带 `already_registered: true`。登记人归属继续使用原 `operator_id`。 | `receipts:update` |
+| POST `/submit-batch` | 传 1 至 50 条 `{id, version}`，结构为 `{items: [...]}`。返回 `{receipt?, issues: [...]}`，每个异常含 `item_id`、`reason`、`message`，可附 `line_id`、`serial_number`、`current_version`。`receipt` 为本批入库结果。 | `receipts:complete` |
+| POST `/items/:itemID/transfer` | 传 `{expected_version, reason}`。返回 `{quick_item_id, receipt_id, receipt_item_id}`，普通验收草稿带入 SN、库位、计划组件和已同步照片。 | `receipts:create` |
+
+`state` 支持 `pending`（全部未转验收且未入库）、`missing_photo`（缺照片）、`ready`（有照片待核验）、`review`（普通验收中）、`accepted`（已入库）。`review_item_id` 指向普通验收项，`receipt_id` 指向对应单据。本机同步异常保存在操作员所在浏览器，按订单和 SN 查询。
+
+共享进度的 `planned_quantity` 是计划数量，`accepted_quantity` 是订单已入库数量，含普通验收和快捷入库。`registered_count` 统计当前快捷登记，包含缺照片、待核验、转普通验收中及已入库的快捷记录。`missing_photo_count`、`ready_count` 和 `review_count` 分别对应快捷清单的三个待处理状态。`lines` 还返回 `line_id`、`line_no`、`device_model_revision_id`。进度与登记人名单取自同一数据库快照。
+
+收货工作台打开时约每 5 秒刷新共享进度与设备清单。本机未同步的登记和照片保留在本地队列，服务端写入成功后计入共享进度。操作员可按登记人查看设备，有补拍或入库权限的操作员可接手处理已有登记。使用相同幂等键重试扫码会重放原响应。
+
+按 API 权限点授权的自定义收货角色需要分配 `GET /api/v1/receiving-jobs/:id/progress` 才能读取共享进度和登记人选项。
+
+分批接口在订单锁下逐台核验，合格设备在同一事务入库，异常设备保持原状态。整批设备均未通过校验时仅返回 `issues`。网络超时可原样重放，服务端重放同一结果。针对异常设备核对最新版本后再使用新键提交。旧 `/submit` 支持整批原子提交。
+
+转普通验收后快捷收货暂停处理该设备。取消草稿或移除对应验收项会恢复快捷登记及原照片。验收通过后保留入库链接，拒收及相关照片留在普通验收结果中。订单收齐后可为已登记的异常设备补照片并转普通验收，此时验收单仅能记录拒收。
+
 ## 8. 设备、组件与配置读取
 
 | 方法与路径 | 参数与返回 |

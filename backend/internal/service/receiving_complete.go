@@ -29,7 +29,7 @@ func (s *receivingService) previewReceipt(ctx context.Context, r domain.Receivin
 		}
 		return e
 	}
-	if rec.State != "draft" || order.State != "open" {
+	if rec.State != "draft" || order.State != "open" && order.State != "completed" {
 		issue(nil, nil, "state", "STATE_CONFLICT", "验收单或到货单状态已变化")
 	}
 	if e := capture(assetCompany(ctx, r, order.SupplierID, 2), nil, nil, "supplier_id"); e != nil {
@@ -70,6 +70,10 @@ func (s *receivingService) previewReceipt(ctx context.Context, r domain.Receivin
 			if item.RejectReason == nil || strings.TrimSpace(*item.RejectReason) == "" {
 				issue(&id, nil, "reject_reason", "VALIDATION_FAILED", "拒收原因必填")
 			}
+			continue
+		}
+		if order.State == "completed" {
+			issue(&id, nil, "quantity", "ORDER_QUANTITY_EXCEEDED", "订单已收齐，此草稿仅可记录拒收")
 			continue
 		}
 		out.Summary.AcceptedDeviceCount++
@@ -317,6 +321,11 @@ func (s *receivingService) completeReceipt(ctx context.Context, r domain.Receivi
 			}
 		}
 	}
+	if c.Operation == "receipt.complete" {
+		if e = completeQuickReviews(ctx, r, rec.ID, items); e != nil {
+			return nil, e
+		}
+	}
 	lines, e := assetAll(ctx, r.ArrivalLines, "purchase_batch_id", order.ID)
 	if e != nil {
 		return nil, e
@@ -333,7 +342,7 @@ func (s *receivingService) completeReceipt(ctx context.Context, r domain.Receivi
 		}
 	}
 	order.Version++
-	if fulfilled {
+	if fulfilled && order.State != "completed" {
 		order.State = "completed"
 		order.CompletedAt = &now
 	}

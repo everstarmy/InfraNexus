@@ -5,10 +5,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	json "encoding/json/v2"
 	"image"
 	"strconv"
-	"time"
+	"strings"
 
 	"github.com/google/uuid"
 	"infranexus/internal/domain"
@@ -18,6 +17,10 @@ type quickScan struct {
 	LineID       uuid.UUID            `json:"line_id"`
 	SerialNumber string               `json:"serial_number"`
 	Location     domain.AssetLocation `json:"location"`
+}
+type quickScanResult struct {
+	domain.QuickItem
+	AlreadyRegistered bool `json:"already_registered,omitzero"`
 }
 type quickBatchScan struct {
 	LineID        uuid.UUID            `json:"line_id"`
@@ -33,18 +36,43 @@ type quickSubmit struct {
 }
 
 func (s *receivingService) quickReceive(ctx context.Context, r domain.ReceivingRepositories, c domain.ReceivingCall) (any, error) {
-	order, err := r.ArrivalOrders.Get(ctx, c.ID, false)
+	if c.Operation == "quick.progress.get" {
+		return r.QuickProgress.Get(ctx, c.ID)
+	}
+	order, err := r.ArrivalOrders.Get(ctx, c.ID, !assetReadOperation(c.Operation))
 	if err != nil {
 		return nil, err
 	}
 	if c.Operation == "quick.items.list" {
-		q, err := assetPage(c)
+		q, err := assetFilterQuery(c, "line_id", "operator_id")
 		if err != nil {
 			return nil, err
 		}
-		q.Filters = assetQ("order_id", order.ID).Filters
-		if c.Query["state"] == "pending" {
-			q.Filters = append(q.Filters, domain.AssetFilter{Field: "receipt_id", Value: nil})
+		q.Filters = append(q.Filters, domain.AssetFilter{Field: "order_id", Value: order.ID})
+		if serial := c.Query["serial_number"]; serial != "" {
+			_, normalized, err := assetSN(&serial)
+			if err != nil {
+				return nil, err
+			}
+			q.Filters = append(q.Filters, domain.AssetFilter{Field: "normalized_sn", Value: *normalized})
+		}
+		if raw := c.Query["item_ids"]; raw != "" {
+			values := strings.Split(raw, ",")
+			if len(values) > 50 {
+				return nil, assetErr("LIMIT_EXCEEDED", "每次最多查询 50 台设备")
+			}
+			ids := make([]uuid.UUID, 0, len(values))
+			for _, value := range values {
+				id, err := uuid.Parse(value)
+				if err != nil || id == uuid.Nil {
+					return nil, assetErr("VALIDATION_FAILED", "设备列表包含无效 ID")
+				}
+				ids = append(ids, id)
+			}
+			q.Filters = append(q.Filters, domain.AssetFilter{Field: "quick_item_ids", Value: ids})
+		}
+		if state := c.Query["state"]; state != "" {
+			q.Filters = append(q.Filters, domain.AssetFilter{Field: "quick_state", Value: state})
 		}
 		return r.QuickItems.List(ctx, q)
 	}
@@ -65,7 +93,8 @@ func (s *receivingService) quickReceive(ctx context.Context, r domain.ReceivingR
 		}
 		return item, r.QuickItems.Delete(ctx, item.ID)
 	}
-	if order.State != "open" {
+	resolvesExisting := c.Operation == "quick.transfer" || c.Operation == "quick.photo" || c.Operation == "quick.submit.batch"
+	if order.State != "open" && !(order.State == "completed" && resolvesExisting) {
 		return nil, assetErr("ORDER_NOT_OPEN", "该订单未开放收货")
 	}
 	switch c.Operation {
@@ -95,7 +124,7 @@ func (s *receivingService) quickReceive(ctx context.Context, r domain.ReceivingR
 			return nil, err
 		}
 		if item.OrderID != order.ID || item.ReceiptID != nil {
-			return nil, assetErr("STATE_CONFLICT", "设备不属于本作业或已入库")
+			return nil, assetErr("STATE_CONFLICT", "设备不在当前待核验清单中")
 		}
 		if len(c.File) > 10*1024*1024 {
 			return nil, assetErr("UPLOAD_TOO_LARGE", "文件超过 10 MiB")
@@ -118,7 +147,9 @@ func (s *receivingService) quickReceive(ctx context.Context, r domain.ReceivingR
 		item.PhotoCount++
 		item.Version++
 		return item, r.QuickItems.Save(ctx, item)
-	case "quick.submit":
+	case "quick.transfer":
+		return transferQuickItem(ctx, r, c, order.ID)
+	case "quick.submit", "quick.submit.batch":
 		in, err := assetDecode[quickSubmit](c.Body)
 		if err != nil {
 			return nil, err
@@ -131,55 +162,7 @@ func (s *receivingService) quickReceive(ctx context.Context, r domain.ReceivingR
 	return nil, assetErr("VALIDATION_FAILED", "未知收货操作")
 }
 
-func (s *receivingService) submitQuickBatch(ctx context.Context, r domain.ReceivingRepositories, c domain.ReceivingCall, order *domain.ArrivalOrder, selected []quickSelection) (any, error) {
-	c.Operation = "receipt.create"
-	var err error
-	c.Body, err = json.Marshal(receiptCreateInput{PurchaseBatchID: order.ID, Note: "快捷收货"})
-	if err != nil {
-		return nil, err
-	}
-	created, err := s.receipt(ctx, r, c)
-	if err != nil {
-		return nil, err
-	}
-	receipt := created.(*domain.Receipt)
-	now := time.Now().UTC()
-	componentCount := 0
-	for _, selection := range selected {
-		item, err := r.QuickItems.Get(ctx, selection.ID, true)
-		if err != nil {
-			return nil, err
-		}
-		if item.OrderID != order.ID || item.ReceiptID != nil || item.PhotoCount == 0 {
-			return nil, assetErr("STATE_CONFLICT", "所选设备已入库、缺少照片或不属于当前订单")
-		}
-		if err = assetVersion(item.Version, selection.Version); err != nil {
-			return nil, err
-		}
-		line, err := r.ArrivalLines.Get(ctx, item.LineID, false)
-		if err != nil {
-			return nil, err
-		}
-		if line.PurchaseBatchID != order.ID {
-			return nil, assetErr("STATE_CONFLICT", "登记明细不属于当前订单")
-		}
-		ri := domain.ReceiptItem{ReceiptID: receipt.ID, PurchaseLineID: line.ID, DeviceModelRevisionID: line.DeviceModelRevisionID, SerialNumber: &item.SerialNumber, NormalizedSN: &item.NormalizedSN, ConfigurationConfirmed: true, InspectedAt: &now, InspectionResult: "pass", CustodyLocationID: &item.LocationID}
-		if err = createPlannedReceiptItem(ctx, r, &ri, &componentCount); err != nil {
-			return nil, err
-		}
-		if err = r.QuickEvidence.Transfer(ctx, item.ID, ri.ID, item.PhotoCount); err != nil {
-			return nil, err
-		}
-		item.ReceiptID = &receipt.ID
-		item.Version++
-		if err = r.QuickItems.Save(ctx, item); err != nil {
-			return nil, err
-		}
-	}
-	return s.completeReceipt(ctx, r, c, receipt, order)
-}
-
-func registerQuickItems(ctx context.Context, r domain.ReceivingRepositories, c domain.ReceivingCall, in quickBatchScan) ([]domain.QuickItem, error) {
+func registerQuickItems(ctx context.Context, r domain.ReceivingRepositories, c domain.ReceivingCall, in quickBatchScan) ([]quickScanResult, error) {
 	if len(in.SerialNumbers) == 0 || len(in.SerialNumbers) > 100 {
 		return nil, assetErr("LIMIT_EXCEEDED", "每次登记 1 至 100 个序列号")
 	}
@@ -225,12 +208,15 @@ func registerQuickItems(ctx context.Context, r domain.ReceivingRepositories, c d
 	}
 	found := make(map[string]domain.QuickItem, len(existing.Items))
 	for _, item := range existing.Items {
-		if item.ReceiptID != nil || item.OrderID != c.ID || item.LineID != line.ID || item.LocationID != *location {
+		if item.ReceiptID != nil || item.OrderID != c.ID || item.LineID != line.ID {
 			return nil, assetErr("SERIAL_CONFLICT", "序列号已被其他收货记录使用："+item.SerialNumber)
+		}
+		if item.LocationID != *location {
+			return nil, assetErr("SERIAL_CONFLICT", "序列号已登记在其他库位，请核对后从原记录补拍："+item.SerialNumber)
 		}
 		found[item.NormalizedSN] = item
 	}
-	result := make([]domain.QuickItem, 0, len(normalized))
+	result := make([]quickScanResult, 0, len(normalized))
 	for _, norm := range normalized {
 		item, ok := found[norm]
 		if !ok {
@@ -239,7 +225,7 @@ func registerQuickItems(ctx context.Context, r domain.ReceivingRepositories, c d
 				return nil, err
 			}
 		}
-		result = append(result, item)
+		result = append(result, quickScanResult{QuickItem: item, AlreadyRegistered: ok})
 	}
 	return result, nil
 }

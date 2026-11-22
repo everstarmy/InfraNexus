@@ -67,6 +67,11 @@ func receiptBump(ctx context.Context, r domain.ReceivingRepositories, v *domain.
 	v.Version++
 	return r.Receipts.Save(ctx, v)
 }
+
+func createReceiptDraft(ctx context.Context, r domain.ReceivingRepositories, order, actor uuid.UUID, note string) (*domain.Receipt, error) {
+	v := &domain.Receipt{Number: assetNumber("RCV"), PurchaseBatchID: order, State: "draft", Note: note, CreatedBy: actor, Result: datatypes.NewJSONType(domain.ReceiptResult{})}
+	return v, r.Receipts.Create(ctx, v)
+}
 func receiptItemDetails(ctx context.Context, r domain.ReceivingRepositories, receipt *domain.Receipt, item domain.ReceiptItem) (receiptItemView, error) {
 	out := receiptItemView{ReceiptItem: item, ReceiptVersion: receipt.Version}
 	if item.CustodyLocationID != nil {
@@ -129,8 +134,7 @@ func (s *receivingService) receipt(ctx context.Context, r domain.ReceivingReposi
 		if order.State != "open" {
 			return nil, assetErr("ORDER_NOT_OPEN", "到货单未开放收货")
 		}
-		v := domain.Receipt{Number: assetNumber("RCV"), PurchaseBatchID: order.ID, State: "draft", Note: in.Note, CreatedBy: c.ActorID, Result: datatypes.NewJSONType(domain.ReceiptResult{})}
-		return &v, r.Receipts.Create(ctx, &v)
+		return createReceiptDraft(ctx, r, order.ID, c.ActorID, in.Note)
 	}
 	// Always acquire the order before the receipt, including child edits. This
 	// agrees with complete/cancel and prevents a plan closing beneath a write.
@@ -191,7 +195,7 @@ func (s *receivingService) receipt(ctx context.Context, r domain.ReceivingReposi
 		}
 		return s.previewReceipt(ctx, r, *rec, *order)
 	}
-	if write && (rec.State != "draft" || order.State != "open") {
+	if write && (rec.State != "draft" || order.State != "open" && order.State != "completed") {
 		reason := "STATE_CONFLICT"
 		if rec.State == "completed" {
 			reason = "RECEIPT_ALREADY_COMPLETED"
@@ -217,6 +221,9 @@ func (s *receivingService) receipt(ctx context.Context, r domain.ReceivingReposi
 			return nil, e
 		}
 		if e = assetText(in.Reason, 1024, true); e != nil {
+			return nil, e
+		}
+		if e = returnQuickReviews(ctx, r, quickReviewQuery(rec.ID)); e != nil {
 			return nil, e
 		}
 		rec.State = "canceled"
@@ -360,6 +367,9 @@ func (s *receivingService) receipt(ctx context.Context, r domain.ReceivingReposi
 			return nil, e
 		}
 		if e = assetVersion(rec.Version, in.ExpectedVersion); e != nil {
+			return nil, e
+		}
+		if e = returnQuickReviews(ctx, r, assetQ("review_item_id", item.ID)); e != nil {
 			return nil, e
 		}
 		if e = clearAssetChildren(ctx, r.ReceiptComponents, "receipt_item_id", item.ID, func(v domain.ReceiptComponent) uuid.UUID { return v.ID }); e != nil {

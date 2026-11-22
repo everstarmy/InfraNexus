@@ -56,6 +56,7 @@ func receivingRepositories(db *gorm.DB) domain.ReceivingRepositories {
 		QuickEvidence:        &quickEvidenceRepository{db},
 		QuickItems:           newAssetRepository[domain.QuickItem](db, "ast_quick_item"),
 		QuickPhotos:          newAssetRepository[domain.QuickPhoto](db, "ast_quick_photo"),
+		QuickProgress:        &quickProgressRepository{db},
 		DeviceLedger:         &deviceLedgerRepository{db},
 		Procurement:          &procurementRepository{db},
 		OrderContracts:       newAssetRepository[domain.OrderContract](db, "ast_order_contract"),
@@ -229,4 +230,22 @@ SELECT id,1,created_at,updated_at,?,filename,mime,octet_length(content),sha256,c
 		return fmt.Errorf("quick receipt evidence count mismatch")
 	}
 	return nil
+}
+
+func (r *quickEvidenceRepository) CopyForReview(ctx context.Context, item, receiptItem uuid.UUID, expected int) error {
+	result := r.db.WithContext(ctx).Exec(`
+INSERT INTO core_attachment(id,version,created_at,updated_at,receipt_item_id,original_filename,detected_mime,size_bytes,sha256,content,uploaded_by)
+SELECT gen_random_uuid(),1,created_at,updated_at,?,filename,mime,octet_length(content),sha256,content,operator_id
+FROM ast_quick_photo WHERE item_id=?`, receiptItem, item)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != int64(expected) {
+		return fmt.Errorf("quick review evidence count mismatch")
+	}
+	return nil
+}
+
+func (r *quickEvidenceRepository) Clear(ctx context.Context, item uuid.UUID) error {
+	return r.db.WithContext(ctx).Exec("DELETE FROM ast_quick_photo WHERE item_id = ?", item).Error
 }

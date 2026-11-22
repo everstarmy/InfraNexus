@@ -43,6 +43,9 @@ func TestOpenAPICoversRoutes(t *testing.T) {
 		sse: &handler.SSEHandler{}, departments: &handler.DepartmentHandler{}, options: &handler.OptionsHandler{},
 		ldap: &handler.LDAPHandler{}, dashboard: &handler.DashboardHandler{},
 	})
+	if _, err := discoverAPIRoutes(app); err != nil {
+		t.Fatal(err)
+	}
 	params := regexp.MustCompile(`:([A-Za-z0-9_]+)`)
 	routes := make(map[string]bool)
 	for _, route := range app.GetRoutes(true) {

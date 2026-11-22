@@ -74,6 +74,7 @@ const (
 
 var rbacRouteRoots = []string{
 	"/api/v1/model-management", "/api/v1/arrival-orders", "/api/v1/receipts", "/api/v1/assets", "/api/v1/asset-attachments", "/api/v1/asset-management",
+	"/api/v1/receiving-jobs",
 	"/api/v1/dashboard",
 	"/api/v1/users",
 	"/api/v1/departments",

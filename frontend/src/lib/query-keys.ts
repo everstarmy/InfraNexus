@@ -100,6 +100,7 @@ export const queryKeys = {
   arrivalOrder: (id: string) => ["receiving", "arrival-orders", "detail", id] as const,
   arrivalOrderLines: (id: string) => ["receiving", "arrival-orders", "lines", id] as const,
   arrivalOrderHistory: (id: string, page?: number) => ["receiving", "arrival-orders", "history", id, page] as const,
+  quickReceivingProgress: (id: string) => ["receiving", "quick-progress", id] as const,
 
   receiptsAll: ["receiving", "receipts"] as const,
   receipts: (params?: Record<string, unknown>) => ["receiving", "receipts", "list", params] as const,
