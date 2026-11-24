@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -48,7 +49,9 @@ func partDetails(ctx context.Context, r domain.ReceivingRepositories, p domain.A
 		if e != nil {
 			return out, e
 		}
-		out.Location, e = assetLocationView(ctx, r, d.CurrentCustodyLocationID)
+		if d.CurrentCustodyLocationID != nil {
+			out.Location, e = assetLocationView(ctx, r, *d.CurrentCustodyLocationID)
+		}
 		return out, e
 	}
 	out.Location, e = assetLocationView(ctx, r, *place.CustodyLocationID)
@@ -88,8 +91,14 @@ func (s *receivingService) asset(ctx context.Context, r domain.ReceivingReposito
 		}
 		return domain.ReceivingFile{Content: content, MIME: a.DetectedMIME}, nil
 	}
+	if op == "devices.filter-options" {
+		return deviceFilterOptions(ctx, r.DeviceLedger, c)
+	}
 	if op == "devices.list" {
-		q, e := assetFilterQuery(c, "manufacturer_id", "supplier_id", "lifecycle_state", "device_model_id", "warehouse_id", "source_receipt_id", "receipt_number")
+		if category := c.Query["category"]; category != "" && !slices.Contains(deviceCategories, category) {
+			return nil, assetErr("VALIDATION_FAILED", "设备类型筛选无效")
+		}
+		q, e := deviceLedgerQuery(c)
 		if e != nil {
 			return nil, e
 		}
@@ -223,7 +232,10 @@ func (s *receivingService) asset(ctx context.Context, r domain.ReceivingReposito
 		if err != nil {
 			return nil, err
 		}
-		loc, e := assetLocationView(ctx, r, d.CurrentCustodyLocationID)
+		var loc *domain.AssetLocation
+		if d.CurrentCustodyLocationID != nil {
+			loc, e = assetLocationView(ctx, r, *d.CurrentCustodyLocationID)
+		}
 		return struct {
 			domain.AssetDevice
 			domain.DeviceLedgerInfo

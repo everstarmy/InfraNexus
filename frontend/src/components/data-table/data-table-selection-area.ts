@@ -6,8 +6,11 @@ export interface DataTableSelectionArea {
   currentPageCount: number
   estimated?: boolean
   disabled?: boolean
+  placement?: "toolbar" | "pagination"
+  actionLabel?: string
+  unit?: string
   onClear: () => void
   selectAll?: { count: number; onSelect: () => void }
-  /** Remains mounted when count is zero so export/results and pending state survive. */
+  /** Remains mounted while the action menu is closed. */
   actions: ReactNode
 }

@@ -1,16 +1,16 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
-import { Link, useNavigate, useSearchParams } from "react-router-dom"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { endOfDay, format, isValid, parseISO, startOfDay } from "date-fns"
 import {
   Activity,
   Building2,
   CalendarDays,
+  ClipboardList,
   Clock,
   Download,
   Eye,
   FileCheck2,
-  HardDrive,
   History,
   Layers,
   MapPin,
@@ -24,6 +24,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react"
 import type { DateRange } from "react-day-picker"
+import type { RowSelectionState } from "@tanstack/react-table"
 import {
   DataTable,
   DataTableCard,
@@ -31,6 +32,7 @@ import {
   DataTableTitle,
   copyTableText,
   createActionsColumn,
+  createSelectColumn,
   exportLoadedRowsCSV,
   loadedRowsTSV,
   type ColumnDef,
@@ -46,20 +48,44 @@ import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { formatDateTime } from "@/lib/format"
 import { notify } from "@/lib/notify"
 import { formatYuan, hasProcurementRole } from "@/lib/procurement"
 import { queryKeys } from "@/lib/query-keys"
 import { cn } from "@/lib/utils"
+import { deviceAssetViews } from "@/routing/device-asset-views"
 import { assetsService, type AssetDeviceDTO } from "@/services/assets"
+import { mountOrderLimit, workOrderKinds } from "@/services/work-orders"
 import { warehousesService } from "@/services/locations"
 import { useAuth } from "@/stores/auth-context"
 import { DeviceModelPicker } from "./device-model-picker"
 import { HardwareCell } from "./hardware-cell"
 import { hardwareSummary } from "./hardware-summary"
+import { serverPropertyColumnLabels, serverPropertyColumns } from "./server-property-columns"
+import {
+  countSecondaryServerFilters,
+  readServerFilters,
+  ServerFilterPicker,
+  ServerModelFilters,
+  validServerFilters,
+  type ServerFilters,
+} from "./server-ledger-filters"
+import {
+  AppliedFilterChip,
+  filterDateRangeLabel,
+  NamedAssetFilterChip,
+  ServerFilterChips,
+} from "./server-filter-chips"
+import {
+  buildWorkOrderPlanItems,
+  getWorkOrderAvailability,
+  ServerWorkActions,
+} from "./server-work-actions"
 import { formatWarrantyExport, getWarrantyMeta } from "./warranty"
 
 const DEFAULT_PAGE_SIZE = 20
+const serverSelectionColumn = createSelectColumn<AssetDeviceDTO>()
 
 const DEVICE_COLUMN_LABELS: Record<string, string> = {
   asset_code: "资产编码 / 序列号",
@@ -74,12 +100,15 @@ const DEVICE_COLUMN_LABELS: Record<string, string> = {
   purchase_price_cents: "含税采购单价",
 }
 
-const VALID_LIFECYCLE_STATES = new Set(["receiving", "in_stock", "in_service"])
+const SERVER_COLUMN_LABELS = { ...DEVICE_COLUMN_LABELS, ...serverPropertyColumnLabels }
+
+const VALID_LIFECYCLE_STATES = new Set(["receiving", "in_stock", "pre_mount", "in_service"])
 
 const LIFECYCLE_FILTER_OPTIONS = [
   { value: "all", label: "全部" },
-  { value: "receiving", label: "待上架", dotClass: "bg-amber-500" },
+  { value: "receiving", label: "入库/待上架", dotClass: "bg-amber-500" },
   { value: "in_stock", label: "在库", dotClass: "bg-sky-500" },
+  { value: "pre_mount", label: "预上架", dotClass: "bg-violet-500" },
   { value: "in_service", label: "服役中", dotClass: "bg-emerald-500" },
 ] as const
 
@@ -96,6 +125,11 @@ const LIFECYCLE_BADGE_STYLES: Record<
     label: "在库",
     icon: PackageCheck,
     className: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300",
+  },
+  pre_mount: {
+    label: "预上架",
+    icon: Clock,
+    className: "border-violet-500/35 bg-violet-500/10 text-violet-700 dark:text-violet-300",
   },
   in_service: {
     label: "服役中",
@@ -166,8 +200,74 @@ function parseInitialDateRange(params: URLSearchParams): DateRange | undefined {
   const from = parseDateParam(params.get("created_from"))
   const to = parseDateParam(params.get("created_to"))
   if (!from && !to) return undefined
+  if (from && to && from > to) return { from, to: undefined }
   return { from, to }
 }
+
+function serverLocationAvailability(state: string) {
+  return { warehouse: state !== "in_service", rack: state === "all" || state === "in_service" }
+}
+
+function normalizeServerLocation(state: string, warehouseId: string, filters: ServerFilters) {
+  const allowed = serverLocationAvailability(state)
+  const warehouse = allowed.warehouse ? warehouseId : "all"
+  const useRackLocation = allowed.rack && warehouse === "all"
+  return {
+    warehouse,
+    room_id: useRackLocation ? filters.room_id : undefined,
+    rack_id: useRackLocation ? filters.rack_id : undefined,
+  }
+}
+
+function readDeviceUrlState(params: URLSearchParams, isServer: boolean) {
+  const rawState = params.get("lifecycle_state") ?? ""
+  const stateFilter = VALID_LIFECYCLE_STATES.has(rawState) ? rawState : "all"
+  let warehouseFilter = params.get("warehouse_id") || "all"
+  const serverFilters = isServer ? validServerFilters(readServerFilters(params)) : {}
+  if (isServer) {
+    const location = normalizeServerLocation(stateFilter, warehouseFilter, serverFilters)
+    warehouseFilter = location.warehouse
+    serverFilters.room_id = location.room_id
+    serverFilters.rack_id = location.rack_id
+  }
+  const createdDateRange = parseInitialDateRange(params)
+  const deviceModelFilter = params.get("device_model_id") ?? "all"
+  const manufacturerFilter = params.get("manufacturer_id") ?? "all"
+  const supplierFilter = params.get("supplier_id") ?? "all"
+  const hasSecondary = Boolean(
+    deviceModelFilter !== "all" ||
+    manufacturerFilter !== "all" ||
+    supplierFilter !== "all" ||
+    createdDateRange?.from ||
+    createdDateRange?.to ||
+    (isServer && countSecondaryServerFilters(serverFilters) > 0),
+  )
+  return {
+    pagination: {
+      pageIndex: parsePositiveInt(params.get("page"), 1) - 1,
+      pageSize: Math.min(100, parsePositiveInt(params.get("page_size"), DEFAULT_PAGE_SIZE)),
+    },
+    search: params.get("search") ?? "",
+    deviceModelFilter,
+    manufacturerFilter,
+    supplierFilter,
+    warehouseFilter,
+    stateFilter,
+    receiptNumber: !isServer ? (params.get("receipt_number") ?? "") : "",
+    managementIpInput: isServer ? (serverFilters.management_ip ?? "") : "",
+    serverFilters,
+    createdDateRange,
+    hasSecondary,
+  }
+}
+
+const WORK_ELIGIBLE_STATES = new Set(["in_stock", "in_service"])
+const canSelectServerForWork = (device: AssetDeviceDTO) =>
+  WORK_ELIGIBLE_STATES.has(device.lifecycle_state)
+const serverSelectionDisabledReason = (device: AssetDeviceDTO) =>
+  device.lifecycle_state === "pre_mount"
+    ? "该服务器已关联未完结工单（预上架），暂不可重复选择"
+    : "该服务器尚未入库就绪，暂不可办理工单"
 
 function lifecycleLabel(state: string): string {
   return STATE_BADGE_MAP[state]?.label ?? (state || "—")
@@ -175,10 +275,12 @@ function lifecycleLabel(state: string): string {
 
 function DeviceLedgerExportControl({
   table,
+  tableId,
   columnLabels,
   pending,
 }: {
   table: Table<AssetDeviceDTO>
+  tableId: string
   columnLabels: Record<string, string>
   pending: boolean
 }) {
@@ -186,7 +288,7 @@ function DeviceLedgerExportControl({
   const rowCount = table.getRowModel().rows.length
 
   const handleDownloadCSV = () => {
-    const filename = `device-assets-${format(new Date(), "yyyyMMdd-HHmm")}.csv`
+    const filename = `${tableId}-${format(new Date(), "yyyyMMdd-HHmm")}.csv`
     exportLoadedRowsCSV(table, { columnLabels, filename })
     setOpen(false)
     notify.success(`已导出当前页 ${rowCount} 条设备台账`)
@@ -254,8 +356,26 @@ function DeviceLedgerExportControl({
 
 export default function DeviceAssetsPage() {
   const navigate = useNavigate()
+  const { pathname, search: locationSearch } = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
   const { can, user } = useAuth()
+  const isMobile = useIsMobile()
+  const listPath = pathname.replace(/\/$/, "")
+  const view = deviceAssetViews[listPath] ?? deviceAssetViews["/assets/devices"]
+  const isCategoryView = Boolean(view.category)
+  const isServer = view.category === "server"
+  const pinColumns = !isCategoryView || !isMobile
+  const columnLabels = isServer ? SERVER_COLUMN_LABELS : DEVICE_COLUMN_LABELS
+  const DeviceIcon = view.category ? view.icon : Server
+
+  const openDevice = useCallback(
+    (device: AssetDeviceDTO) => {
+      navigate(`/assets/devices/${device.id}`, {
+        state: { deviceAssetList: listPath + locationSearch },
+      })
+    },
+    [listPath, locationSearch, navigate],
+  )
 
   const showCost =
     hasProcurementRole(user) &&
@@ -263,51 +383,78 @@ export default function DeviceAssetsPage() {
     can("api:GET:/api/v1/assets/devices/:id/acquisition-cost")
   const canReadReceipt = can("receipts:read")
   const canReadModels = can("model-management:device-models:read")
+  const canReadCompanies = can("vendor-management:companies:read")
 
   const canRead = can("assets:devices:read")
   const canHistory = can("assets:devices:history")
+  const canPlan = isServer && canRead && can("work-orders:plan")
+  const allowWorkOrderChanges = can("work-orders:change")
+  const [initialUrlState] = useState(() => readDeviceUrlState(searchParams, isServer))
+  const currentUrlString = searchParams.toString()
+  const lastSyncedUrlRef = useRef(currentUrlString)
 
-  const [pagination, setPagination] = useState(() => ({
-    pageIndex: parsePositiveInt(searchParams.get("page"), 1) - 1,
-    pageSize: Math.min(100, parsePositiveInt(searchParams.get("page_size"), DEFAULT_PAGE_SIZE)),
-  }))
-  const [search, setSearch] = useState(() => searchParams.get("search") ?? "")
+  const [selectedDevices, setSelectedDevices] = useState<AssetDeviceDTO[]>([])
+  const [serverFilters, setServerFilters] = useState<ServerFilters>(
+    () => initialUrlState.serverFilters,
+  )
+  const [managementIpInput, setManagementIpInput] = useState(
+    () => initialUrlState.managementIpInput,
+  )
+  const [pagination, setPagination] = useState(() => initialUrlState.pagination)
+  const [search, setSearch] = useState(() => initialUrlState.search)
   const [deviceModelFilter, setDeviceModelFilter] = useState(
-    () => searchParams.get("device_model_id") ?? "all",
+    () => initialUrlState.deviceModelFilter,
   )
   const [manufacturerFilter, setManufacturerFilter] = useState(
-    () => searchParams.get("manufacturer_id") ?? "all",
+    () => initialUrlState.manufacturerFilter,
   )
-  const [supplierFilter, setSupplierFilter] = useState(
-    () => searchParams.get("supplier_id") ?? "all",
-  )
-  const [warehouseFilter, setWarehouseFilter] = useState(
-    () => searchParams.get("warehouse_id") ?? "all",
-  )
-  const [stateFilter, setStateFilter] = useState(() => {
-    const initial = searchParams.get("lifecycle_state") ?? ""
-    return VALID_LIFECYCLE_STATES.has(initial) ? initial : "all"
-  })
-  const [receiptNumber, setReceiptNumber] = useState(
-    () => searchParams.get("receipt_number") ?? "",
-  )
-  const [createdDateRange, setCreatedDateRange] = useState<DateRange | undefined>(() =>
-    parseInitialDateRange(searchParams),
+  const [supplierFilter, setSupplierFilter] = useState(() => initialUrlState.supplierFilter)
+  const [warehouseFilter, setWarehouseFilter] = useState(() => initialUrlState.warehouseFilter)
+  const [stateFilter, setStateFilter] = useState(() => initialUrlState.stateFilter)
+  const [receiptNumber, setReceiptNumber] = useState(() => initialUrlState.receiptNumber)
+  const [createdDateRange, setCreatedDateRange] = useState<DateRange | undefined>(
+    () => initialUrlState.createdDateRange,
   )
 
-  const [moreFiltersOpen, setMoreFiltersOpen] = useState(() =>
-    Boolean(
-      searchParams.get("device_model_id") ||
-        searchParams.get("manufacturer_id") ||
-        searchParams.get("supplier_id") ||
-        searchParams.get("created_from") ||
-        searchParams.get("created_to"),
-    ),
-  )
+  const [moreFiltersOpen, setMoreFiltersOpen] = useState(() => initialUrlState.hasSecondary)
+  const locationAvailability = serverLocationAvailability(stateFilter)
   const [historyTarget, setHistoryTarget] = useState<AssetDeviceDTO | null>(null)
 
-  const debouncedSearch = useDebouncedValue(search.trim(), 250)
-  const debouncedReceiptNumber = useDebouncedValue(receiptNumber.trim(), 250)
+  const debouncedSearchRaw = useDebouncedValue(search.trim(), 250)
+  const debouncedReceiptRaw = useDebouncedValue(receiptNumber.trim(), 250)
+  const debouncedManagementIpRaw = useDebouncedValue(managementIpInput.trim(), 250)
+
+  const debouncedSearch = search.trim() ? debouncedSearchRaw : ""
+  const debouncedReceiptNumber = !isServer && receiptNumber.trim() ? debouncedReceiptRaw : ""
+  const debouncedManagementIp = isServer && managementIpInput.trim() ? debouncedManagementIpRaw : ""
+
+  const serverParams = useMemo(
+    () =>
+      validServerFilters({
+        ...serverFilters,
+        management_ip: debouncedManagementIp || undefined,
+      }),
+    [serverFilters, debouncedManagementIp],
+  )
+
+  // Hydrate local filter state when URL search params change externally (e.g., sidebar click or browser Back/Forward).
+  useEffect(() => {
+    if (currentUrlString === lastSyncedUrlRef.current) return
+    lastSyncedUrlRef.current = currentUrlString
+    const parsed = readDeviceUrlState(new URLSearchParams(currentUrlString), isServer)
+    setServerFilters(parsed.serverFilters)
+    setManagementIpInput(parsed.managementIpInput)
+    setPagination(parsed.pagination)
+    setSearch(parsed.search)
+    setDeviceModelFilter(parsed.deviceModelFilter)
+    setManufacturerFilter(parsed.manufacturerFilter)
+    setSupplierFilter(parsed.supplierFilter)
+    setWarehouseFilter(parsed.warehouseFilter)
+    setStateFilter(parsed.stateFilter)
+    setReceiptNumber(parsed.receiptNumber)
+    setCreatedDateRange(parsed.createdDateRange)
+    if (parsed.hasSecondary) setMoreFiltersOpen(true)
+  }, [currentUrlString, isServer])
 
   // Keep URL query parameters synchronized for shareable views & back-navigation preservation.
   useEffect(() => {
@@ -323,13 +470,16 @@ export default function DeviceAssetsPage() {
     if (warehouseFilter !== "all") next.set("warehouse_id", warehouseFilter)
     if (stateFilter !== "all") next.set("lifecycle_state", stateFilter)
     if (debouncedReceiptNumber) next.set("receipt_number", debouncedReceiptNumber)
+    for (const [field, value] of Object.entries(serverParams)) if (value) next.set(field, value)
     if (createdDateRange?.from) {
       next.set("created_from", format(createdDateRange.from, "yyyy-MM-dd"))
     }
     if (createdDateRange?.to) {
       next.set("created_to", format(createdDateRange.to, "yyyy-MM-dd"))
     }
-    if (next.toString() !== searchParams.toString()) {
+    const nextString = next.toString()
+    if (nextString !== lastSyncedUrlRef.current) {
+      lastSyncedUrlRef.current = nextString
       setSearchParams(next, { replace: true })
     }
   }, [
@@ -343,19 +493,21 @@ export default function DeviceAssetsPage() {
     stateFilter,
     debouncedReceiptNumber,
     createdDateRange,
-    searchParams,
+    serverParams,
     setSearchParams,
   ])
 
   const warehousesQuery = useQuery({
     queryKey: queryKeys.warehouses({ page: 1, page_size: 100 }),
     queryFn: ({ signal }) => warehousesService.list({ page: 1, page_size: 100 }, signal),
-    enabled: canRead,
+    enabled: canRead && !isServer,
     staleTime: 60 * 1000,
   })
 
   const queryParams = useMemo(
     () => ({
+      ...serverParams,
+      category: view.category,
       search: debouncedSearch || undefined,
       device_model_id: deviceModelFilter === "all" ? undefined : deviceModelFilter,
       manufacturer_id: manufacturerFilter === "all" ? undefined : manufacturerFilter,
@@ -367,13 +519,13 @@ export default function DeviceAssetsPage() {
       created_from: createdDateRange?.from
         ? startOfDay(createdDateRange.from).toISOString()
         : undefined,
-      created_to: createdDateRange?.to
-        ? endOfDay(createdDateRange.to).toISOString()
-        : undefined,
+      created_to: createdDateRange?.to ? endOfDay(createdDateRange.to).toISOString() : undefined,
       page: pagination.pageIndex + 1,
       page_size: pagination.pageSize,
     }),
     [
+      serverParams,
+      view.category,
       debouncedSearch,
       deviceModelFilter,
       manufacturerFilter,
@@ -393,18 +545,67 @@ export default function DeviceAssetsPage() {
     enabled: canRead,
     placeholderData: keepPreviousData,
   })
+  const selectionScope = JSON.stringify({ ...queryParams, page: undefined, page_size: undefined })
+  useEffect(() => setSelectedDevices([]), [selectionScope])
+  const pageDevices = useMemo(() => listQuery.data?.data.items ?? [], [listQuery.data])
+
+  // Keep cross-page selected snapshots fresh after refetch and drop rows that became ineligible.
+  useEffect(() => {
+    if (!listQuery.data || listQuery.isPlaceholderData) return
+    const byId = new Map(pageDevices.map((row) => [row.id, row]))
+    setSelectedDevices((current) => {
+      if (current.length === 0) return current
+      let changed = false
+      const next: AssetDeviceDTO[] = []
+      for (const item of current) {
+        const fresh = byId.get(item.id)
+        if (!fresh) {
+          next.push(item)
+          continue
+        }
+        if (!canSelectServerForWork(fresh)) {
+          changed = true
+          continue
+        }
+        if (fresh !== item) changed = true
+        next.push(fresh)
+      }
+      return changed ? next : current
+    })
+  }, [listQuery.data, listQuery.isPlaceholderData, pageDevices])
+  const selection: RowSelectionState = Object.fromEntries(
+    selectedDevices.map(({ id }) => [id, true]),
+  )
+
+  function selectDevices(next: RowSelectionState) {
+    const rows = new Map(selectedDevices.filter(({ id }) => next[id]).map((row) => [row.id, row]))
+    for (const row of pageDevices) if (next[row.id]) rows.set(row.id, row)
+    if (rows.size > mountOrderLimit) {
+      notify.info("单张工单最多选择 " + mountOrderLimit + " 台服务器")
+      return
+    }
+    setSelectedDevices([...rows.values()])
+  }
 
   const secondaryFilterCount =
     Number(deviceModelFilter !== "all") +
     Number(manufacturerFilter !== "all") +
     Number(supplierFilter !== "all") +
-    Number(Boolean(createdDateRange?.from || createdDateRange?.to))
+    Number(Boolean(createdDateRange?.from || createdDateRange?.to)) +
+    (isServer ? countSecondaryServerFilters(serverParams) : 0)
 
   const hasActiveFilters =
     Boolean(search.trim()) ||
-    Boolean(receiptNumber.trim()) ||
+    Boolean(!isServer && receiptNumber.trim()) ||
     stateFilter !== "all" ||
     warehouseFilter !== "all" ||
+    Boolean(
+      isServer &&
+      (serverParams.room_id ||
+        serverParams.rack_id ||
+        serverParams.purchase_batch_id ||
+        managementIpInput.trim()),
+    ) ||
     secondaryFilterCount > 0
 
   const resetAllFilters = useCallback(() => {
@@ -415,6 +616,8 @@ export default function DeviceAssetsPage() {
     setWarehouseFilter("all")
     setStateFilter("all")
     setReceiptNumber("")
+    setManagementIpInput("")
+    setServerFilters({})
     setCreatedDateRange(undefined)
     setPagination((p) => (p.pageIndex ? { ...p, pageIndex: 0 } : p))
   }, [])
@@ -423,13 +626,38 @@ export default function DeviceAssetsPage() {
     setPagination((p) => (p.pageIndex ? { ...p, pageIndex: 0 } : p))
   }, [])
 
+  function changeServerFilters(next: Partial<ServerFilters>) {
+    setServerFilters((current) => ({ ...current, ...next }))
+    resetPage()
+  }
+
+  function changeLifecycleFilter(state: string) {
+    setStateFilter(state)
+    if (isServer) {
+      const { warehouse, room_id, rack_id } = normalizeServerLocation(
+        state,
+        warehouseFilter,
+        serverFilters,
+      )
+      if (warehouse !== warehouseFilter) {
+        notify.info("已清除库房筛选，服役中设备按机房或机柜查找")
+      } else if ((!room_id && serverFilters.room_id) || (!rack_id && serverFilters.rack_id)) {
+        notify.info("已清除机房和机柜筛选，可按当前库房查找")
+      }
+      setWarehouseFilter(warehouse)
+      setServerFilters((current) => ({ ...current, room_id, rack_id }))
+    }
+    resetPage()
+  }
+
   const columns = useMemo<ColumnDef<AssetDeviceDTO>[]>(
     () => [
+      ...(canPlan ? [serverSelectionColumn] : []),
       {
         accessorKey: "asset_code",
         header: "资产编码 / 序列号",
-        size: 300,
-        minSize: 190,
+        size: isCategoryView ? 240 : 300,
+        minSize: isCategoryView ? 185 : 190,
         meta: {
           export: {
             enabled: true,
@@ -443,12 +671,12 @@ export default function DeviceAssetsPage() {
           return (
             <div className="min-w-0 space-y-1">
               <div className="flex min-w-0 items-center gap-1.5">
-                <Server aria-hidden className="size-3.5 shrink-0 text-primary/75" />
+                <DeviceIcon aria-hidden className="size-3.5 shrink-0 text-primary/75" />
                 <button
                   type="button"
                   title={d.asset_code}
                   className="block min-w-0 truncate text-left font-mono text-xs font-semibold text-primary hover:underline"
-                  onClick={() => navigate(`/assets/devices/${d.id}`)}
+                  onClick={() => openDevice(d)}
                 >
                   {d.asset_code}
                 </button>
@@ -463,7 +691,7 @@ export default function DeviceAssetsPage() {
                 >
                   SN
                 </Badge>
-                <span className="truncate font-mono text-[11px] text-foreground">
+                <span className="truncate font-mono text-[11px] tabular-nums text-foreground/80">
                   {d.serial_number || "—"}
                 </span>
               </div>
@@ -474,8 +702,8 @@ export default function DeviceAssetsPage() {
       {
         accessorKey: "model_name",
         header: "设备型号",
-        size: 190,
-        minSize: 150,
+        size: isServer ? 190 : isCategoryView ? 185 : 200,
+        minSize: 145,
         meta: {
           export: {
             enabled: true,
@@ -483,57 +711,86 @@ export default function DeviceAssetsPage() {
             value: (d) => {
               const title =
                 [d.manufacturer_name, d.model_name].filter(Boolean).join(" · ") || "未记录型号"
-              return d.configuration_name ? `${title} (${d.configuration_name})` : title
+              return !isCategoryView && d.configuration_name
+                ? `${title} (${d.configuration_name})`
+                : title
             },
           },
         },
-        cell: ({ row: { original: d } }) => (
-          <div className="min-w-0 space-y-1">
-            <div className="flex min-w-0 items-center gap-1.5">
+        cell: ({ row: { original: d } }) =>
+          isCategoryView ? (
+            <div className="min-w-0 space-y-1">
+              <span
+                className="block truncate text-xs font-semibold text-foreground"
+                title={d.model_name || undefined}
+              >
+                {d.model_name || "未记录型号"}
+              </span>
               {d.manufacturer_name && (
                 <Badge
                   variant="secondary"
-                  className="h-4.5 shrink-0 rounded-md px-1.5 text-[10px] font-medium"
+                  title={d.manufacturer_name}
+                  className="h-4.5 max-w-full rounded-md px-1.5 text-[10px] font-medium"
                 >
-                  {d.manufacturer_name}
+                  <span className="truncate">{d.manufacturer_name}</span>
                 </Badge>
               )}
-              <span className="truncate font-medium text-foreground" title={d.model_name || undefined}>
-                {d.model_name || "未记录型号"}
-              </span>
             </div>
-            {d.configuration_name && (
-              <div
-                className="flex items-center gap-1 truncate text-xs text-muted-foreground"
-                title={`订购配置：${d.configuration_name}`}
-              >
-                <Layers aria-hidden className="size-3 shrink-0 text-muted-foreground/70" />
-                <span className="truncate">{d.configuration_name}</span>
+          ) : (
+            <div className="min-w-0 space-y-1">
+              <div className="flex min-w-0 items-center gap-1.5">
+                {d.manufacturer_name && (
+                  <Badge
+                    variant="secondary"
+                    title={d.manufacturer_name}
+                    className="h-4.5 max-w-[45%] shrink-0 rounded-md px-1.5 text-[10px] font-medium"
+                  >
+                    <span className="truncate">{d.manufacturer_name}</span>
+                  </Badge>
+                )}
+                <span
+                  className="truncate text-xs font-semibold text-foreground"
+                  title={d.model_name || undefined}
+                >
+                  {d.model_name || "未记录型号"}
+                </span>
               </div>
-            )}
-          </div>
-        ),
+              {d.configuration_name && (
+                <div
+                  className="flex items-center gap-1 truncate text-xs text-muted-foreground"
+                  title={`订购配置：${d.configuration_name}`}
+                >
+                  <Layers aria-hidden className="size-3 shrink-0 text-muted-foreground/70" />
+                  <span className="truncate">{d.configuration_name}</span>
+                </div>
+              )}
+            </div>
+          ),
       },
-      {
-        id: "hardware",
-        accessorFn: (row) => hardwareSummary(row.hardware),
-        header: "当前装机配置",
-        size: 265,
-        minSize: 180,
-        meta: {
-          export: {
-            enabled: true,
-            label: "当前装机配置",
-            value: (d) => hardwareSummary(d.hardware),
-          },
-        },
-        cell: ({ row }) => <HardwareCell hardware={row.original.hardware} />,
-      },
+      ...(isServer
+        ? serverPropertyColumns
+        : [
+            {
+              id: "hardware",
+              accessorFn: (row: AssetDeviceDTO) => hardwareSummary(row.hardware),
+              header: "当前装机配置",
+              size: 265,
+              minSize: 180,
+              meta: {
+                export: {
+                  enabled: true,
+                  label: "当前装机配置",
+                  value: (d: AssetDeviceDTO) => hardwareSummary(d.hardware),
+                },
+              },
+              cell: ({ row }) => <HardwareCell hardware={row.original.hardware} />,
+            } satisfies ColumnDef<AssetDeviceDTO>,
+          ]),
       {
         accessorKey: "lifecycle_state",
         header: "状态 / 当前位置",
-        size: 150,
-        minSize: 120,
+        size: isServer ? 190 : 165,
+        minSize: 135,
         meta: {
           export: {
             enabled: true,
@@ -561,8 +818,8 @@ export default function DeviceAssetsPage() {
         id: "warranty",
         accessorFn: (row) => row.warranty?.end_date ?? "",
         header: "维保状态",
-        size: 145,
-        minSize: 120,
+        size: 160,
+        minSize: 130,
         meta: {
           export: {
             enabled: true,
@@ -575,8 +832,8 @@ export default function DeviceAssetsPage() {
       {
         accessorKey: "receipt_number",
         header: "来源验收单 / 入库日期",
-        size: 300,
-        minSize: 170,
+        size: isServer ? 248 : 300,
+        minSize: 185,
         meta: {
           export: {
             enabled: true,
@@ -589,7 +846,7 @@ export default function DeviceAssetsPage() {
           <div className="min-w-0 space-y-1">
             <div className="flex min-w-0 items-center gap-1.5">
               <FileCheck2 aria-hidden className="size-3.5 shrink-0 text-muted-foreground/75" />
-              {canReadReceipt && d.receipt_id ? (
+              {canReadReceipt && d.receipt_id && d.receipt_number ? (
                 <Link
                   title={d.receipt_number}
                   className="block min-w-0 truncate font-mono text-xs text-primary hover:underline"
@@ -616,39 +873,58 @@ export default function DeviceAssetsPage() {
       {
         accessorKey: "supplier_name",
         header: "供应商",
-        size: 160,
+        size: 165,
         cell: ({ row }) =>
           row.original.supplier_name ? (
-            <span className="inline-flex items-center gap-1.5 text-xs">
+            <span
+              title={row.original.supplier_name}
+              className="flex min-w-0 max-w-full items-center gap-1.5 text-xs text-foreground/90"
+            >
               <Building2 aria-hidden className="size-3.5 shrink-0 text-muted-foreground/75" />
               <span className="truncate">{row.original.supplier_name}</span>
             </span>
           ) : (
-            <span className="text-xs text-muted-foreground">未记录</span>
+            <span className="text-xs italic text-muted-foreground/65">未记录</span>
           ),
       },
       {
         accessorKey: "order_number",
         header: "采购订单号",
-        size: 150,
-        cell: ({ row }) => (
-          <span className="font-mono text-xs">{row.original.order_number || "未记录"}</span>
-        ),
+        size: 155,
+        cell: ({ row }) =>
+          row.original.order_number ? (
+            <span
+              title={row.original.order_number}
+              className="block truncate font-mono text-xs font-medium tabular-nums text-foreground/90"
+            >
+              {row.original.order_number}
+            </span>
+          ) : (
+            <span className="text-xs italic text-muted-foreground/65">未记录</span>
+          ),
       },
       {
         accessorKey: "contract_number",
         header: "合同号",
-        size: 150,
-        cell: ({ row }) => (
-          <span className="font-mono text-xs">{row.original.contract_number || "未记录"}</span>
-        ),
+        size: 155,
+        cell: ({ row }) =>
+          row.original.contract_number ? (
+            <span
+              title={row.original.contract_number}
+              className="block truncate font-mono text-xs font-medium tabular-nums text-foreground/90"
+            >
+              {row.original.contract_number}
+            </span>
+          ) : (
+            <span className="text-xs italic text-muted-foreground/65">未记录</span>
+          ),
       },
       ...(showCost
         ? [
             {
               accessorKey: "purchase_price_cents",
               header: "含税采购单价",
-              size: 130,
+              size: 135,
               meta: {
                 export: {
                   enabled: true,
@@ -657,7 +933,7 @@ export default function DeviceAssetsPage() {
                 },
               },
               cell: ({ row }: { row: { original: AssetDeviceDTO } }) => (
-                <span className="font-mono text-xs tabular-nums">
+                <span className="font-mono text-xs font-medium tabular-nums text-foreground">
                   {formatYuan(row.original.purchase_price_cents)}
                 </span>
               ),
@@ -665,37 +941,79 @@ export default function DeviceAssetsPage() {
           ]
         : []),
       createActionsColumn<AssetDeviceDTO>({
-        actions: (item) => [
-          {
-            key: "detail",
-            label: "查看设备配置与详情",
-            icon: <Eye />,
-            onSelect: () => navigate(`/assets/devices/${item.id}`),
-          },
-          {
-            key: "history",
-            label: "操作历史",
-            icon: <History />,
-            hidden: !canHistory,
-            onSelect: () => setHistoryTarget(item),
-          },
-        ],
+        actions: (item) => {
+          const base = [
+            {
+              key: "detail",
+              label: "查看设备配置与详情",
+              icon: <Eye />,
+              onSelect: () => openDevice(item),
+            },
+            {
+              key: "history",
+              label: "操作历史",
+              icon: <History />,
+              hidden: !canHistory,
+              onSelect: () => setHistoryTarget(item),
+            },
+          ]
+          if (!canPlan) return base
+          const { kinds, available } = getWorkOrderAvailability([item], allowWorkOrderChanges)
+          return [
+            ...base,
+            ...kinds
+              .filter((kind) => available[kind])
+              .map((kind) => ({
+                key: `work-order-${kind}`,
+                label: workOrderKinds[kind],
+                icon: <ClipboardList />,
+                onSelect: () =>
+                  navigate("/work-orders/new?kind=" + kind, {
+                    state: {
+                      initialItems: buildWorkOrderPlanItems([item], kind),
+                      returnTo: listPath + locationSearch,
+                    },
+                  }),
+              })),
+          ]
+        },
       }),
     ],
-    [canHistory, canReadReceipt, showCost, navigate],
+    [
+      allowWorkOrderChanges,
+      canHistory,
+      canPlan,
+      canReadReceipt,
+      DeviceIcon,
+      isCategoryView,
+      isServer,
+      listPath,
+      locationSearch,
+      navigate,
+      openDevice,
+      showCost,
+    ],
   )
 
   return (
     <div className="table-workspace flex min-w-0 flex-col gap-2">
       <PageHeader
-        title="设备资产台账"
-        description="查询已验收建账的实物设备，追溯来源采购订单与验收基线、现场照片及配置变更差异。"
-        icon={HardDrive}
+        title={view.category ? view.title + "资产台账" : "设备资产台账"}
+        description={view.description}
+        icon={view.icon}
       />
 
       <DataTableCard
         className="table-workspace-body"
-        title={<DataTableTitle title="设备实物资产" count={listQuery.data?.data.total} />}
+        title={
+          <DataTableTitle
+            title={view.tableTitle}
+            count={listQuery.data?.data.total}
+            trailing={
+              canPlan && selectedDevices.length === 0 ? "勾选服务器后可批量发起工单" : undefined
+            }
+          />
+        }
         isPlaceholderData={listQuery.isPlaceholderData}
         error={listQuery.error}
         hasData={Boolean(listQuery.data)}
@@ -704,19 +1022,30 @@ export default function DeviceAssetsPage() {
       >
         <DataTable
           preset="standard"
-          enableColumnPinning
-          initialColumnPinning={{ start: ["asset_code"], end: ["actions"] }}
+          fillWidth={isServer ? "proportional" : true}
+          enableColumnPinning={pinColumns}
+          enableColumnResizing={isServer}
+          stickyActionColumn={pinColumns}
+          initialColumnPinning={{
+            start: canPlan ? ["select", "asset_code"] : ["asset_code"],
+            end: ["actions"],
+          }}
           tablePreference={
-            user?.id ? { userId: user.id, tableId: "asset-devices", schemaVersion: 2 } : undefined
+            user?.id
+              ? { userId: user.id, tableId: view.tableId, schemaVersion: isServer ? 3 : 2 }
+              : undefined
           }
           viewport={{
             mode: "fill",
             mobileContent: true,
             pending: listQuery.isPlaceholderData,
             queryKey: JSON.stringify(queryParams),
+            restoreKey:
+              isServer && user?.id ? `asset-ledger:${user.id}:${view.tableId}` : undefined,
+            horizontalOverflowHint: isServer,
           }}
           showViewOptions
-          columnLabels={DEVICE_COLUMN_LABELS}
+          columnLabels={columnLabels}
           initialColumnVisibility={{
             supplier_name: false,
             order_number: false,
@@ -724,15 +1053,45 @@ export default function DeviceAssetsPage() {
             purchase_price_cents: false,
           }}
           columns={columns}
-          data={listQuery.data?.data.items ?? []}
+          data={pageDevices}
           loading={listQuery.isLoading}
+          controlledSelection={canPlan ? { value: selection, onChange: selectDevices } : undefined}
+          canSelectRow={canPlan ? canSelectServerForWork : undefined}
+          rowSelectionDisabledReason={canPlan ? serverSelectionDisabledReason : undefined}
+          selectionDisabled={listQuery.isPlaceholderData}
+          selectionArea={
+            canPlan
+              ? {
+                  count: selectedDevices.length,
+                  currentPageCount: pageDevices.filter(({ id }) => selection[id]).length,
+                  disabled: listQuery.isPlaceholderData,
+                  placement: "toolbar",
+                  actionLabel: "发起工单",
+                  unit: "台",
+                  onClear: () => setSelectedDevices([]),
+                  actions: (
+                    <ServerWorkActions
+                      devices={selectedDevices}
+                      allowChanges={allowWorkOrderChanges}
+                      returnTo={listPath + locationSearch}
+                    />
+                  ),
+                }
+              : undefined
+          }
           getRowId={(r) => r.id}
-          onRowClick={(device) => {
-            if (!listQuery.isPlaceholderData) {
-              navigate(`/assets/devices/${device.id}`)
-            }
-          }}
+          onRowDoubleClick={
+            canPlan && selectedDevices.length > 0
+              ? undefined
+              : (device) => {
+                  if (!listQuery.isPlaceholderData) {
+                    openDevice(device)
+                  }
+                }
+          }
           serverFiltering
+          isFiltered={canRead && hasActiveFilters}
+          onResetFilters={canRead ? resetAllFilters : undefined}
           externalSearch={{
             value: search,
             onChange: (val) => {
@@ -747,44 +1106,27 @@ export default function DeviceAssetsPage() {
             onChange: setPagination,
           }}
           defaultPageSize={DEFAULT_PAGE_SIZE}
-          searchPlaceholder="搜索资产编码或设备序列号..."
+          searchPlaceholder="搜索资产编码或序列号"
           onRefresh={() => void listQuery.refetch()}
           isRefreshing={listQuery.isFetching}
           exportControl={(table) => (
             <DeviceLedgerExportControl
               table={table}
-              columnLabels={DEVICE_COLUMN_LABELS}
+              tableId={view.tableId}
+              columnLabels={columnLabels}
               pending={listQuery.isFetching}
             />
           )}
-          emptyTitle={
-            canRead
-              ? hasActiveFilters
-                ? "没有匹配的设备资产"
-                : "暂无已建账设备资产"
-              : "没有查看设备台账的权限"
-          }
+          emptyTitle={canRead ? "暂无已建账" + view.title : "没有查看设备台账的权限"}
           emptyDescription={
-            canRead
-              ? hasActiveFilters
-                ? "当前筛选条件下未找到符合要求的实物设备，请尝试调整或清空筛选条件。"
-                : "完成到货验收并提交建账后，实物设备将自动进入本台账。"
-              : undefined
-          }
-          emptyAction={
-            canRead && hasActiveFilters ? (
-              <Button type="button" variant="outline" size="sm" onClick={resetAllFilters}>
-                <RotateCcw className="mr-1.5 size-3.5" />
-                清空筛选条件
-              </Button>
-            ) : undefined
+            canRead ? "完成到货验收并提交建账后，实物设备将自动进入本台账。" : undefined
           }
           searchTrailing={
             <>
               <div
                 role="group"
                 aria-label="按生命周期状态筛选"
-                className="inline-flex h-8 items-center rounded-lg border border-border/80 bg-muted/40 p-0.5"
+                className="inline-flex h-8 max-w-full items-center overflow-x-auto rounded-lg border border-border/80 bg-muted/40 p-0.5"
               >
                 {LIFECYCLE_FILTER_OPTIONS.map((opt) => {
                   const active = stateFilter === opt.value
@@ -793,10 +1135,7 @@ export default function DeviceAssetsPage() {
                       key={opt.value}
                       type="button"
                       aria-pressed={active}
-                      onClick={() => {
-                        setStateFilter(opt.value)
-                        resetPage()
-                      }}
+                      onClick={() => changeLifecycleFilter(opt.value)}
                       className={cn(
                         "inline-flex h-6.5 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors",
                         active
@@ -805,10 +1144,7 @@ export default function DeviceAssetsPage() {
                       )}
                     >
                       {"dotClass" in opt && (
-                        <span
-                          aria-hidden
-                          className={cn("size-1.5 rounded-full", opt.dotClass)}
-                        />
+                        <span aria-hidden className={cn("size-1.5 rounded-full", opt.dotClass)} />
                       )}
                       <span>{opt.label}</span>
                     </button>
@@ -816,32 +1152,82 @@ export default function DeviceAssetsPage() {
                 })}
               </div>
 
-              <NativeSelect
-                aria-label="按所在库房筛选"
-                className="w-34"
-                value={warehouseFilter}
-                onChange={(e) => {
-                  setWarehouseFilter(e.target.value)
-                  resetPage()
-                }}
-              >
-                <NativeSelectOption value="all">全部库房</NativeSelectOption>
-                {(warehousesQuery.data?.data.items ?? []).map((w) => (
-                  <NativeSelectOption key={w.id} value={w.id}>
-                    {w.name}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-
-              <Input
-                className="h-8 w-38 text-xs"
-                placeholder="输入验收单号筛选…"
-                value={receiptNumber}
-                onChange={(e) => {
-                  setReceiptNumber(e.target.value)
-                  resetPage()
-                }}
-              />
+              {isServer ? (
+                <>
+                  <ServerFilterPicker
+                    kind="warehouse"
+                    label="库房"
+                    disabledReason={
+                      !locationAvailability.warehouse ? "服役中设备可按机房或机柜筛选" : undefined
+                    }
+                    value={warehouseFilter === "all" ? undefined : warehouseFilter}
+                    onChange={(id) => {
+                      setWarehouseFilter(id || "all")
+                      if (id) changeServerFilters({ room_id: "", rack_id: "" })
+                      resetPage()
+                    }}
+                  />
+                  <ServerFilterPicker
+                    kind="room"
+                    label="机房"
+                    disabledReason={
+                      !locationAvailability.rack ? "当前状态可按实际库房筛选" : undefined
+                    }
+                    value={serverFilters.room_id}
+                    onChange={(room_id) => {
+                      if (room_id) setWarehouseFilter("all")
+                      changeServerFilters({ room_id, rack_id: "" })
+                    }}
+                  />
+                  <ServerFilterPicker
+                    kind="rack"
+                    label="机柜"
+                    roomId={serverFilters.room_id || undefined}
+                    disabledReason={
+                      !locationAvailability.rack ? "当前状态可按实际库房筛选" : undefined
+                    }
+                    value={serverFilters.rack_id}
+                    onChange={(rack_id) => {
+                      if (rack_id) setWarehouseFilter("all")
+                      changeServerFilters({ rack_id })
+                    }}
+                  />
+                  <ServerFilterPicker
+                    kind="order"
+                    label="采购订单"
+                    value={serverFilters.purchase_batch_id}
+                    onChange={(purchase_batch_id) => changeServerFilters({ purchase_batch_id })}
+                  />
+                </>
+              ) : (
+                <>
+                  <NativeSelect
+                    aria-label="按所在库房筛选"
+                    className="w-34"
+                    value={warehouseFilter}
+                    onChange={(e) => {
+                      setWarehouseFilter(e.target.value)
+                      resetPage()
+                    }}
+                  >
+                    <NativeSelectOption value="all">全部库房</NativeSelectOption>
+                    {(warehousesQuery.data?.data.items ?? []).map((w) => (
+                      <NativeSelectOption key={w.id} value={w.id}>
+                        {w.name}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                  <Input
+                    className="h-8 w-38 text-xs"
+                    placeholder="输入验收单号筛选…"
+                    value={receiptNumber}
+                    onChange={(e) => {
+                      setReceiptNumber(e.target.value)
+                      resetPage()
+                    }}
+                  />
+                </>
+              )}
 
               <Button
                 type="button"
@@ -854,7 +1240,10 @@ export default function DeviceAssetsPage() {
                 <SlidersHorizontal className="size-3.5 text-muted-foreground" />
                 <span>更多筛选</span>
                 {secondaryFilterCount > 0 && (
-                  <Badge variant="default" className="h-4 min-w-4 rounded-sm px-1 font-mono text-[10px]">
+                  <Badge
+                    variant="default"
+                    className="h-4 min-w-4 rounded-sm px-1 font-mono text-[10px]"
+                  >
                     {secondaryFilterCount}
                   </Badge>
                 )}
@@ -873,13 +1262,86 @@ export default function DeviceAssetsPage() {
                 </Button>
               )}
 
+              {isServer && !moreFiltersOpen && secondaryFilterCount > 0 && (
+                <ServerFilterChips
+                  filters={serverParams}
+                  onChange={changeServerFilters}
+                  onClearIP={() => {
+                    setManagementIpInput("")
+                    resetPage()
+                  }}
+                >
+                  {deviceModelFilter !== "all" && (
+                    <NamedAssetFilterChip
+                      label="设备型号"
+                      type="device_model"
+                      id={deviceModelFilter}
+                      enabled={canReadModels}
+                      onClear={() => {
+                        setDeviceModelFilter("all")
+                        resetPage()
+                      }}
+                    />
+                  )}
+                  {manufacturerFilter !== "all" && (
+                    <NamedAssetFilterChip
+                      label="制造商"
+                      type="company"
+                      id={manufacturerFilter}
+                      enabled={canReadCompanies}
+                      onClear={() => {
+                        setManufacturerFilter("all")
+                        resetPage()
+                      }}
+                    />
+                  )}
+                  {supplierFilter !== "all" && (
+                    <NamedAssetFilterChip
+                      label="供应商"
+                      type="company"
+                      id={supplierFilter}
+                      enabled={canReadCompanies}
+                      onClear={() => {
+                        setSupplierFilter("all")
+                        resetPage()
+                      }}
+                    />
+                  )}
+                  {createdDateRange && (
+                    <AppliedFilterChip
+                      label="建账日期"
+                      value={filterDateRangeLabel(
+                        createdDateRange.from && format(createdDateRange.from, "yyyy-MM-dd"),
+                        createdDateRange.to && format(createdDateRange.to, "yyyy-MM-dd"),
+                      )}
+                      onClear={() => {
+                        setCreatedDateRange(undefined)
+                        resetPage()
+                      }}
+                    />
+                  )}
+                </ServerFilterChips>
+              )}
+
               {moreFiltersOpen && (
                 <div
                   data-slot="device-secondary-filters"
                   className="flex basis-full flex-wrap items-center gap-2 rounded-lg border border-border/60 bg-muted/30 p-2"
                 >
+                  {isServer && (
+                    <ServerModelFilters
+                      value={serverFilters}
+                      ipInput={managementIpInput}
+                      onIpInputChange={(next) => {
+                        setManagementIpInput(next)
+                        resetPage()
+                      }}
+                      onChange={changeServerFilters}
+                    />
+                  )}
                   {canReadModels && (
                     <DeviceModelPicker
+                      category={view.category}
                       aria-label="按设备型号筛选"
                       emptyOptionLabel="全部设备型号"
                       className="w-48"
@@ -891,27 +1353,31 @@ export default function DeviceAssetsPage() {
                     />
                   )}
 
-                  <ManufacturerPicker
-                    aria-label="按制造商筛选"
-                    emptyOptionLabel="全部制造商"
-                    className="w-44"
-                    value={manufacturerFilter === "all" ? null : manufacturerFilter}
-                    onChange={(val) => {
-                      setManufacturerFilter(val ?? "all")
-                      resetPage()
-                    }}
-                  />
+                  {canReadCompanies && (
+                    <>
+                      <ManufacturerPicker
+                        aria-label="按制造商筛选"
+                        emptyOptionLabel="全部制造商"
+                        className="w-44"
+                        value={manufacturerFilter === "all" ? null : manufacturerFilter}
+                        onChange={(val) => {
+                          setManufacturerFilter(val ?? "all")
+                          resetPage()
+                        }}
+                      />
 
-                  <SupplierPicker
-                    aria-label="按供应商筛选"
-                    emptyOptionLabel="全部供应商"
-                    className="w-44"
-                    value={supplierFilter === "all" ? null : supplierFilter}
-                    onChange={(val) => {
-                      setSupplierFilter(val ?? "all")
-                      resetPage()
-                    }}
-                  />
+                      <SupplierPicker
+                        aria-label="按供应商筛选"
+                        emptyOptionLabel="全部供应商"
+                        className="w-44"
+                        value={supplierFilter === "all" ? null : supplierFilter}
+                        onChange={(val) => {
+                          setSupplierFilter(val ?? "all")
+                          resetPage()
+                        }}
+                      />
+                    </>
+                  )}
 
                   <DataTableDateRangeFilter
                     title="入库日期"

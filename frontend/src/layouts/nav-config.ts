@@ -3,6 +3,7 @@ import {
   Boxes,
   Building2,
   ClipboardCheck,
+  ClipboardList,
   Cpu,
   HardDrive,
   KeyRound,
@@ -16,6 +17,7 @@ import {
   Waypoints,
   type LucideIcon,
 } from "lucide-react"
+import { deviceAssetViews } from "@/routing/device-asset-views"
 
 export interface NavItem {
   title: string
@@ -127,19 +129,26 @@ export const navGroups: NavGroup[] = [
         description: "分批收货核验、图片凭证、预检与入库确认",
       },
       {
+        title: "设备工单",
+        url: "/work-orders",
+        icon: ClipboardList,
+        permission: "work-orders:read",
+        description: "批量办理设备上架、配置与管理地址变更、维保及下线",
+      },
+      {
         title: "实物资产",
         url: "/assets/devices",
         icon: HardDrive,
         permission: "assets",
         description: "已建账设备与逐件组件实物台账",
         children: [
-          {
-            title: "设备资产",
-            url: "/assets/devices",
-            icon: HardDrive,
-            permission: "assets:devices",
-            description: "设备实物台账、到货基线、当前配置与差异对比",
-          },
+          ...Object.entries(deviceAssetViews).map(([url, view]) => ({
+            title: view.title,
+            url,
+            icon: view.icon,
+            permission: view.category ? "assets:devices:read" : "assets:devices",
+            description: view.description,
+          })),
           {
             title: "组件资产",
             url: "/assets/components",

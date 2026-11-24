@@ -221,6 +221,7 @@ export const STATE_BADGE_MAP: Record<
   // Lifecycle / quality
   receiving: { label: "入库/待上架", variant: "secondary" },
   in_stock: { label: "在库", variant: "secondary" },
+  pre_mount: { label: "预上架", variant: "outline" },
   in_service: { label: "服役中", variant: "default" },
   good: { label: "良品", variant: "default" },
   defective: { label: "故障", variant: "destructive" },

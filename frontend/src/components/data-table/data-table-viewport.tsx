@@ -33,6 +33,8 @@ export function DataTableViewportArea({ children, config, query, ready, revision
   const bounded = fill || (config?.mode === "max-height" && !!maxHeight)
   const cacheKey = config?.restoreKey
   const view = config?.viewKey
+  const overflowHint = config?.horizontalOverflowHint
+  const scrollHintId = React.useId()
   const effectiveQuery = JSON.stringify([query, config?.queryKey])
   const remember = React.useCallback(() => {
     const el = scrollRef.current
@@ -173,14 +175,19 @@ export function DataTableViewportArea({ children, config, query, ready, revision
         <div ref={attachScroll} data-slot="table-container" data-sticky-header={bounded && config?.stickyHeader !== false || undefined}
           className={cn("data-table-scrollbar relative w-full overflow-auto rounded-t-lg outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring", fill && "min-h-24 flex-1")}
           style={virtualized ? { overflowAnchor: "none" } : undefined}
-          tabIndex={0} role="region" aria-label="表格数据" onScroll={virtualized ? rememberAfterRender : remember}>
+          tabIndex={0} role="region" aria-label="表格数据"
+          aria-describedby={overflowHint && (edges.hasStart || edges.hasEnd) ? scrollHintId : undefined}
+          onScroll={virtualized ? rememberAfterRender : remember}>
           {children}
         </div>
+        {overflowHint && (edges.hasStart || edges.hasEnd) && (
+          <span id={scrollHintId} className="sr-only">可横向滚动查看更多列</span>
+        )}
         {updating && <div role="progressbar" aria-label="正在更新表格数据" className="pointer-events-none absolute inset-x-0 top-0 z-30 h-0.5 w-full overflow-hidden bg-primary/15"><div className="h-full w-1/3 bg-primary animate-[var(--animate-progress-indeterminate)] motion-reduce:animate-none" /></div>}
         {/* Clip decorations separately so the scroll region keeps its focus ring. */}
         <div data-slot="scroll-edge-layer" className="pointer-events-none absolute inset-0 overflow-hidden rounded-t-lg">
-          <div data-slot="scroll-edge-left" aria-hidden="true" style={{ insetInlineStart: edges.start ? `${edges.start}px` : (pinOffsets?.start ?? "0px") }} className={cn("pointer-events-none absolute inset-y-0 start-0 z-40 w-3 bg-gradient-to-r from-foreground/15 to-transparent rtl:bg-gradient-to-l transition-opacity duration-150 motion-reduce:transition-none", edges.start > 0 && edges.scrolling && edges.hasStart ? "opacity-100" : "opacity-0")} />
-          <div data-slot="scroll-edge-right" aria-hidden="true" style={{ insetInlineEnd: edges.end ? `${edges.end + edges.scrollbar}px` : edges.scrollbar ? `calc(${pinOffsets?.end ?? "0px"} + ${edges.scrollbar}px)` : (pinOffsets?.end ?? "0px") }} className={cn("pointer-events-none absolute inset-y-0 end-0 z-40 w-3 bg-gradient-to-l from-foreground/15 to-transparent rtl:bg-gradient-to-r transition-opacity duration-150 motion-reduce:transition-none", edges.end > 0 && edges.scrolling && edges.hasEnd ? "opacity-100" : "opacity-0")} />
+          <div data-slot="scroll-edge-left" aria-hidden="true" style={{ insetInlineStart: edges.start ? `${edges.start}px` : (pinOffsets?.start ?? "0px") }} className={cn("pointer-events-none absolute inset-y-0 start-0 z-40 w-3 bg-gradient-to-r from-foreground/15 to-transparent rtl:bg-gradient-to-l transition-opacity duration-150 motion-reduce:transition-none", edges.hasStart && (overflowHint || (edges.start > 0 && edges.scrolling)) ? "opacity-100" : "opacity-0")} />
+          <div data-slot="scroll-edge-right" aria-hidden="true" style={{ insetInlineEnd: edges.end ? `${edges.end + edges.scrollbar}px` : edges.scrollbar ? `calc(${pinOffsets?.end ?? "0px"} + ${edges.scrollbar}px)` : (pinOffsets?.end ?? "0px") }} className={cn("pointer-events-none absolute inset-y-0 end-0 z-40 w-3 bg-gradient-to-l from-foreground/15 to-transparent rtl:bg-gradient-to-r transition-opacity duration-150 motion-reduce:transition-none", edges.hasEnd && (overflowHint || (edges.end > 0 && edges.scrolling)) ? "opacity-100" : "opacity-0")} />
         </div>
       </div>
     </div>

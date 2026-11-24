@@ -4,10 +4,11 @@ import { formatYuan, hasProcurementRole, warrantyLabel } from "@/lib/procurement
 import { cn } from "@/lib/utils"
 import { procurement } from "@/services/procurement"
 import { useMemo, useState } from "react"
-import { useNavigate, useParams } from "react-router-dom"
+import { useLocation, useNavigate, useParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 import { ArrowLeft, ArrowRight, Eye, History, Info, Lock } from "lucide-react"
 import { PageHeader } from "@/components/common/page-header"
+import { deviceAssetViews } from "@/routing/device-asset-views"
 import {
   AssetStatusBadge,
   formatSpecSummary,
@@ -35,6 +36,7 @@ import { assetsService, type ConfigurationDiffKind } from "@/services/assets"
 import { attachmentContentUrl, type AssetAttachmentDTO } from "@/services/receipts"
 import { fetchAllPages } from "@/lib/fetch-all-pages"
 import { useAuth } from "@/stores/auth-context"
+import { DeviceMountHistory } from "./device-mount-history"
 
 const DETAIL_PAGE_SIZE = 100
 
@@ -45,8 +47,17 @@ export default function DeviceAssetDetailPage() {
 
 function DeviceDetail({ id }: { id: string }) {
   const navigate = useNavigate()
+  const { state } = useLocation()
+  const previousList = state?.deviceAssetList
+  const returnTo =
+    typeof previousList === "string" && Object.hasOwn(deviceAssetViews, previousList.split("?")[0])
+      ? previousList
+      : "/assets/devices"
   const { can, user } = useAuth()
-  const showCost = hasProcurementRole(user) && can("arrival-orders:pricing")
+  const showCost =
+    hasProcurementRole(user) &&
+    can("arrival-orders:pricing") &&
+    can("api:GET:/api/v1/assets/devices/:id/acquisition-cost")
   const cost = useQuery({
     queryKey: ["procurement", "asset-cost", id],
     queryFn: ({ signal }) => procurement.cost(id, signal),
@@ -56,8 +67,9 @@ function DeviceDetail({ id }: { id: string }) {
   const canRead = can("assets:devices:read")
   const canHistory = can("assets:devices:history")
   const canReadComponents = can("assets:components:read")
+  const canReadMountHistory = can("work-orders:read")
 
-  const [activeTab, setActiveTab] = useState<"original" | "current" | "diff">("current")
+  const [activeTab, setActiveTab] = useState<"original" | "current" | "diff" | "mount-history">("current")
   const [includeCurrentIdentity, setIncludeCurrentIdentity] = useState(false)
   const [diffFilter, setDiffFilter] = useState<"all" | ConfigurationDiffKind>("all")
   const [expectedConfigVersion, setExpectedConfigVersion] = useState<number | undefined>(undefined)
@@ -261,7 +273,7 @@ function DeviceDetail({ id }: { id: string }) {
         badge={device ? <AssetStatusBadge state={device.lifecycle_state} /> : undefined}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="outline" onClick={() => navigate("/assets/devices")}>
+            <Button size="sm" variant="outline" onClick={() => navigate(returnTo)}>
               <ArrowLeft className="mr-1.5 size-4" />
               返回列表
             </Button>
@@ -301,17 +313,34 @@ function DeviceDetail({ id }: { id: string }) {
           <div className="col-span-12 md:col-span-4">
             <Card className="h-full">
               <CardHeader className="pb-2">
-                <CardDescription className="text-xs">当前保管位置</CardDescription>
+                <CardDescription className="text-xs">当前位置</CardDescription>
                 <CardTitle className="text-sm font-medium">
-                  {device.location?.path ||
+                  {device.location_path || device.location?.path ||
                     [device.location?.warehouse_name, device.location?.bin_name]
                       .filter(Boolean)
                       .join(" / ") ||
-                    device.current_custody_location_id}
+                    device.current_custody_location_id || "位置未登记"}
                 </CardTitle>
               </CardHeader>
-              <CardContent className="text-xs text-muted-foreground">
-                入库时间：{formatDateTime(device.created_at, "yyyy-MM-dd HH:mm")}
+              <CardContent className="space-y-1.5 text-xs text-muted-foreground">
+                <div>入库时间：{formatDateTime(device.created_at, "yyyy-MM-dd HH:mm")}</div>
+                {device.management_ips && device.management_ips.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span>管理 IP：</span>
+                    {device.management_ips.map((ip) => (
+                      <Badge
+                        key={ip.role + ip.address}
+                        variant="outline"
+                        className="h-4.5 gap-1 px-1.5 font-mono text-[11px] font-normal text-foreground"
+                      >
+                        <span className="font-sans text-[10px] text-muted-foreground">
+                          {ip.role === "primary_management" ? "主" : "备"}
+                        </span>
+                        <span>{ip.address}</span>
+                      </Badge>
+                    ))}
+                  </div>
+                )}
               </CardContent>
             </Card>
           </div>
@@ -388,7 +417,7 @@ function DeviceDetail({ id }: { id: string }) {
 
       <Tabs
         value={activeTab}
-        onValueChange={(value) => setActiveTab(value as "original" | "current" | "diff")}
+        onValueChange={(value) => setActiveTab(value as "original" | "current" | "diff" | "mount-history")}
         className="w-full"
       >
         <TabsList className="flex-wrap h-auto">
@@ -398,6 +427,7 @@ function DeviceDetail({ id }: { id: string }) {
             ）
           </TabsTrigger>
           <TabsTrigger value="diff">配置差异对比</TabsTrigger>
+          {canReadMountHistory && <TabsTrigger value="mount-history">机位与 IP 履历</TabsTrigger>}
         </TabsList>
 
         <TabsContent value="original" className="mt-4 space-y-4">
@@ -538,7 +568,7 @@ function DeviceDetail({ id }: { id: string }) {
               <Info className="size-4" />
               <AlertTitle className="text-xs font-medium">组件安装变更状态说明</AlertTitle>
               <AlertDescription className="text-xs text-muted-foreground">
-                本期系统暂未开放设备间组件拆装/移动操作，当前配置反映最新实物在位分配与补录后的序列号状态。
+                当前配置来自实物在位记录。服务器的组件拆装可从服务器列表创建配置调整工单。
               </AlertDescription>
             </Alert>
           )}
@@ -727,6 +757,11 @@ function DeviceDetail({ id }: { id: string }) {
             </CardContent>
           </Card>
         </TabsContent>
+        {canReadMountHistory && (
+          <TabsContent value="mount-history" className="mt-4">
+            {activeTab === "mount-history" && <DeviceMountHistory device={id} />}
+          </TabsContent>
+        )}
       </Tabs>
 
       <Dialog open={Boolean(previewPhoto)} onOpenChange={(open) => !open && setPreviewPhoto(null)}>

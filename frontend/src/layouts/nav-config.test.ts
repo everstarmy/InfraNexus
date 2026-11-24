@@ -46,4 +46,14 @@ describe("Navigation Route Config and Highlighting", () => {
     expect(findNavByPath("/assets/devices/def")?.item.url).toBe("/assets/devices")
     expect(findNavByPath("/assets/components/ghi")?.item.url).toBe("/assets/components")
   })
+
+  it.each([
+    ["/assets/servers", "服务器"],
+    ["/assets/storage", "存储设备"],
+    ["/assets/fc-switches", "光纤交换机"],
+  ])("finds %s under physical assets", (path, title) => {
+    const nav = findNavByPath(path)
+    expect(nav?.parent?.title).toBe("实物资产")
+    expect(nav?.item).toMatchObject({ title, url: path, permission: "assets:devices:read" })
+  })
 })

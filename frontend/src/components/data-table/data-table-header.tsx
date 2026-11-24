@@ -15,6 +15,7 @@ interface DataTableHeaderProps<TData extends RowData> {
   fixedColumns: ReadonlySet<string>
   enableColumnResizing: boolean
   columnLabels?: Record<string, string>
+  onResizeStart?: (columnId: string | null) => void
   setResizeDirection: (direction: "ltr" | "rtl") => void
 }
 /** Internal stable component: updates preserve header controls and their focus. */
@@ -28,6 +29,7 @@ export function DataTableHeader<TData extends RowData>({
   fixedColumns,
   enableColumnResizing,
   columnLabels,
+  onResizeStart,
   setResizeDirection,
 }: DataTableHeaderProps<TData>) {
   return (
@@ -87,12 +89,14 @@ export function DataTableHeader<TData extends RowData>({
                       aria-valuemin={header.column.columnDef.minSize ?? 72}
                       aria-valuemax={header.column.columnDef.maxSize ?? 520}
                       onMouseDown={(event) => {
+                        if (event.button === 0) onResizeStart?.(header.column.id)
                         setResizeDirection(
                           getComputedStyle(event.currentTarget).direction === "rtl" ? "rtl" : "ltr",
                         )
                         header.getResizeHandler()(event)
                       }}
                       onTouchStart={(event) => {
+                        onResizeStart?.(header.column.id)
                         setResizeDirection(
                           getComputedStyle(event.currentTarget).direction === "rtl" ? "rtl" : "ltr",
                         )
@@ -101,17 +105,20 @@ export function DataTableHeader<TData extends RowData>({
                       onClick={(event) => event.stopPropagation()}
                       onDoubleClick={(event) => {
                         event.stopPropagation()
+                        onResizeStart?.(null)
                         header.column.resetSize()
                       }}
                       onKeyDown={(event) => {
                         if (event.key === "Home") {
                           event.preventDefault()
+                          onResizeStart?.(null)
                           header.column.resetSize()
                           return
                         }
                         if (event.key === "End") {
                           event.preventDefault()
                           const bounds = header.column.columnDef
+                          onResizeStart?.(null)
                           table.setColumnSizing((current) => ({
                             ...current,
                             [header.column.id]: bounds.maxSize ?? 520,
@@ -125,6 +132,7 @@ export function DataTableHeader<TData extends RowData>({
                         const next =
                           header.getSize() +
                           (event.key === "ArrowRight" ? 12 : -12) * (rtl ? -1 : 1)
+                        onResizeStart?.(header.column.id)
                         table.setColumnSizing((current) => ({
                           ...current,
                           [header.column.id]: Math.max(

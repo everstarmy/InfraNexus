@@ -53,6 +53,7 @@ export function DataTablePagination<TData extends RowData>({
   const pageSize = table.getState().pagination.pageSize
   const selectedCount = selection?.count ?? table.getFilteredSelectedRowModel().rows.length
   const totalRows = totalCount ?? table.getFilteredRowModel().rows.length
+  const selectionInToolbar = selectionArea?.placement === "toolbar"
   const invalidJump =
     jumpPage !== "" &&
     (!Number.isInteger(Number(jumpPage)) ||
@@ -70,7 +71,7 @@ export function DataTablePagination<TData extends RowData>({
   return (
     <div data-slot="data-table-pagination" className="tabular-nums flex shrink-0 flex-col gap-4 border-t border-border/70 bg-muted/25 px-3.5 py-2.5 text-xs text-muted-foreground sm:flex-row sm:items-start sm:justify-between">
       <div className="flex h-8 min-w-0 shrink-0 items-center gap-2 sm:w-56">
-        {selectionArea || batchActions ? (
+        {!selectionInToolbar && (selectionArea || batchActions) ? (
           <DataTableSelectionControls
             total={totalRows}
             selectionArea={selectionArea}
@@ -78,7 +79,7 @@ export function DataTablePagination<TData extends RowData>({
             batchActions={batchActions}
             onClear={() => table.resetRowSelection()}
           />
-        ) : <span>{selectedCount > 0 ? `已选择 ${selectedCount} / ${totalRows} 行` : `共 ${totalRows} 条记录`}</span>}
+        ) : <span>{!selectionInToolbar && selectedCount > 0 ? `已选择 ${selectedCount} / ${totalRows} 行` : `共 ${totalRows} 条记录`}</span>}
       </div>
 
       {/* Pagination Controls */}

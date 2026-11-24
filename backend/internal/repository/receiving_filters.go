@@ -48,7 +48,15 @@ func assetDerivedFilter(q *gorm.DB, table string, f domain.AssetFilter) (*gorm.D
 			return q.Where("resource_id = ? OR id IN (SELECT action_id FROM ast_receipt_baseline WHERE device_id = ?)", f.Value, f.Value), true, nil
 		}
 	case "ast_device":
+		if filtered, ok, err := deviceLedgerFilter(q, f); ok || err != nil {
+			return filtered, ok, err
+		}
 		switch f.Field {
+		case "category":
+			return q.Where(`device_model_revision_id IN (
+				SELECT v.id FROM ast_device_model_revision v JOIN ast_device_model m ON m.id = v.model_id
+				WHERE m.category = ?
+			)`, f.Value), true, nil
 		case "device_model_id":
 			return q.Where("device_model_revision_id IN (SELECT id FROM ast_device_model_revision WHERE model_id = ?)", f.Value), true, nil
 		case "receipt_number":

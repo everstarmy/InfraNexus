@@ -10,6 +10,8 @@ import (
 
 type deviceLedgerRepository struct{ db *gorm.DB }
 
+const devicePhysicalSpecSQL = "coalesce(nullif(bl.snapshot->'physical_spec', 'null'::jsonb), m.physical_spec)"
+
 func (r *deviceLedgerRepository) Info(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]domain.DeviceLedgerInfo, error) {
 	out := make(map[uuid.UUID]domain.DeviceLedgerInfo, len(ids))
 	if len(ids) == 0 {
@@ -19,7 +21,13 @@ func (r *deviceLedgerRepository) Info(ctx context.Context, ids []uuid.UUID) (map
 	err := r.db.WithContext(ctx).Raw(`
  SELECT d.id device_id,manufacturer.name manufacturer_name,supplier.name supplier_name,
  coalesce(nullif(m.model_name,''),m.name) model_name,v.name configuration_name,
- concat_ws(' / ',w.name,s.name,b.name) location_path,r.id receipt_id,r.number receipt_number,
+ m.category, `+devicePhysicalSpecSQL+` AS physical_spec,
+ CASE WHEN installed.rack_id IS NULL THEN concat_ws(' / ',w.name,s.name,b.name)
+      ELSE concat_ws(' / ',center.name,building.name,room.name,rack.name,
+           CASE WHEN installed.height_u = 1 THEN 'U' || installed.start_unit
+                ELSE 'U' || installed.start_unit || '–U' || (installed.start_unit + installed.height_u - 1) END) END AS location_path,
+ installed.rack_id AS current_rack_id, installed.start_unit AS current_start_unit, installed.height_u AS mounted_height_u,
+ r.id receipt_id,r.number receipt_number,
  o.number order_number,coalesce(o.contract_no,'') contract_number,bl.accepted_at
  FROM ast_device d
  LEFT JOIN org_company manufacturer ON manufacturer.id=d.manufacturer_id
@@ -29,6 +37,15 @@ func (r *deviceLedgerRepository) Info(ctx context.Context, ids []uuid.UUID) (map
  LEFT JOIN ast_custody_location l ON l.id=d.current_custody_location_id
  LEFT JOIN dc_bin b ON b.id=l.bin_id LEFT JOIN dc_shelf s ON s.id=b.shelf_id
  LEFT JOIN dc_warehouse w ON w.id=coalesce(l.warehouse_id,s.warehouse_id)
+ LEFT JOIN LATERAL (
+     SELECT unit.rack_id, min(unit.unit) AS start_unit, count(*)::integer AS height_u
+     FROM dc_rack_unit_allocation unit WHERE unit.subject_id=d.id AND unit.state='in_use' AND unit.deleted_at IS NULL
+     GROUP BY unit.rack_id ORDER BY unit.rack_id LIMIT 1
+ ) installed ON d.lifecycle_state='in_service'
+ LEFT JOIN dc_location rack ON rack.uid=installed.rack_id
+ LEFT JOIN dc_location room ON room.uid=rack.parent
+ LEFT JOIN dc_location building ON building.uid=room.parent
+ LEFT JOIN dc_location center ON center.uid=building.parent
  LEFT JOIN ast_receipt_item i ON i.id=d.source_receipt_item_id LEFT JOIN ast_receipt r ON r.id=i.receipt_id
  LEFT JOIN ast_purchase_batch o ON o.id=r.purchase_batch_id LEFT JOIN ast_receipt_baseline bl ON bl.device_id=d.id
  WHERE d.id IN ?`, ids).Scan(&info).Error
@@ -52,6 +69,19 @@ func (r *deviceLedgerRepository) Info(ctx context.Context, ids []uuid.UUID) (map
 		v := out[group.DeviceID]
 		v.Hardware = append(v.Hardware, group)
 		out[group.DeviceID] = v
+	}
+	var ips []domain.DeviceManagementIP
+	err = r.db.WithContext(ctx).Raw(`SELECT a.device_id, host('0.0.0.0'::inet + p.ip_integer) AS address, a.role
+ FROM ipam_allocation a JOIN ipam_ip_address p ON p.id = a.address_id
+ WHERE a.device_id IN ? AND p.allocation_state = 'in_use' AND a.role IN ('primary_management', 'backup_management')
+ ORDER BY a.device_id, a.role DESC, p.ip_integer`, ids).Scan(&ips).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, ip := range ips {
+		v := out[ip.DeviceID]
+		v.ManagementIPs = append(v.ManagementIPs, ip)
+		out[ip.DeviceID] = v
 	}
 	return out, nil
 }

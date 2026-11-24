@@ -36,6 +36,25 @@ it("renders batch action trigger and clear button only when count > 0", () => {
   expect(markup).toContain("aria-label=\"取消选择\"")
 })
 
+it("disables both trigger and clear buttons when selectionArea is disabled in pagination placement", () => {
+  const markup = renderToStaticMarkup(
+    <DataTableSelectionControls
+      total={42}
+      selectionArea={{
+        count: 2,
+        currentPageCount: 2,
+        disabled: true,
+        placement: "pagination",
+        onClear: vi.fn(),
+        actions: <button type="button">操作</button>,
+      }}
+      selectedRows={[]}
+      onClear={vi.fn()}
+    />,
+  )
+  expect((markup.match(/\sdisabled(=|(?=[\s>]))/g) ?? []).length).toBeGreaterThanOrEqual(2)
+})
+
 it("extracts visible exportable columns correctly", () => {
   const mockTable = {
     getStartVisibleLeafColumns: () => [{ id: "select", columnDef: {} }],

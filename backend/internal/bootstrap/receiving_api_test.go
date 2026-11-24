@@ -426,7 +426,7 @@ func TestReceivingConfigurationHistorySurvivesFutureMovement(t *testing.T) {
 				if e := tx.Model(&domain.PartAllocation{}).Where("id = ?", allocation.ID).Updates(map[string]any{"ended_recorded_at": now, "removed_at": now, "end_action_id": remove.ID}).Error; e != nil {
 					return e
 				}
-				movement := domain.PartMovement{ID: uuid.New(), PartItemID: allocation.PartItemID, ActionID: remove.ID, EventType: "remove", FromDeviceID: &d.ID, ToCustodyLocationID: &d.CurrentCustodyLocationID, RecordedAt: now}
+				movement := domain.PartMovement{ID: uuid.New(), PartItemID: allocation.PartItemID, ActionID: remove.ID, EventType: "remove", FromDeviceID: &d.ID, ToCustodyLocationID: d.CurrentCustodyLocationID, RecordedAt: now}
 				if e := tx.Create(&movement).Error; e != nil {
 					return e
 				}
@@ -437,7 +437,7 @@ func TestReceivingConfigurationHistorySurvivesFutureMovement(t *testing.T) {
 						return e
 					}
 					fields = map[string]any{"kind": "installed", "allocation_id": next.ID, "custody_location_id": nil, "last_action_id": install.ID}
-					ev := domain.PartMovement{ID: uuid.New(), PartItemID: allocation.PartItemID, ActionID: install.ID, EventType: "install", FromCustodyLocationID: &d.CurrentCustodyLocationID, ToDeviceID: &devices[0].ID, RecordedAt: now}
+					ev := domain.PartMovement{ID: uuid.New(), PartItemID: allocation.PartItemID, ActionID: install.ID, EventType: "install", FromCustodyLocationID: d.CurrentCustodyLocationID, ToDeviceID: &devices[0].ID, RecordedAt: now}
 					if e := tx.Create(&ev).Error; e != nil {
 						return e
 					}

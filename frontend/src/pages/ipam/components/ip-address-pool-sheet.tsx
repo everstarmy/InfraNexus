@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react"
+import { Link } from "react-router-dom"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { useStore } from "@tanstack/react-form"
 import {
@@ -42,6 +43,8 @@ import { notify } from "@/lib/notify"
 import { newManagedIdempotencyKey } from "@/services/managed"
 import { subnetsService, type SubnetDTO, type IPAddressView, type IPConflict } from "@/services/ipam"
 import { cn } from "@/lib/utils"
+import { mountRoles } from "@/services/work-orders"
+import { IPAllocationHistory } from "./ip-allocation-history"
 
 type SheetWidthMode = "standard" | "wide" | "full"
 
@@ -78,7 +81,7 @@ export function IPAddressPoolSheet({
   const pageSize = 64
 
   // Selected IP for actions
-  const [selectedIP, setSelectedIP] = useState<IPAddressView | null>(null)
+  const [pickedIP, setSelectedIP] = useState<IPAddressView | null>(null)
   const [reserveModalOpen, setReserveModalOpen] = useState(false)
 
   const [resolvingConflict, setResolvingConflict] = useState<IPConflict | null>(null)
@@ -95,6 +98,7 @@ export function IPAddressPoolSheet({
 
   const addresses = data?.data.items ?? []
   const total = data?.data.total ?? 0
+  const selectedIP = pickedIP && (addresses.find((entry) => entry.address === pickedIP.address) ?? pickedIP)
 
   const conflicts = useQuery({
     queryKey: ["subnets", "conflicts", subnet?.id, selectedIP?.address, conflictPage],
@@ -359,6 +363,20 @@ export function IPAddressPoolSheet({
               </div>
 
               <p>保留类型：{reservationLabels[selectedIP.reservation_kind]}</p>
+              {selectedIP.assignment && (
+                <div className="space-y-1 rounded-lg border p-3">
+                  <p className="font-medium">{selectedIP.assignment.asset_code} · SN {selectedIP.assignment.serial_number}</p>
+                  <p>{mountRoles[selectedIP.assignment.role]}{selectedIP.assignment.port ? " · " + selectedIP.assignment.port : ""}</p>
+                  {can("work-orders:read") ? (
+                    <Link className="text-primary hover:underline" to={"/work-orders/" + selectedIP.assignment.order_id}>
+                      {selectedIP.assignment.order_number}
+                    </Link>
+                  ) : <p>{selectedIP.assignment.order_number}</p>}
+                </div>
+              )}
+              {selectedIP.id && canReadConflicts && (
+                <IPAllocationHistory key={subnet.id + selectedIP.address} subnetId={subnet.id} address={selectedIP.address} />
+              )}
               {selectedIP.conflicted && (
                 <div className="space-y-2 rounded-lg border p-3">
                   <p className="font-semibold text-destructive">存在未解除的冲突</p>

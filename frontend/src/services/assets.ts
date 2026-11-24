@@ -8,7 +8,10 @@ import {
   type AssetSpec,
 } from "./receiving-metadata"
 import type { AssetAttachmentDTO, PlacementKind } from "./receipts"
+import type { DevicePhysicalSpec } from "./receiving-models"
 import type { Envelope, PageData } from "./types"
+
+export type AssetDeviceCategory = "server" | "storage" | "fc_switch" | "network_switch" | "other"
 
 export interface HardwareGroup {
   revision_id: string
@@ -18,6 +21,9 @@ export interface HardwareGroup {
   spec: AssetSpec
 }
 export interface AssetDeviceDTO {
+  category?: AssetDeviceCategory
+  physical_spec?: DevicePhysicalSpec
+  management_ips?: { address: string; role: "primary_management" | "backup_management" }[]
   manufacturer_name: string
   supplier_name: string
   model_name: string
@@ -43,7 +49,10 @@ export interface AssetDeviceDTO {
   supplier_id: string
   source_receipt_item_id: string
   lifecycle_state: string
-  current_custody_location_id: string
+  current_custody_location_id: string | null
+  current_rack_id?: string
+  current_start_unit?: number
+  mounted_height_u?: number
   configuration_version: number
   location?: AssetLocation | null
   baseline_id?: string
@@ -153,6 +162,7 @@ export interface AssetPartDetailDTO extends AssetPartDTO {
 }
 
 export interface AssetDeviceListParams {
+  category?: AssetDeviceCategory
   include_cost?: boolean
   receipt_number?: string
   page?: number
@@ -162,6 +172,20 @@ export interface AssetDeviceListParams {
   manufacturer_id?: string
   supplier_id?: string
   warehouse_id?: string
+  room_id?: string
+  rack_id?: string
+  purchase_batch_id?: string
+  cpu_model_id?: string
+  memory_model_id?: string
+  disk_model_id?: string
+  nic_model_id?: string
+  hba_model_id?: string
+  controller_model_id?: string
+  management_ip?: string
+  warranty_state?: string
+  warranty_months?: string
+  warranty_end_from?: string
+  warranty_end_to?: string
   lifecycle_state?: string
   source_receipt_id?: string
   created_from?: string
@@ -185,12 +209,27 @@ export interface AssetComponentListParams {
 export const assetsService = {
   listDevices: (params?: AssetDeviceListParams, signal?: AbortSignal) =>
     api.get("/assets/devices", { params, signal }) as Promise<Envelope<PageData<AssetDeviceDTO>>>,
+  deviceFilterOptions: (
+    params: { kind: string; search?: string; option_id?: string; page?: number; room_id?: string },
+    signal?: AbortSignal,
+  ) =>
+    api.get("/assets/devices/filter-options", { params, signal }) as Promise<
+      Envelope<PageData<{ id: string; label: string }>>
+    >,
   getDevice: (id: string, signal?: AbortSignal) =>
     api.get(`/assets/devices/${id}`, { signal }) as Promise<Envelope<AssetDeviceDTO>>,
-  getDeviceHistory: (id: string, params?: { page?: number; page_size?: number }, signal?: AbortSignal) =>
-    api.get(`/assets/devices/${id}/history`, { params, signal }) as Promise<Envelope<PageData<AssetActionDTO>>>,
+  getDeviceHistory: (
+    id: string,
+    params?: { page?: number; page_size?: number },
+    signal?: AbortSignal,
+  ) =>
+    api.get(`/assets/devices/${id}/history`, { params, signal }) as Promise<
+      Envelope<PageData<AssetActionDTO>>
+    >,
   getOriginalConfiguration: (id: string, signal?: AbortSignal) =>
-    api.get(`/assets/devices/${id}/original-configuration`, { signal }) as Promise<Envelope<OriginalConfigurationDTO>>,
+    api.get(`/assets/devices/${id}/original-configuration`, { signal }) as Promise<
+      Envelope<OriginalConfigurationDTO>
+    >,
   listOriginalConfigurationItems: (
     id: string,
     params?: { page?: number; page_size?: number; include_current_identity?: boolean },
@@ -200,9 +239,15 @@ export const assetsService = {
       params,
       signal,
     }) as Promise<Envelope<PageData<OriginalConfigurationItemDTO>>>,
-  getCurrentConfiguration: (id: string, expectedConfigurationVersion?: number, signal?: AbortSignal) =>
+  getCurrentConfiguration: (
+    id: string,
+    expectedConfigurationVersion?: number,
+    signal?: AbortSignal,
+  ) =>
     api.get(`/assets/devices/${id}/current-configuration`, {
-      params: expectedConfigurationVersion ? { expected_configuration_version: expectedConfigurationVersion } : undefined,
+      params: expectedConfigurationVersion
+        ? { expected_configuration_version: expectedConfigurationVersion }
+        : undefined,
       signal,
     }) as Promise<Envelope<CurrentConfigurationSummaryDTO>>,
   listCurrentConfigurationItems: (
@@ -230,11 +275,19 @@ export const assetsService = {
     }) as Promise<Envelope<ConfigurationDiffResponseDTO>>,
 
   listComponents: (params?: AssetComponentListParams, signal?: AbortSignal) =>
-    api.get("/assets/components", { params, signal }) as Promise<Envelope<PageData<AssetPartDetailDTO>>>,
+    api.get("/assets/components", { params, signal }) as Promise<
+      Envelope<PageData<AssetPartDetailDTO>>
+    >,
   getComponent: (id: string, signal?: AbortSignal) =>
     api.get(`/assets/components/${id}`, { signal }) as Promise<Envelope<AssetPartDetailDTO>>,
-  getComponentHistory: (id: string, params?: { page?: number; page_size?: number }, signal?: AbortSignal) =>
-    api.get(`/assets/components/${id}/history`, { params, signal }) as Promise<Envelope<PageData<AssetActionDTO>>>,
+  getComponentHistory: (
+    id: string,
+    params?: { page?: number; page_size?: number },
+    signal?: AbortSignal,
+  ) =>
+    api.get(`/assets/components/${id}/history`, { params, signal }) as Promise<
+      Envelope<PageData<AssetActionDTO>>
+    >,
   fillComponentSerialNumber: (
     id: string,
     expectedVersion: number,

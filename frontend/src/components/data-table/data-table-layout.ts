@@ -16,6 +16,8 @@ export type DataTableViewport = (
   viewKey?: string
   /** User/table-scoped in-memory return-position cache; no row data is stored. */
   restoreKey?: string
+  /** Mark both horizontal edges while more columns can be reached. */
+  horizontalOverflowHint?: boolean
 }
 
 export interface DataTableText {

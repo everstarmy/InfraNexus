@@ -32,12 +32,16 @@ export function createTableStyleAdapter<TData extends RowData>({
   const activeEndPins = table
     .getEndVisibleLeafColumns()
     .filter((item) => effectivePins.has(item.id))
+  const pinWidth = (column: Column<TData>) => {
+    const rendered = geometry.columnsById[column.id]?.renderWidth
+    return typeof rendered === "number" ? rendered : column.getSize()
+  }
   const pinOffsets = {
     start: activeStartPins.length
-      ? `${activeStartPins.reduce((sum, item) => sum + (geometry.columnsById[item.id]?.width ?? item.getSize()), 0)}px`
+      ? `${activeStartPins.reduce((sum, item) => sum + pinWidth(item), 0)}px`
       : "0px",
     end: activeEndPins.length
-      ? `${activeEndPins.reduce((sum, item) => sum + (geometry.columnsById[item.id]?.width ?? item.getSize()), 0)}px`
+      ? `${activeEndPins.reduce((sum, item) => sum + pinWidth(item), 0)}px`
       : "0px",
   }
   const pinBoundary = (columnId: string): "start" | "end" | undefined => {

@@ -79,13 +79,19 @@ func (s *addressPoolService) List(ctx context.Context, id uuid.UUID, q domain.Ma
 	if err != nil {
 		return nil, 0, err
 	}
+	assignments, err := s.assignmentViews(ctx, rows)
+	if err != nil {
+		return nil, 0, err
+	}
 	byIP := make(map[int64]*domain.IPAddress, len(rows))
 	for i := range rows {
 		byIP[rows[i].IPInteger] = &rows[i]
 	}
 	for n := first; n <= last; n++ {
 		row := byIP[n]
-		out = append(out, addressView(subnet, n, row, row != nil && conflicts[row.ID]))
+		view := addressView(subnet, n, row, row != nil && conflicts[row.ID])
+		includeIPAddressAssignment(&view, assignments)
+		out = append(out, view)
 	}
 	return out, total, nil
 }
@@ -116,7 +122,28 @@ func (s *addressPoolService) read(ctx context.Context, subnet *domain.Subnet, n 
 	if len(rows) == 0 {
 		return addressView(subnet, n, nil, false), nil
 	}
-	return addressView(subnet, n, &rows[0], active[rows[0].ID]), nil
+	view := addressView(subnet, n, &rows[0], active[rows[0].ID])
+	assignments, err := s.assignmentViews(ctx, rows)
+	includeIPAddressAssignment(&view, assignments)
+	return view, err
+}
+
+func (s *addressPoolService) assignmentViews(ctx context.Context, rows []domain.IPAddress) (map[uuid.UUID]domain.IPAddressAssignment, error) {
+	ids := make([]uuid.UUID, 0, len(rows))
+	for _, row := range rows {
+		if row.AllocationState == "reserved" || row.AllocationState == "in_use" {
+			ids = append(ids, row.ID)
+		}
+	}
+	return s.pool.Assignments(ctx, ids)
+}
+
+func includeIPAddressAssignment(view *domain.IPAddressView, assignments map[uuid.UUID]domain.IPAddressAssignment) {
+	if view.ID != nil {
+		if assignment, ok := assignments[*view.ID]; ok && assignment.Version == view.Version {
+			view.Assignment = &assignment
+		}
+	}
 }
 func (s *addressPoolService) Detail(ctx context.Context, id uuid.UUID, address string) (domain.IPAddressView, error) {
 	subnet, n, err := s.location(ctx, id, address)
@@ -190,6 +217,17 @@ func (s *addressPoolService) History(ctx context.Context, id uuid.UUID, address 
 	}
 	return s.uow.History(ctx, (domain.IPAddress{}).TableName(), *view.ID, q)
 }
+func (s *addressPoolService) AllocationHistory(ctx context.Context, id uuid.UUID, address string, q domain.ManagedQuery) ([]domain.IPAddressAllocationHistory, int64, error) {
+	view, err := s.Detail(ctx, id, address)
+	if err != nil {
+		return nil, 0, err
+	}
+	if view.ID == nil {
+		return []domain.IPAddressAllocationHistory{}, 0, nil
+	}
+	return s.pool.AllocationHistory(ctx, *view.ID, q)
+}
+
 func (s *addressPoolService) Conflicts(ctx context.Context, id uuid.UUID, address string, q domain.ManagedQuery) ([]domain.IPConflict, int64, error) {
 	view, err := s.Detail(ctx, id, address)
 	if err != nil {

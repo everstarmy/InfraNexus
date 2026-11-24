@@ -22,11 +22,15 @@ func NewLocationNodeRepository(db *gorm.DB) domain.LocationNodeRepository {
 
 func (r *locationNodeRepository) Transaction(ctx context.Context, fn func(context.Context) error) error {
 	return r.DB(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Exec("SELECT pg_advisory_xact_lock(?)", int64(2026111107)).Error; err != nil {
+		if err := lockLocationTopology(tx); err != nil {
 			return err
 		}
 		return fn(contextWithTransaction(ctx, tx))
 	})
+}
+
+func lockLocationTopology(db *gorm.DB) error {
+	return db.Exec("SELECT pg_advisory_xact_lock(?)", int64(2026111107)).Error
 }
 
 func (r *locationNodeRepository) Get(ctx context.Context, uid uuid.UUID) (domain.LocationNode, error) {

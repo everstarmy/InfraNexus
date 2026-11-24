@@ -54,6 +54,11 @@ func SubnetRule(uow domain.ManagedUnitOfWork, inventory domain.SubnetOverlapRepo
 		id := uuid.Nil
 		if old != nil {
 			id = old.ID
+			if (old.VLANID == nil) != (item.VLANID == nil) || old.VLANID != nil && item.VLANID != nil && *old.VLANID != *item.VLANID {
+				if err := requireNoManagedReferences(ctx, uow, old.TableName(), old.ID, true); err != nil {
+					return err
+				}
+			}
 			if old.CIDR != item.CIDR || old.NetworkScopeID != item.NetworkScopeID || old.SecurityZoneID != item.SecurityZoneID || old.IsAllocatable != item.IsAllocatable || old.Gateway != item.Gateway || old.UsageType != item.UsageType {
 				if err := requireNoManagedReferences(ctx, uow, old.TableName(), old.ID, false); err != nil {
 					return err

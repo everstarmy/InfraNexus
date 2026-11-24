@@ -96,6 +96,7 @@ func ReceivingRoutes() []ReceivingRoute {
 		{Method: "POST", Path: "/receipts/:id/items/:itemID/photos", Operation: "receipt.photos.create", Permission: "receipts:evidence"},
 		{Method: "DELETE", Path: "/receipts/:id/items/:itemID/photos/:componentID", Operation: "receipt.photos.delete", Permission: "receipts:evidence"},
 		{Method: "GET", Path: "/assets/devices", Operation: "asset.devices.list", Permission: "assets:devices:read"},
+		{Method: "GET", Path: "/assets/devices/filter-options", Operation: "asset.devices.filter-options", Permission: "assets:devices:read"},
 		{Method: "GET", Path: "/assets/devices/:id", Operation: "asset.devices.get", Permission: "assets:devices:read"},
 		{Method: "GET", Path: "/assets/devices/:id/history", Operation: "asset.devices.history", Permission: "assets:devices:history"},
 		{Method: "GET", Path: "/assets/devices/:id/original-configuration", Operation: "asset.devices.original.get", Permission: "assets:devices:read"},

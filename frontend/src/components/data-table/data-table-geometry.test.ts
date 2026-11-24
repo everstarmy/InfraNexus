@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
+  baseColumnWidthAfterResize,
   computeTableGeometry,
   normalizeColumnPinning,
   geometryWidth,
@@ -68,6 +69,77 @@ describe.each(cases)("geometry %j", (c) => {
 })
 
 describe("geometry edge cases", () => {
+  it("distributes spare width proportionally across unpinned data columns when fillWidth is proportional", () => {
+    const config: ComputeTableGeometryInput = {
+      columns: [
+        { id: "select", size: 42, minSize: 42, maxSize: 42, isDataColumn: false },
+        { id: "asset_code", size: 240, isDataColumn: true },
+        { id: "cpu", size: 200, isDataColumn: true },
+        { id: "memory", size: 300, isDataColumn: true },
+        { id: "actions", size: 54, minSize: 54, maxSize: 54, isDataColumn: false },
+      ],
+      pinning: { start: ["select", "asset_code"], end: ["actions"] },
+      sizedLayout: true,
+      fillWidth: "proportional",
+      containerWidth: 1200,
+      narrowPinnedColumns: false,
+      enableColumnPinning: true,
+      stickyActionColumn: true,
+    }
+    const geometry = computeTableGeometry(config)
+    expect(geometry.growColumnId).toBeUndefined()
+    expect(geometryWidth(geometry, ["asset_code"])).toBe("240px")
+    expect(geometryWidth(geometry, ["cpu"])).toBe("345.6px")
+    expect(geometryWidth(geometry, ["memory"])).toBe("518.4px")
+    expect(geometry.fittedWidth).toBe(1200)
+    expect(Object.is(baseColumnWidthAfterResize(geometry, "cpu", 200), 200)).toBe(true)
+
+    for (const delta of [-100, 100, 400]) {
+      const base = baseColumnWidthAfterResize(geometry, "cpu", 200 + delta)
+      const resized = computeTableGeometry({
+        ...config,
+        columns: config.columns.map((column) =>
+          column.id === "cpu" ? { ...column, size: base } : column,
+        ),
+      })
+      expect(resized.columnsById.cpu.renderWidth).toBeCloseTo(345.6 + delta, 4)
+    }
+
+    // When containerWidth <= totalWidth, fall back to exact pixel widths.
+    const narrow = computeTableGeometry({
+      columns: [
+        { id: "asset_code", size: 240, isDataColumn: true },
+        { id: "cpu", size: 200, isDataColumn: true },
+        { id: "memory", size: 300, isDataColumn: true },
+      ],
+      pinning: { start: ["asset_code"], end: [] },
+      sizedLayout: true,
+      fillWidth: "proportional",
+      containerWidth: 600,
+      narrowPinnedColumns: false,
+      enableColumnPinning: true,
+    })
+    expect(geometryWidth(narrow, ["cpu"])).toBe("200px")
+    expect(geometryWidth(narrow, ["memory"])).toBe("300px")
+  })
+
+  it("keeps configured widths on a wide screen when the table fits its columns", () => {
+    const geometry = computeTableGeometry({
+      columns: [
+        { id: "model", size: 200 },
+        { id: "cpu", size: 168 },
+      ],
+      pinning: { start: [], end: [] },
+      sizedLayout: true,
+      fillWidth: false,
+      containerWidth: 2600,
+      narrowPinnedColumns: false,
+    })
+    expect(geometry.growColumnId).toBeUndefined()
+    expect(geometryWidth(geometry, ["model"])).toBe("200px")
+    expect(geometryWidth(geometry, ["cpu"])).toBe("168px")
+  })
+
   it("preserves data pins on unmeasured initial frame (containerWidth = 0) and skips enableResizing=false for grow column", () => {
     const g = computeTableGeometry({
       columns: [

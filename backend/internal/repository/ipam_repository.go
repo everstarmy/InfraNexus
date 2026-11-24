@@ -46,6 +46,35 @@ func (r *addressPoolRepository) Range(ctx context.Context, subnet uuid.UUID, fir
 	return rows, active, nil
 }
 
+func (r *addressPoolRepository) Assignments(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]domain.IPAddressAssignment, error) {
+	out := make(map[uuid.UUID]domain.IPAddressAssignment, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	var rows []domain.IPAddressAssignment
+	err := r.base.DB(ctx).Raw(`SELECT a.address_id, p.version, a.order_id, o.number AS order_number,
+		a.device_id, d.asset_code, d.serial_number, a.role, a.port
+	FROM ipam_allocation a JOIN ast_device d ON d.id = a.device_id
+	JOIN ast_ticket o ON o.id = a.order_id
+	JOIN ipam_ip_address p ON p.id = a.address_id
+	WHERE a.address_id IN ? AND p.allocation_state IN ('reserved','in_use')`, ids).Scan(&rows).Error
+	for _, row := range rows {
+		out[row.AddressID] = row
+	}
+	return out, err
+}
+
+func (r *addressPoolRepository) AllocationHistory(ctx context.Context, id uuid.UUID, q domain.ManagedQuery) ([]domain.IPAddressAllocationHistory, int64, error) {
+	db := r.base.DB(ctx).Table("ipam_ip_history h").
+		Joins("JOIN ast_device d ON d.id = h.device_id").
+		Joins("JOIN ast_ticket o ON o.id = h.order_id").
+		Joins("JOIN ast_ticket_action a ON a.id = h.action_id").
+		Joins("LEFT JOIN users u ON u.id = a.actor_id").
+		Where("h.address_id = ?", id).
+		Select("h.*, o.number AS order_number, d.asset_code, d.serial_number, coalesce(nullif(u.nickname,''), u.username, '') AS actor_name")
+	return managedPage[domain.IPAddressAllocationHistory](db, q, "h.effective_at DESC, h.id DESC")
+}
+
 func (r *addressPoolRepository) Create(ctx context.Context, row *domain.IPAddress) error {
 	return r.base.Create(ctx, row)
 }

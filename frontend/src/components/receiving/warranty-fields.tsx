@@ -11,13 +11,19 @@ export function validWarranty(w: Warranty) {
 export function WarrantyFields({
   value: w,
   onChange,
+  monthsLabel = "按验收日计算",
+  datesLabel = "合同固定日期",
+  disabled,
 }: {
   value: Warranty
   onChange: (value: Warranty) => void
+  monthsLabel?: string
+  datesLabel?: string
+  disabled?: boolean
 }) {
   const mode = w.start_date != null ? "dates" : w.months != null ? "months" : "none"
   return (
-    <fieldset className="grid gap-3 rounded-lg border p-3 sm:grid-cols-2">
+    <fieldset disabled={disabled} className="grid gap-3 rounded-lg border p-3 sm:grid-cols-2">
       <legend className="px-1 text-sm font-medium">设备维保</legend>
       <label className="grid gap-1 text-xs">
         期限类型
@@ -34,8 +40,8 @@ export function WarrantyFields({
           }
         >
           <NativeSelectOption value="none">未约定</NativeSelectOption>
-          <NativeSelectOption value="months">按验收日计算</NativeSelectOption>
-          <NativeSelectOption value="dates">合同固定日期</NativeSelectOption>
+          <NativeSelectOption value="months">{monthsLabel}</NativeSelectOption>
+          <NativeSelectOption value="dates">{datesLabel}</NativeSelectOption>
         </NativeSelect>
       </label>
       {mode !== "none" && (

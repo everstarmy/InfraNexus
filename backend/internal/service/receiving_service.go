@@ -134,7 +134,7 @@ func assetOnly[T any](ctx context.Context, repo domain.AssetRepository[T], field
 }
 func assetReadOperation(op string) bool {
 	last := op[strings.LastIndex(op, ".")+1:]
-	return last == "list" || last == "get" || last == "history" || last == "references" || last == "preview" || last == "metadata" || last == "result" || last == "content" || last == "diff"
+	return last == "list" || last == "get" || last == "history" || last == "references" || last == "preview" || last == "metadata" || last == "result" || last == "content" || last == "diff" || last == "filter-options"
 }
 func (s *receivingService) Execute(ctx context.Context, c domain.ReceivingCall) (out any, err error) {
 	read := assetReadOperation(c.Operation)

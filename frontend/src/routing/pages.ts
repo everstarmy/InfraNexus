@@ -9,6 +9,8 @@ function preloadable(load: () => Promise<{ default: ComponentType }>) {
   return { Page: lazy(preload), preload }
 }
 
+const deviceAssets = preloadable(() => import("@/pages/assets/devices"))
+
 export const routePages = {
   "/dashboard": preloadable(() => import("@/pages/dashboard/index")),
   "/users": preloadable(() => import("@/pages/users/index")),
@@ -29,11 +31,25 @@ export const routePages = {
   "/model-management/device-models": preloadable(() => import("@/pages/model-management/device-models")),
   "/arrival-orders": preloadable(() => import("@/pages/arrival-orders/index")),
   "/receipts": preloadable(() => import("@/pages/receipts/index")),
-  "/assets/devices": preloadable(() => import("@/pages/assets/devices")),
+  "/work-orders": preloadable(() => import("@/pages/work-orders/index")),
+  "/assets/devices": deviceAssets,
+  "/assets/servers": deviceAssets,
+  "/assets/storage": deviceAssets,
+  "/assets/fc-switches": deviceAssets,
   "/assets/components": preloadable(() => import("@/pages/assets/components")),
 }
 
 export const detailRoutePages = [
+  {
+    path: "work-orders/new",
+    permission: "work-orders:plan",
+    ...preloadable(() => import("@/pages/work-orders/new")),
+  },
+  {
+    path: "work-orders/:id",
+    permission: "work-orders:read",
+    ...preloadable(() => import("@/pages/work-orders/detail")),
+  },
   {
     path: "model-management/component-models/:id",
     permission: "model-management:component-models:read",

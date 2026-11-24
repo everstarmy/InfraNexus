@@ -123,6 +123,7 @@ func NewFiberApp(app *AppContainer) (*fiber.App, error) {
 		return nil, err
 	}
 	registerRoutes(fiberApp, routeDeps{
+		mounts:    assembleMountWorkOrders(app, managedWrites),
 		receiving: service.NewReceivingService(repository.NewReceivingUnitOfWork(app.DB)),
 		health:    handler.NewHealthHandler(service.NewHealthService(repository.NewHealthRepository(sqlDB, app.Redis, app.Config.App.Env == "production"))),
 		cfg:       app.Config,

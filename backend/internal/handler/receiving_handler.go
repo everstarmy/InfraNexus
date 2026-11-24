@@ -85,6 +85,13 @@ func RegisterReceivingRoutes(router fiber.Router, svc domain.ReceivingService, a
 					call.Query[key] = strings.Clone(v)
 				}
 			}
+			if route.Operation == "asset.devices.list" || route.Operation == "asset.devices.filter-options" {
+				for _, key := range []string{"option_id", "room_id", "rack_id", "cpu_model_id", "memory_model_id", "disk_model_id", "nic_model_id", "hba_model_id", "controller_model_id", "management_ip", "warranty_state", "warranty_months", "warranty_end_from", "warranty_end_to"} {
+					if v := c.Query(key); v != "" {
+						call.Query[key] = strings.Clone(v)
+					}
+				}
+			}
 			requireKey := route.Method == "POST" && !strings.HasSuffix(route.Operation, ".preview") || route.Operation == "asset.components.serial"
 			if requireKey && call.Key == "" {
 				return coreerrors.ErrParamInvalid.WithMessage("请提供 Idempotency-Key")

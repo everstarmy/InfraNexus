@@ -44,6 +44,8 @@ var migrations = []migration{
 	{version: "20261120_v16_procurement", apply: migrateProcurement},
 	{version: "20261121_v17_quick_receiving", apply: migrateQuickReceiving},
 	{version: "20261122_v18_quick_receiving_review", apply: migrateQuickReceivingReview},
+	{version: "20261122_v19_mount_work_orders", apply: migrateMountWorkOrders},
+	{version: "20261123_v20_device_work_orders", apply: migrateDeviceWorkOrders},
 }
 
 var legacyIndexes = []legacyIndex{

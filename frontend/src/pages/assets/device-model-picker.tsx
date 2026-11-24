@@ -17,11 +17,13 @@ import { useDebouncedValue } from "@/hooks/use-debounced-value"
 import { getErrorStatus } from "@/lib/api-error"
 import { queryKeys } from "@/lib/query-keys"
 import { cn } from "@/lib/utils"
+import type { AssetDeviceCategory } from "@/services/assets"
 import { deviceModelsService, type CatalogModelDTO } from "@/services/receiving-models"
 
 export interface DeviceModelPickerProps {
   value: string | null | undefined
   onChange: (id: string | null, model?: CatalogModelDTO) => void
+  category?: AssetDeviceCategory
   placeholder?: string
   emptyOptionLabel?: string
   allowClear?: boolean
@@ -33,6 +35,7 @@ export interface DeviceModelPickerProps {
 export function DeviceModelPicker({
   value,
   onChange,
+  category,
   placeholder = "请选择设备型号",
   emptyOptionLabel = "全部设备型号",
   allowClear = true,
@@ -50,12 +53,14 @@ export function DeviceModelPicker({
   const listQuery = useInfiniteQuery({
     queryKey: queryKeys.deviceModels({
       picker: true,
+      category,
       search: keyword || undefined,
     }),
     initialPageParam: 1,
     queryFn: ({ pageParam, signal }) =>
       deviceModelsService.list(
         {
+          category,
           search: keyword || undefined,
           page: pageParam,
           page_size: 20,

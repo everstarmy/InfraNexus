@@ -19,6 +19,7 @@ func RegisterAddressPoolRoutes(router fiber.Router, service domain.AddressPoolSe
 	router.Get("/:id/addresses/:address", h.detail)
 	router.Patch("/:id/addresses/:address/reservation", h.reserve)
 	router.Get("/:id/addresses/:address/history", h.history)
+	router.Get("/:id/addresses/:address/allocation-history", h.allocationHistory)
 	router.Get("/:id/addresses/:address/conflicts", h.conflicts)
 	router.Post("/:id/addresses/:address/conflicts", h.report)
 	router.Patch("/:id/addresses/:address/conflicts/:conflictID/resolve", h.resolve)
@@ -81,6 +82,19 @@ func (h *addressPoolHandler) history(c fiber.Ctx) error {
 	}
 	return response.Page(c, items, total, page, size)
 }
+func (h *addressPoolHandler) allocationHistory(c fiber.Ctx) error {
+	id, err := parseIDParam(c)
+	if err != nil {
+		return err
+	}
+	page, size := pageParams(c, 25)
+	items, total, err := h.service.AllocationHistory(c.Context(), id, c.Params("address"), domain.ManagedQuery{Page: page, PageSize: size})
+	if err != nil {
+		return managedError(err)
+	}
+	return response.Page(c, items, total, page, size)
+}
+
 func (h *addressPoolHandler) conflicts(c fiber.Ctx) error {
 	id, err := parseIDParam(c)
 	if err != nil {

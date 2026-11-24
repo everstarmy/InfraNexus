@@ -116,6 +116,8 @@ export const queryKeys = {
 
   assetDevicesAll: ["receiving", "asset-devices"] as const,
   assetDevices: (params?: Record<string, unknown>) => ["receiving", "asset-devices", "list", params] as const,
+  assetDeviceFilterOptions: (kind: string, params?: Record<string, unknown>) =>
+    ["receiving", "asset-devices", "filter-options", kind, params] as const,
   assetDevice: (id: string) => ["receiving", "asset-devices", "detail", id] as const,
   assetDeviceHistory: (id: string, page?: number) => ["receiving", "asset-devices", "history", id, page] as const,
   assetDeviceOriginal: (id: string) => ["receiving", "asset-devices", "original", id] as const,

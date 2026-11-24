@@ -141,7 +141,7 @@ var permissionSeeds = append([]permSeed{
 		managedResourcePermissions("vendor-management", companyPath, "厂商档案"),
 		managedResourcePermissions("vendor-management", companyContactPath, "厂商联系人"),
 	),
-}, receivingPermissionSeeds()...)
+}, append(receivingPermissionSeeds(), mountPermissionSeed())...)
 
 func seedPermissions(tx *gorm.DB) error {
 	return upsertPermissionSeeds(tx, nil, permissionSeeds)

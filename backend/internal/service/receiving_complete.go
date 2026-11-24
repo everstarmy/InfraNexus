@@ -241,7 +241,7 @@ func (s *receivingService) completeReceipt(ctx context.Context, r domain.Receivi
 		if e = r.AssetObjects.Create(ctx, &object); e != nil {
 			return nil, e
 		}
-		device := domain.AssetDevice{AssetCode: assetNumber("DEV"), DeviceModelRevisionID: rev.ID, ManufacturerID: model.ManufacturerID, SerialNumber: *item.SerialNumber, NormalizedSN: *item.NormalizedSN, SupplierID: order.SupplierID, SourceReceiptItemID: item.ID, LifecycleState: "in_stock", CurrentCustodyLocationID: *item.CustodyLocationID, ConfigurationVersion: 1}
+		device := domain.AssetDevice{AssetCode: assetNumber("DEV"), DeviceModelRevisionID: rev.ID, ManufacturerID: model.ManufacturerID, SerialNumber: *item.SerialNumber, NormalizedSN: *item.NormalizedSN, SupplierID: order.SupplierID, SourceReceiptItemID: item.ID, LifecycleState: "in_stock", CurrentCustodyLocationID: item.CustodyLocationID, ConfigurationVersion: 1}
 		line, e := r.ArrivalLines.Get(ctx, item.PurchaseLineID, false)
 		if e != nil {
 			return nil, e

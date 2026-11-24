@@ -10,7 +10,7 @@ func managedResourcePermissions(module, path, label string) permSeed {
 	case ipamPath + subnetPath:
 		address := p + "/:id/addresses/:address"
 		read = append(read, apiPerm("GET", p+"/:id/addresses", "查询地址池"), apiPerm("GET", address, "查看 IP 地址"))
-		history = append(history, apiPerm("GET", address+"/history", "查看 IP 历史"), apiPerm("GET", address+"/conflicts", "查看地址冲突"))
+		history = append(history, apiPerm("GET", address+"/history", "查看 IP 历史"), apiPerm("GET", address+"/allocation-history", "查看 IP 分配履历"), apiPerm("GET", address+"/conflicts", "查看地址冲突"))
 		extra = append(extra,
 			buttonPerm(key+":reserve", "管理人工保留地址", apiPerm("PATCH", address+"/reservation", "变更人工保留")),
 			buttonPerm(key+":conflicts", "处理地址冲突",

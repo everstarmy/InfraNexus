@@ -279,16 +279,16 @@ type AssetDevice struct {
 	Warranty         WarrantyTerms `gorm:"embedded;embeddedPrefix:warranty_" json:"warranty"`
 	SNRuleVersion    int           `gorm:"not null;default:1" json:"sn_rule_version"`
 	AssetRecord
-	AssetCode                string    `gorm:"size:64;not null" json:"asset_code"`
-	DeviceModelRevisionID    uuid.UUID `gorm:"type:uuid;not null" json:"device_model_revision_id"`
-	ManufacturerID           uuid.UUID `gorm:"type:uuid;not null" json:"manufacturer_id"`
-	SerialNumber             string    `gorm:"size:128;not null" json:"serial_number"`
-	NormalizedSN             string    `gorm:"size:128;not null" json:"-"`
-	SupplierID               uuid.UUID `gorm:"type:uuid;not null" json:"supplier_id"`
-	SourceReceiptItemID      uuid.UUID `gorm:"type:uuid;not null" json:"source_receipt_item_id"`
-	LifecycleState           string    `gorm:"size:16;not null" json:"lifecycle_state"`
-	CurrentCustodyLocationID uuid.UUID `gorm:"type:uuid;not null" json:"current_custody_location_id"`
-	ConfigurationVersion     int64     `gorm:"not null" json:"configuration_version"`
+	AssetCode                string     `gorm:"size:64;not null" json:"asset_code"`
+	DeviceModelRevisionID    uuid.UUID  `gorm:"type:uuid;not null" json:"device_model_revision_id"`
+	ManufacturerID           uuid.UUID  `gorm:"type:uuid;not null" json:"manufacturer_id"`
+	SerialNumber             string     `gorm:"size:128;not null" json:"serial_number"`
+	NormalizedSN             string     `gorm:"size:128;not null" json:"-"`
+	SupplierID               uuid.UUID  `gorm:"type:uuid;not null" json:"supplier_id"`
+	SourceReceiptItemID      uuid.UUID  `gorm:"type:uuid;not null" json:"source_receipt_item_id"`
+	LifecycleState           string     `gorm:"size:16;not null" json:"lifecycle_state"`
+	CurrentCustodyLocationID *uuid.UUID `gorm:"type:uuid" json:"current_custody_location_id"`
+	ConfigurationVersion     int64      `gorm:"not null" json:"configuration_version"`
 }
 
 func (AssetDevice) TableName() string { return "ast_device" }
@@ -303,23 +303,48 @@ type HardwareGroup struct {
 	Spec       datatypes.JSONType[AssetSpec] `json:"spec"`
 }
 type DeviceLedgerInfo struct {
-	DeviceID          uuid.UUID       `json:"-"`
-	ManufacturerName  string          `json:"manufacturer_name"`
-	SupplierName      string          `json:"supplier_name"`
-	ModelName         string          `json:"model_name"`
-	ConfigurationName string          `json:"configuration_name"`
-	LocationPath      string          `json:"location_path"`
-	ReceiptID         uuid.UUID       `json:"receipt_id"`
-	ReceiptNumber     string          `json:"receipt_number"`
-	OrderNumber       string          `json:"order_number"`
-	ContractNumber    string          `json:"contract_number"`
-	AcceptedAt        *time.Time      `json:"accepted_at"`
-	Hardware          []HardwareGroup `gorm:"-" json:"hardware"`
+	DeviceID          uuid.UUID                               `json:"-"`
+	Category          string                                  `json:"category,omitempty"`
+	PhysicalSpec      *datatypes.JSONType[DevicePhysicalSpec] `json:"physical_spec,omitempty"`
+	ManufacturerName  string                                  `json:"manufacturer_name"`
+	SupplierName      string                                  `json:"supplier_name"`
+	ModelName         string                                  `json:"model_name"`
+	ConfigurationName string                                  `json:"configuration_name"`
+	LocationPath      string                                  `json:"location_path"`
+	CurrentRackID     *uuid.UUID                              `json:"current_rack_id,omitempty"`
+	CurrentStartUnit  *int                                    `json:"current_start_unit,omitempty"`
+	MountedHeightU    *int                                    `json:"mounted_height_u,omitempty"`
+	ReceiptID         uuid.UUID                               `json:"receipt_id"`
+	ReceiptNumber     string                                  `json:"receipt_number"`
+	OrderNumber       string                                  `json:"order_number"`
+	ContractNumber    string                                  `json:"contract_number"`
+	AcceptedAt        *time.Time                              `json:"accepted_at"`
+	Hardware          []HardwareGroup                         `gorm:"-" json:"hardware"`
+	ManagementIPs     []DeviceManagementIP                    `gorm:"-" json:"management_ips,omitempty"`
+}
+
+type DeviceManagementIP struct {
+	DeviceID uuid.UUID `json:"-"`
+	Address  string    `json:"address"`
+	Role     string    `json:"role"`
+}
+
+type DeviceFilterOption struct {
+	ID    uuid.UUID `json:"id"`
+	Label string    `json:"label"`
+}
+
+type DeviceFilterQuery struct {
+	AssetQuery
+	Kind   string
+	ID     *uuid.UUID
+	RoomID *uuid.UUID
 }
 
 type DeviceLedgerRepository interface {
 	OriginalHardware(context.Context, uuid.UUID) ([]HardwareGroup, error)
 	Info(context.Context, []uuid.UUID) (map[uuid.UUID]DeviceLedgerInfo, error)
+	FilterOptions(context.Context, DeviceFilterQuery) (AssetRows[DeviceFilterOption], error)
 }
 
 type AssetPart struct {

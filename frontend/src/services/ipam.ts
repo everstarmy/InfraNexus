@@ -1,6 +1,7 @@
 import { api } from "./api"
 import { createManagedClient, type ManagedAudit, type ManagedBase } from "./managed"
 import type { Envelope, PageData } from "./types"
+import type { MountIPEvent, MountRole } from "./work-orders"
 
 export interface NetworkScopeDTO extends ManagedBase {
   routing_domain_ref?: string
@@ -35,7 +36,25 @@ export interface SubnetDTO extends ManagedBase {
 
 export type IPAllocationState = "free" | "reserved" | "in_use" | "quarantined"
 
+export interface IPAddressAssignment {
+  order_id: string
+  order_number: string
+  device_id: string
+  asset_code: string
+  serial_number: string
+  role: MountRole
+  port: string
+}
+
+export interface IPAddressAllocationHistory extends MountIPEvent {
+  order_number: string
+  asset_code: string
+  serial_number: string
+  actor_name: string
+}
+
 export interface IPAddressView {
+  assignment?: IPAddressAssignment
   id?: string
   address: string
   allocation_state: IPAllocationState
@@ -109,6 +128,17 @@ export const subnetsService = {
       params: { page, page_size: pageSize },
       signal,
     }) as Promise<Envelope<PageData<ManagedAudit>>>,
+
+  allocationHistory: (
+    subnetId: string,
+    address: string,
+    page: number,
+    signal?: AbortSignal,
+  ) =>
+    api.get("/ipam/subnets/" + subnetId + "/addresses/" + address + "/allocation-history", {
+      params: { page, page_size: 10 },
+      signal,
+    }) as Promise<Envelope<PageData<IPAddressAllocationHistory>>>,
 
   addressConflicts: (
     subnetId: string,

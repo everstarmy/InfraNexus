@@ -10,6 +10,8 @@ import { cn } from "cn"
 
 const pinnedCellSurface =
   "bg-card group-hover/row:bg-[color-mix(in_oklab,var(--muted)_50%,var(--card))] group-has-aria-expanded/row:bg-[color-mix(in_oklab,var(--muted)_50%,var(--card))] group-data-[state=selected]/row:bg-[color-mix(in_oklab,var(--muted)_70%,var(--card))]"
+const interactiveRowTarget =
+  "button, a, input, select, textarea, [role=checkbox], [role=switch], [role=button]"
 type ModelRow<TData extends RowData> = ReturnType<Table<TData>["getRowModel"]>["rows"][number]
 interface DataTableBodyRowProps<TData extends RowData> {
   table: Table<TData>
@@ -21,6 +23,7 @@ interface DataTableBodyRowProps<TData extends RowData> {
   groupCounts: ReadonlyMap<string, number>
   containerWidth: number
   onRowClick?: (row: TData) => void
+  onRowDoubleClick?: (row: TData) => void
   rowClassName?: (row: TData) => string | undefined
   selectionDisabled: boolean
   rowSelectionDisabledReason?: (row: TData) => string
@@ -44,6 +47,7 @@ export function DataTableBodyRow<TData extends RowData>({
   groupCounts,
   containerWidth,
   onRowClick,
+  onRowDoubleClick,
   rowClassName,
   selectionDisabled,
   rowSelectionDisabledReason,
@@ -82,6 +86,7 @@ export function DataTableBodyRow<TData extends RowData>({
         data-row-id={row.id}
         data-state={row.getIsSelected() && "selected"}
         onClick={(event) => {
+          if (!onRowClick) return
           const selection = window.getSelection()
           if (
             selection &&
@@ -90,30 +95,31 @@ export function DataTableBodyRow<TData extends RowData>({
             selection.getRangeAt(0).intersectsNode(event.currentTarget)
           )
             return
-          if (
-            (event.target as HTMLElement).closest(
-              "button, a, input, select, textarea, [role=checkbox], [role=switch], [role=button]",
-            )
-          )
-            return
-          onRowClick?.(row.original)
+          if ((event.target as HTMLElement).closest(interactiveRowTarget)) return
+          onRowClick(row.original)
         }}
-        tabIndex={onRowClick ? 0 : undefined}
+        onDoubleClick={(event) => {
+          if (!onRowDoubleClick) return
+          if ((event.target as HTMLElement).closest(interactiveRowTarget)) return
+          onRowDoubleClick(row.original)
+        }}
+        tabIndex={onRowClick || onRowDoubleClick ? 0 : undefined}
         onKeyDown={(event) => {
-          if (
-            event.target === event.currentTarget &&
-            onRowClick &&
-            (event.key === "Enter" || event.key === " ")
-          ) {
+          if (event.target !== event.currentTarget) return
+          if (onRowClick && (event.key === "Enter" || event.key === " ")) {
             event.preventDefault()
             onRowClick(row.original)
+          } else if (onRowDoubleClick && event.key === "Enter") {
+            event.preventDefault()
+            onRowDoubleClick(row.original)
           }
         }}
         className={cn(
           "group/row",
           "transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted/70",
-          onRowClick &&
-            "cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
+          onRowClick && "cursor-pointer",
+          (onRowClick || onRowDoubleClick) &&
+            "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
           rowClassName?.(row.original),
         )}
       >

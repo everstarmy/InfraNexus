@@ -13,6 +13,7 @@ import {
 import { formatSpecSummary, labelComponentKind } from "@/components/receiving/receiving-meta"
 import { Badge } from "@/components/ui/badge"
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover"
+import { cn } from "@/lib/utils"
 import type { HardwareGroup } from "@/services/assets"
 
 const priority = [
@@ -73,7 +74,7 @@ export function HardwareCell({ hardware }: { hardware?: HardwareGroup[] }) {
         aria-label="查看完整装机配置"
         className="group flex w-full max-w-full items-center justify-between gap-2.5 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-muted/80 focus-visible:outline-primary"
       >
-        <span className="flex min-w-0 flex-col gap-1 text-xs leading-4">
+        <span className="flex min-w-0 flex-col gap-1.5 text-xs leading-4">
           {previewGroups.map((group) => {
             const Icon = kindIcon(group.kind)
             const kindTitle = label(group.kind)
@@ -83,9 +84,24 @@ export function HardwareCell({ hardware }: { hardware?: HardwareGroup[] }) {
                 title={`${kindTitle}: ${modelLabel(group)}`}
                 className="flex min-w-0 items-center gap-1.5"
               >
-                <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground/80" />
+                <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground/75" />
                 <span className="sr-only">{kindTitle}</span>
-                <span className="truncate font-medium tabular-nums">{modelLabel(group)}</span>
+                <span className="inline-flex min-w-0 max-w-full items-stretch overflow-hidden rounded-md border border-border/65 bg-muted/25 dark:bg-muted/20">
+                  <span
+                    className={cn(
+                      "inline-flex min-w-6 shrink-0 items-center justify-center border-r px-1.5 py-0.5 font-mono text-[11px] leading-4 font-semibold tabular-nums",
+                      group.quantity > 1
+                        ? "border-primary/15 bg-secondary/90 text-secondary-foreground dark:border-primary/25"
+                        : "border-border/65 bg-muted/75 text-muted-foreground",
+                    )}
+                  >
+                    {group.quantity}
+                    <span className="sr-only">{" x "}</span>
+                  </span>
+                  <span className="truncate px-1.5 py-0.5 text-xs leading-4 font-medium text-foreground/90">
+                    {group.name}
+                  </span>
+                </span>
               </span>
             )
           })}
@@ -122,9 +138,22 @@ export function HardwareCell({ hardware }: { hardware?: HardwareGroup[] }) {
                   <span>{label(kind)}</span>
                 </h3>
                 {byKind.get(kind)!.map((g) => (
-                  <div key={g.revision_id} className="grid gap-0.5 pl-5">
-                    <span className="break-words text-sm font-medium tabular-nums">
-                      {modelLabel(g)}
+                  <div key={g.revision_id} className="grid gap-1 pl-5">
+                    <span className="inline-flex w-fit max-w-full items-stretch overflow-hidden rounded-md border border-border/65 bg-muted/25 text-xs font-medium tabular-nums dark:bg-muted/20">
+                      <span
+                        className={cn(
+                          "inline-flex min-w-6 shrink-0 items-center justify-center border-r px-1.5 py-0.5 font-mono text-[11px] leading-4 font-semibold tabular-nums",
+                          g.quantity > 1
+                            ? "border-primary/15 bg-secondary/90 text-secondary-foreground dark:border-primary/25"
+                            : "border-border/65 bg-muted/75 text-muted-foreground",
+                        )}
+                      >
+                        {g.quantity}
+                        <span className="sr-only">{" x "}</span>
+                      </span>
+                      <span className="min-w-0 flex-1 px-2 py-0.5 break-words leading-4 text-foreground">
+                        {g.name}
+                      </span>
                     </span>
                     <span className="text-xs text-muted-foreground">{formatSpecSummary(g.spec)}</span>
                   </div>

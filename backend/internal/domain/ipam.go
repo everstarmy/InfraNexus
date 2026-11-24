@@ -66,15 +66,36 @@ type IPConflict struct {
 
 func (IPConflict) TableName() string { return "ipam_conflict" }
 
+type IPAddressAssignment struct {
+	AddressID    uuid.UUID `json:"-"`
+	Version      int64     `json:"-"`
+	OrderID      uuid.UUID `json:"order_id"`
+	OrderNumber  string    `json:"order_number"`
+	DeviceID     uuid.UUID `json:"device_id"`
+	AssetCode    string    `json:"asset_code"`
+	SerialNumber string    `json:"serial_number"`
+	Role         string    `json:"role"`
+	Port         string    `json:"port"`
+}
+
+type IPAddressAllocationHistory struct {
+	MountIPEvent
+	OrderNumber  string `json:"order_number"`
+	AssetCode    string `json:"asset_code"`
+	SerialNumber string `json:"serial_number"`
+	ActorName    string `json:"actor_name"`
+}
+
 type IPAddressView struct {
-	ID              *uuid.UUID `json:"id,omitempty"`
-	Address         string     `json:"address"`
-	AllocationState string     `json:"allocation_state"`
-	ReservationKind string     `json:"reservation_kind"`
-	CooldownUntil   *time.Time `json:"cooldown_until,omitempty"`
-	Conflicted      bool       `json:"conflicted"`
-	Available       bool       `json:"available"`
-	Version         int64      `json:"version"`
+	Assignment      *IPAddressAssignment `json:"assignment,omitempty"`
+	ID              *uuid.UUID           `json:"id,omitempty"`
+	Address         string               `json:"address"`
+	AllocationState string               `json:"allocation_state"`
+	ReservationKind string               `json:"reservation_kind"`
+	CooldownUntil   *time.Time           `json:"cooldown_until,omitempty"`
+	Conflicted      bool                 `json:"conflicted"`
+	Available       bool                 `json:"available"`
+	Version         int64                `json:"version"`
 }
 
 type IPAddressReservationRequest struct {
@@ -94,6 +115,8 @@ type IPConflictResolution struct {
 }
 
 type AddressPoolRepository interface {
+	Assignments(context.Context, []uuid.UUID) (map[uuid.UUID]IPAddressAssignment, error)
+	AllocationHistory(context.Context, uuid.UUID, ManagedQuery) ([]IPAddressAllocationHistory, int64, error)
 	Find(context.Context, uuid.UUID, int64) (*IPAddress, error)
 	Range(context.Context, uuid.UUID, int64, int64) ([]IPAddress, map[uuid.UUID]bool, error)
 	Create(context.Context, *IPAddress) error
@@ -104,6 +127,7 @@ type AddressPoolRepository interface {
 }
 
 type AddressPoolService interface {
+	AllocationHistory(context.Context, uuid.UUID, string, ManagedQuery) ([]IPAddressAllocationHistory, int64, error)
 	List(context.Context, uuid.UUID, ManagedQuery) ([]IPAddressView, int64, error)
 	Detail(context.Context, uuid.UUID, string) (IPAddressView, error)
 	Reserve(context.Context, uuid.UUID, uuid.UUID, string, IPAddressReservationRequest) (IPAddressView, error)

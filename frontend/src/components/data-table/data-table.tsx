@@ -6,7 +6,7 @@ import { resolveVirtualCompatibility } from "./data-table-compatibility"
 import { createSelectColumn, resetSelectColumnAnchor } from "./data-table-select-column"
 export { createSelectColumn, resetSelectColumnAnchor } from "./data-table-select-column"
 import { getErrorMessage } from "@/lib/api-error"
-import { computeTableGeometry, normalizeColumnPinning } from "./data-table-geometry"
+import { baseColumnWidthAfterResize, computeTableGeometry, normalizeColumnPinning, type TableGeometryResult } from "./data-table-geometry"
 export { normalizeColumnPinning } from "./data-table-geometry"
 import { useColumnPreferences } from "./use-column-preferences"
 import type { DataTableSelectionArea } from "./data-table-selection-area"
@@ -74,6 +74,7 @@ import {
 import { TableBody, TableCell, TableRow } from "@/components/ui/table"
 import { DataTableToolbar, type FacetedFilterConfig } from "./data-table-toolbar"
 import { DataTablePagination } from "./data-table-pagination"
+import { DataTableSelectionControls } from "./data-table-selection-controls"
 import { DataTableSkeleton } from "./data-table-skeleton"
 import { DataTableEmpty } from "./data-table-empty"
 
@@ -87,6 +88,9 @@ export interface DataTableProps<TData extends RowData, TValue = unknown> {
   preset?: DataTablePreset
   /** Filtering and sorting are performed by the server across the complete dataset. */
   serverFiltering?: boolean
+  /** Override filtered status and reset action when the host owns external filters. */
+  isFiltered?: boolean
+  onResetFilters?: () => void
   /** Controlled ordering across the full server dataset. */
   serverSorting?: {
     sorting: SortingState
@@ -98,6 +102,8 @@ export interface DataTableProps<TData extends RowData, TValue = unknown> {
   /** Opt-in windowing for large current-page row models; requires stable IDs and a bounded viewport. */
   virtualization?: DataTableVirtualization
   viewport?: DataTableViewport
+  /** Stretch the table to fill the viewport. Defaults to true. */
+  fillWidth?: boolean | "proportional"
   layoutControls?: { density?: boolean; fullscreen?: boolean; columns?: boolean }
   layoutState?: { value: ColumnPreferences; onChange: (value: ColumnPreferences) => void }
   advancedQuery?: {
@@ -172,6 +178,8 @@ export interface DataTableProps<TData extends RowData, TValue = unknown> {
   emptyAction?: React.ReactNode
   /** Row click callback */
   onRowClick?: (row: TData) => void
+  /** Row double-click callback */
+  onRowDoubleClick?: (row: TData) => void
   /** Business-specific row emphasis, using semantic theme colors. */
   rowClassName?: (row: TData) => string | undefined
   /** Unique row key generator */
@@ -326,6 +334,7 @@ function DataTableCore<TData extends RowData, TValue = unknown>({
   columns,
   data,
   viewport,
+  fillWidth = true,
   virtualization,
   layoutControls,
   loading = false,
@@ -364,6 +373,7 @@ function DataTableCore<TData extends RowData, TValue = unknown>({
   emptyDescription,
   emptyAction,
   onRowClick,
+  onRowDoubleClick,
   rowClassName,
   getRowId,
   onTableInstance,
@@ -385,6 +395,8 @@ function DataTableCore<TData extends RowData, TValue = unknown>({
   rowSelectionDisabledReason,
   serverPagination,
   serverFiltering = false,
+  isFiltered: controlledIsFiltered,
+  onResetFilters: controlledResetFilters,
   serverSorting,
   savedSelection,
   saveSelection,
@@ -411,10 +423,18 @@ function DataTableCore<TData extends RowData, TValue = unknown>({
   const detailPrefix = React.useId()
   const scrollPosition = React.useRef<TableScrollPosition | null>(null)
   const [resizeDirection, setResizeDirection] = React.useState<"ltr" | "rtl">("ltr")
+  const resizeStart = React.useRef<{
+    id: string
+    geometry: TableGeometryResult
+    minSize: number
+    maxSize: number
+  } | null>(null)
   const rootRef = React.useRef<HTMLDivElement>(null)
   const [containerWidth, setContainerWidth] = React.useState(0)
+  const [scrollNode, setScrollNode] = React.useState<HTMLDivElement | null>(null)
+  const proportionalWidth = fillWidth === "proportional"
   React.useEffect(() => {
-    const element = rootRef.current
+    const element = (proportionalWidth ? scrollNode : null) ?? rootRef.current
     if (!element) return
     let frame = 0
     const observer = new ResizeObserver(([entry]) => {
@@ -427,7 +447,7 @@ function DataTableCore<TData extends RowData, TValue = unknown>({
       cancelAnimationFrame(frame)
       observer.disconnect()
     }
-  }, [fullscreen])
+  }, [fullscreen, proportionalWidth, scrollNode])
   const {
     resetColumnPreferences,
     storageKey,
@@ -579,7 +599,19 @@ function DataTableCore<TData extends RowData, TValue = unknown>({
     },
     onColumnPinningChange: (updater) => updateColumnPreference("columnPinning", updater),
     onColumnOrderChange: (updater) => updateColumnPreference("columnOrder", updater),
-    onColumnSizingChange: (updater) => updateColumnPreference("columnSizing", updater),
+    onColumnSizingChange: (updater) => {
+      const start = resizeStart.current
+      resizeStart.current = null
+      updateColumnPreference("columnSizing", (current) => {
+        const next = typeof updater === "function" ? updater(current) : updater
+        if (!start || next[start.id] === undefined || next[start.id] === current[start.id]) {
+          return next
+        }
+        const width = baseColumnWidthAfterResize(start.geometry, start.id, next[start.id])
+        const clamped = Math.max(start.minSize, Math.min(start.maxSize, width))
+        return { ...next, [start.id]: Math.round(clamped * 100) / 100 }
+      })
+    },
     enableColumnPinning: enableColumnPinning || stickyActionColumn,
     enableColumnResizing,
     columnResizeMode: "onEnd",
@@ -685,6 +717,10 @@ function DataTableCore<TData extends RowData, TValue = unknown>({
 
   // React Router search-param callbacks do not merge consecutive writes in one event.
   const resetFilters = () => {
+    if (controlledResetFilters) {
+      controlledResetFilters()
+      return
+    }
     if (advancedQuery) {
       // The controlled query owner clears mirrored filters, resets pagination and
       // invalidates selection in one transaction. Do not issue competing callbacks.
@@ -729,12 +765,13 @@ function DataTableCore<TData extends RowData, TValue = unknown>({
     }
   }
   const isFiltered =
-    Boolean(externalDateRange?.value?.from || externalDateRange?.value?.to) ||
-    Boolean(advancedQuery?.value.search || advancedQuery?.value.filter.children.length) ||
-    columnFilters.length > 0 ||
-    Boolean(globalFilter) ||
-    Boolean(externalSearch?.value) ||
-    facetedFilters.some((filter) => Boolean(filter.selectedValues?.length))
+    controlledIsFiltered ??
+    (Boolean(externalDateRange?.value?.from || externalDateRange?.value?.to) ||
+      Boolean(advancedQuery?.value.search || advancedQuery?.value.filter.children.length) ||
+      columnFilters.length > 0 ||
+      Boolean(globalFilter) ||
+      Boolean(externalSearch?.value) ||
+      facetedFilters.some((filter) => Boolean(filter.selectedValues?.length)))
 
   // Group only flat current-page rows; tree paths must retain their hierarchical order.
   const effectiveGroup = getSubRows ? undefined : groupBy
@@ -758,14 +795,15 @@ function DataTableCore<TData extends RowData, TValue = unknown>({
     return counts
   }, [renderedRows, effectiveGroup])
 
-  // Saved sizes are the narrow-layout baseline. Distribute spare width among
-  // data columns while keeping fixed controls (selection/actions) compact.
+  // Saved sizes are the baseline for narrow viewports and tables with fixed widths.
   const visibleColumns = [
     ...table.getStartVisibleLeafColumns(),
     ...table.getCenterVisibleLeafColumns(),
     ...table.getEndVisibleLeafColumns(),
   ]
   const sizedLayout =
+    !fillWidth ||
+    fillWidth === "proportional" ||
     enableColumnPinning ||
     !!detail ||
     !!virtualization ||
@@ -803,6 +841,7 @@ function DataTableCore<TData extends RowData, TValue = unknown>({
     ]
     const measured =
       Math.max(...labels.map((value) => context.measureText(value.slice(0, 500)).width)) + 48
+    resizeStart.current = null
     table.setColumnSizing((current) => ({
       ...current,
       [id]: Math.max(
@@ -822,17 +861,26 @@ function DataTableCore<TData extends RowData, TValue = unknown>({
     })),
     pinning: columnPinning,
     sizedLayout,
+    fillWidth,
     containerWidth,
     narrowPinnedColumns: !!layoutControls?.columns || (containerWidth > 0 && containerWidth < 640),
     enableColumnPinning,
     stickyActionColumn,
   })
-  const { effectivePins, totalWidth, pinOffsets, pinBoundary, columnStyle } = createTableStyleAdapter({
-    geometry,
-    visibleColumns,
-    table,
-    sizedLayout,
-  })
+  const { effectivePins, totalWidth, pinOffsets, pinBoundary, columnStyle } =
+    createTableStyleAdapter({
+      geometry,
+      visibleColumns,
+      table,
+      sizedLayout,
+    })
+  const tableStyle: React.CSSProperties | undefined = sizedLayout
+    ? {
+        width: proportionalWidth ? geometry.fittedWidth ?? totalWidth : fillWidth ? "100%" : totalWidth,
+        minWidth: totalWidth,
+        tableLayout: "fixed",
+      }
+    : undefined
 
   const fill = fullscreen || viewport?.mode === "fill"
   const density = activeColumnPreferences.density
@@ -848,7 +896,6 @@ function DataTableCore<TData extends RowData, TValue = unknown>({
       : undefined,
   ])
   const scrollElement = React.useRef<HTMLDivElement>(null)
-  const [scrollNode, setScrollNode] = React.useState<HTMLDivElement | null>(null)
   const virtualAnchor = React.useRef<RestoreVirtualAnchor | null>(null)
   const [compatibilityMode, setCompatibilityMode] = React.useState(false)
   React.useEffect(() => {
@@ -877,6 +924,7 @@ function DataTableCore<TData extends RowData, TValue = unknown>({
       groupCounts={groupCounts}
       containerWidth={containerWidth}
       onRowClick={onRowClick}
+      onRowDoubleClick={onRowDoubleClick}
       rowClassName={rowClassName}
       selectionDisabled={selectionDisabled}
       rowSelectionDisabledReason={rowSelectionDisabledReason}
@@ -1040,7 +1088,19 @@ function DataTableCore<TData extends RowData, TValue = unknown>({
         hideRefresh={hideRefresh}
         hideViewOptions={!shouldShowViewOptions}
         showViewOptions={shouldShowViewOptions}
-        toolbarControls={toolbarControls}
+        toolbarControls={
+          selectionArea?.placement === "toolbar" && selectionArea.count > 0 ? (
+            <>
+              <DataTableSelectionControls
+                total={serverPagination?.total ?? data.length}
+                selectionArea={selectionArea}
+                selectedRows={[]}
+                onClear={selectionArea.onClear}
+              />
+              {toolbarControls}
+            </>
+          ) : toolbarControls
+        }
         exportControl={typeof exportControl === "function" ? exportControl(table) : exportControl}
         layoutButtons={[
           layoutControls?.density ? (
@@ -1158,7 +1218,7 @@ function DataTableCore<TData extends RowData, TValue = unknown>({
           updating={data.length > 0 && !loading && (isRefreshing || !!viewport?.pending)}
           pinOffsets={pinOffsets}
           virtualized={virtualEnabled}
-          onScrollElement={virtualization ? setScrollNode : undefined}
+          onScrollElement={virtualization || proportionalWidth ? setScrollNode : undefined}
           externalScrollRef={scrollElement}
           restoreVirtualAnchor={virtualAnchor}
           config={
@@ -1180,11 +1240,7 @@ function DataTableCore<TData extends RowData, TValue = unknown>({
                 style: columnStyle(column),
               }))}
               headerRows={table.getHeaderGroups().length}
-              tableStyle={
-                sizedLayout
-                  ? { width: "100%", minWidth: totalWidth, tableLayout: "fixed" }
-                  : undefined
-              }
+              tableStyle={tableStyle}
               columnCount={visibleColumns.filter((column) => column.id !== "select").length}
               rowCount={currentPagination.pageSize > 10 ? 10 : currentPagination.pageSize}
               showCheckbox={visibleColumns.some((column) => column.id === "select")}
@@ -1201,11 +1257,7 @@ function DataTableCore<TData extends RowData, TValue = unknown>({
                   : undefined)
               }
               className={cn("w-full caption-bottom text-sm", !sizedLayout && "min-w-max")}
-              style={
-                sizedLayout
-                  ? { width: "100%", minWidth: totalWidth, tableLayout: "fixed" }
-                  : undefined
-              }
+              style={tableStyle}
             >
               {sizedLayout && (
                 <colgroup>
@@ -1224,6 +1276,19 @@ function DataTableCore<TData extends RowData, TValue = unknown>({
                 fixedColumns={fixedColumns}
                 enableColumnResizing={enableColumnResizing}
                 columnLabels={columnLabels}
+                onResizeStart={(id) => {
+                  if (!id || !proportionalWidth) {
+                    resizeStart.current = null
+                    return
+                  }
+                  const column = visibleColumns.find((item) => item.id === id)
+                  resizeStart.current = {
+                    id,
+                    geometry,
+                    minSize: column?.columnDef.minSize ?? 72,
+                    maxSize: column?.columnDef.maxSize ?? 520,
+                  }
+                }}
                 setResizeDirection={setResizeDirection}
               />
               {virtualEnabled ? (
@@ -1276,7 +1341,11 @@ function DataTableCore<TData extends RowData, TValue = unknown>({
                                   : emptyDescription
                               }
                               action={!isFiltered ? emptyAction : undefined}
-                              onResetFilters={resetFilters}
+                              onResetFilters={
+                                controlledIsFiltered && !controlledResetFilters
+                                  ? undefined
+                                  : resetFilters
+                              }
                             />
                           )}
                         </div>

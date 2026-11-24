@@ -1,0 +1,42 @@
+package domain
+
+type MountRoute struct {
+	Method     string
+	Path       string
+	Operation  string
+	Permission string
+	Label      string
+}
+
+func MountRoutes() []MountRoute {
+	const root = "/work-orders"
+	const detail = root + "/:id"
+	return []MountRoute{
+		{"GET", root, "list", "read", "查询设备工单"},
+		{"POST", root, "create", "plan", "新建设备工单"},
+		{"GET", root + "/options/devices", "devices", "plan", "查询可上架设备"},
+		{"GET", root + "/options/racks", "racks", "plan", "查询可规划机柜"},
+		{"GET", root + "/options/racks/:id/units", "units", "plan", "查询机柜可用 U 位"},
+		{"GET", root + "/options/subnets", "subnets", "plan", "查询可分配子网"},
+		{"GET", root + "/options/parts", "parts", "plan", "查询可安装的在库组件"},
+		{"GET", root + "/options/parts/:id", "parts", "plan", "查询设备在位组件"},
+		{"GET", detail, "detail", "read", "查看设备工单"},
+		{"GET", detail + "/history", "history", "read", "查看工单操作历史"},
+		{"GET", detail + "/execution", "facts", "read", "查看现场执行记录"},
+		{"GET", detail + "/preview", "preview", "read", "检查工单计划及资源"},
+		{"PUT", detail, "update", "plan", "编辑设备工单草稿"},
+		{"POST", detail + "/submit", "submit", "submit", "提交工单审批"},
+		{"POST", detail + "/withdraw", "withdraw", "submit", "撤回审批"},
+		{"POST", detail + "/approve", "approve", "approve", "批准工单并预占"},
+		{"POST", detail + "/reject", "reject", "approve", "驳回工单申请"},
+		{"POST", detail + "/renew", "renew", "approve", "延长工单预占"},
+		{"POST", detail + "/start", "start", "execute", "开始执行工单"},
+		{"POST", detail + "/execution", "record", "execute", "登记现场执行结果"},
+		{"POST", detail + "/submit-acceptance", "submit-acceptance", "execute", "提交工单验收"},
+		{"POST", detail + "/return", "return", "accept", "退回工单执行"},
+		{"POST", detail + "/accept", "accept", "accept", "确认验收并归档"},
+		{"POST", detail + "/cancel", "cancel", "cancel", "撤销设备工单"},
+		{"GET", root + "/devices/:id/position-history", "positions", "read", "查看设备机位履历"},
+		{"GET", root + "/devices/:id/ip-history", "ip-history", "read", "查看设备地址履历"},
+	}
+}
