@@ -43,6 +43,7 @@ func (TemporaryLocation) TableName() string { return "dc_temporary_location" }
 type RackUnitAllocation struct {
 	BaseEntity
 	OrderID   *uuid.UUID `gorm:"type:uuid" json:"order_id,omitempty"`
+	TaskID    *uuid.UUID `gorm:"type:uuid" json:"task_id,omitempty"`
 	RackID    uuid.UUID  `gorm:"type:uuid;not null;uniqueIndex:uidx_rack_unit,priority:1" json:"rack_id"`
 	Unit      int        `gorm:"not null;uniqueIndex:uidx_rack_unit,priority:2;check:unit > 0" json:"unit"`
 	SubjectID uuid.UUID  `gorm:"type:uuid;not null" json:"subject_id"`

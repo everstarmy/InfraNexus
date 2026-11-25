@@ -25,8 +25,16 @@ func RegisterMountRoutes(router fiber.Router, svc domain.MountService, authz dom
 				}
 				id = parsed
 			}
+			var taskID uuid.UUID
+			if raw := c.Params("taskID"); raw != "" {
+				parsed, err := uuid.Parse(raw)
+				if err != nil || parsed == uuid.Nil {
+					return coreerrors.ErrParamInvalid.WithMessage("任务 ID 无效")
+				}
+				taskID = parsed
+			}
 			canChange := false
-			if route.Method != "GET" || route.Operation == "parts" {
+			if route.Method != "GET" || route.Action == "parts" {
 				p, err := currentPrincipal(c)
 				if err != nil {
 					return err
@@ -37,11 +45,11 @@ func RegisterMountRoutes(router fiber.Router, svc domain.MountService, authz dom
 				}
 				canChange = admin || slices.Contains(codes, "work-orders:change")
 			}
-			if route.Operation == "parts" && !canChange {
+			if route.Action == "parts" && !canChange {
 				return coreerrors.ErrPermissionDenied
 			}
 			if route.Method == "GET" {
-				return mountRead(c, svc, route.Operation, id)
+				return mountRead(c, svc, route.Action, id)
 			}
 			actor, err := managedActor(c)
 			if err != nil {
@@ -51,13 +59,14 @@ func RegisterMountRoutes(router fiber.Router, svc domain.MountService, authz dom
 			if key == "" {
 				return coreerrors.ErrParamInvalid.WithMessage("请提供 Idempotency-Key")
 			}
-			input := domain.MountChange{}
-			if err = c.Bind().JSON(&input); err != nil {
-				return coreerrors.ErrParamInvalid.WithMessage("请求 JSON 无效")
+			cmd := domain.WorkOrderCommand{}
+			if len(c.Body()) > 0 {
+				if err = c.Bind().JSON(&cmd); err != nil {
+					return coreerrors.ErrParamInvalid.WithMessage("请求 JSON 无效")
+				}
 			}
-			result, err := svc.Apply(c.Context(), domain.MountCommand{
-				OrderID: id, ActorID: actor, Action: route.Operation, Key: key, CanChange: canChange, MountChange: input,
-			})
+			cmd.CanChange = canChange
+			result, err := mountWrite(c, svc, route.Action, actor, id, taskID, key, cmd)
 			if err != nil {
 				return workOrderError(err)
 			}
@@ -66,45 +75,98 @@ func RegisterMountRoutes(router fiber.Router, svc domain.MountService, authz dom
 	}
 }
 
-func mountRead(c fiber.Ctx, svc domain.MountService, op string, id uuid.UUID) error {
+func mountWrite(c fiber.Ctx, svc domain.MountService, action string, actor, id, taskID uuid.UUID, key string, cmd domain.WorkOrderCommand) (*domain.MountOrder, error) {
+	ctx := c.Context()
+	switch action {
+	case "create":
+		return svc.Create(ctx, actor, key, cmd)
+	case "update":
+		return svc.Update(ctx, actor, id, key, cmd)
+	case "submit":
+		return svc.Submit(ctx, actor, id, key, cmd)
+	case "withdraw":
+		return svc.Withdraw(ctx, actor, id, key, cmd)
+	case "approve":
+		return svc.Approve(ctx, actor, id, key, cmd)
+	case "reject":
+		return svc.Reject(ctx, actor, id, key, cmd)
+	case "renew":
+		return svc.Renew(ctx, actor, id, key, cmd)
+	case "start":
+		return svc.Start(ctx, actor, id, key, cmd)
+	case "record":
+		return svc.RecordExecution(ctx, actor, id, key, cmd)
+	case "cancel-task":
+		return svc.CancelTask(ctx, actor, id, taskID, key, cmd)
+	case "submit-acceptance":
+		return svc.SubmitAcceptance(ctx, actor, id, key, cmd)
+	case "return":
+		return svc.ReturnExecution(ctx, actor, id, key, cmd)
+	case "accept":
+		return svc.Accept(ctx, actor, id, key, cmd)
+	case "cancel":
+		return svc.Cancel(ctx, actor, id, key, cmd)
+	default:
+		return nil, fiber.ErrNotFound
+	}
+}
+
+func mountRead(c fiber.Ctx, svc domain.MountService, action string, id uuid.UUID) error {
 	q, err := managedQuery(c)
 	if err != nil {
 		return err
 	}
 	ctx := c.Context()
-	switch op {
+	switch action {
+	case "task-types":
+		return mountResult(c, svc.TaskTypes(ctx), nil)
+	case "workflows":
+		rows, err := svc.Workflows(ctx)
+		return mountResult(c, rows, err)
 	case "list":
-		rows, total, err := svc.List(ctx, c.Query("state"), q)
+		rows, total, err := svc.List(ctx, q, strings.TrimSpace(c.Query("state")), strings.TrimSpace(c.Query("task_type")))
 		return mountPage(c, q, rows, total, err)
 	case "detail":
 		item, err := svc.Detail(ctx, id)
 		return mountResult(c, item, err)
 	case "devices":
-		rows, total, err := svc.Devices(ctx, q)
+		rows, total, err := svc.Devices(ctx, q, strings.TrimSpace(c.Query("task_type")))
 		return mountPage(c, q, rows, total, err)
 	case "parts":
-		rows, total, err := svc.WorkParts(ctx, id, q)
+		var devID *uuid.UUID
+		if id != uuid.Nil {
+			devID = &id
+		}
+		rows, total, err := svc.WorkParts(ctx, q, devID)
 		return mountPage(c, q, rows, total, err)
 	case "racks":
 		rows, total, err := svc.Racks(ctx, q)
 		return mountPage(c, q, rows, total, err)
 	case "units":
-		units, err := svc.Units(ctx, id)
+		units, err := svc.RackUnits(ctx, id)
 		return mountResult(c, units, err)
 	case "subnets":
-		rows, total, err := svc.Subnets(ctx, q)
+		var zoneID *uuid.UUID
+		if raw := strings.TrimSpace(c.Query("security_zone_id")); raw != "" {
+			parsed, err := uuid.Parse(raw)
+			if err != nil || parsed == uuid.Nil {
+				return coreerrors.ErrParamInvalid.WithMessage("安全域 ID 无效")
+			}
+			zoneID = &parsed
+		}
+		rows, total, err := svc.Subnets(ctx, q, zoneID, strings.TrimSpace(c.Query("usage_type")))
 		return mountPage(c, q, rows, total, err)
 	case "preview":
-		issues, err := svc.Preview(ctx, id)
-		return mountResult(c, issues, err)
+		preview, err := svc.Preview(ctx, id)
+		return mountResult(c, preview, err)
 	case "history":
 		rows, total, err := svc.History(ctx, id, q)
 		return mountPage(c, q, rows, total, err)
 	case "facts":
-		rows, total, err := svc.Facts(ctx, id, q)
+		rows, total, err := svc.ExecutionFacts(ctx, id, q)
 		return mountPage(c, q, rows, total, err)
 	case "positions":
-		rows, total, err := svc.Positions(ctx, id, q)
+		rows, total, err := svc.PositionHistory(ctx, id, q)
 		return mountPage(c, q, rows, total, err)
 	case "ip-history":
 		rows, total, err := svc.IPHistory(ctx, id, q)

@@ -107,7 +107,7 @@ func managedReplay[T any](ctx context.Context, uow domain.ManagedUnitOfWork, act
 	if len(key) > 128 {
 		return out, coreerrors.ErrParamInvalid.WithMessage("Idempotency-Key 最多 128 字节")
 	}
-	body, err := json.Marshal(input)
+	body, err := json.Marshal(input, json.Deterministic(true))
 	if err != nil {
 		return out, err
 	}

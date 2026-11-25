@@ -16,136 +16,121 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
-import {
-  mountsService,
-  type MountPlanItem,
-  type WorkOrderKind,
-  type WorkOrderOptions,
-  type WorkPartChange,
-} from "@/services/work-orders"
+import type { Warranty as WarrantyTerms } from "@/services/procurement"
+import type { AssetLocation as AssetLocationDTO } from "@/services/receiving-metadata"
+import { mountsService, type WorkPartChange } from "@/services/work-orders"
 import { mountQueries } from "./mount-query"
 
-export function WorkOptionsEditor({
-  kind,
+export function DestinationField({
+  value,
+  onChange,
+  disabled,
+  label = "回库库房 / 库位",
+}: {
+  value?: AssetLocationDTO | null
+  onChange: (next?: AssetLocationDTO) => void
+  disabled?: boolean
+  label?: string
+}) {
+  return (
+    <div className="space-y-1.5 rounded-lg border p-3">
+      <div className="text-xs font-medium text-muted-foreground">{label}</div>
+      <AssetLocationPicker
+        value={value ? { warehouse_id: value.warehouse_id, bin_id: value.bin_id ?? null } : null}
+        onChange={(next) =>
+          onChange(
+            next?.warehouse_id
+              ? { warehouse_id: next.warehouse_id, bin_id: next.bin_id ?? null }
+              : undefined,
+          )
+        }
+        disabled={disabled}
+        allowClear
+      />
+    </div>
+  )
+}
+
+export function WarrantyTermsEditor({
   value,
   onChange,
   disabled,
 }: {
-  kind: WorkOrderKind
-  value: WorkOrderOptions
-  onChange: (options: WorkOrderOptions) => void
-  disabled: boolean
+  value: WarrantyTerms
+  onChange: (next: WarrantyTerms) => void
+  disabled?: boolean
 }) {
-  if (kind === "warranty") {
-    const terms = value.warranty
-    return (
-      <WarrantyFields
-        value={
-          terms?.start_date != null
-            ? { ...terms, months: undefined }
-            : terms?.months != null
-              ? terms
-              : {}
-        }
-        onChange={(warranty) => onChange({ warranty })}
-        monthsLabel="从本工单验收日计算"
-        datesLabel="指定起止日期"
-        disabled={disabled}
-      />
-    )
-  }
-  if (kind !== "configuration" && kind !== "offboard") return null
   return (
-    <fieldset className="space-y-2 rounded-lg border p-3">
-      <legend className="px-1 text-sm font-medium">
-        {kind === "offboard" ? "下线后的入库位置" : "拆除组件的回库位置"}
-      </legend>
-      <AssetLocationPicker
-        value={value.destination ?? null}
-        onChange={(destination) => onChange({ destination: destination ?? undefined })}
-        idPrefix="work-destination"
-        disabled={disabled}
-        allowClear
-      />
-    </fieldset>
-  )
-}
-
-export function WorkOptionsSummary({ options }: { options?: WorkOrderOptions }) {
-  const terms = options?.warranty
-  const location = options?.destination?.path
-  if (!terms && !location) return null
-  return (
-    <dl className="flex flex-wrap gap-4 rounded-lg border bg-card p-3 text-sm">
-      {terms && (
-        <div>
-          <dt className="text-xs text-muted-foreground">维保期限</dt>
-          <dd>
-            {terms.start_date
-              ? terms.start_date + " 至 " + terms.end_date
-              : "自验收日计算 " + terms.months + " 个月"}
-          </dd>
-          {terms.provider && <dd>{terms.provider}</dd>}
-        </div>
-      )}
-      {location && (
-        <div>
-          <dt className="text-xs text-muted-foreground">目标库位</dt>
-          <dd>{location}</dd>
-        </div>
-      )}
-    </dl>
+    <WarrantyFields
+      value={value}
+      onChange={(next) =>
+        onChange({
+          months: next.months ?? 0,
+          start_date: next.start_date ?? null,
+          end_date: next.end_date ?? null,
+          provider: next.provider ?? "",
+        })
+      }
+      disabled={disabled}
+    />
   )
 }
 
 export function WorkPartDialog({
-  item,
+  deviceId,
+  assetCode,
+  initialParts,
   otherParts,
   onApply,
   onClose,
 }: {
-  item: MountPlanItem
+  deviceId: string
+  assetCode: string
+  initialParts: WorkPartChange[]
   otherParts: Set<string>
   onApply: (parts: WorkPartChange[]) => void
   onClose: () => void
 }) {
-  const modeId = useId()
-  const [parts, setParts] = useState(item.parts ?? [])
+  const selectId = useId()
+  const [parts, setParts] = useState<WorkPartChange[]>(initialParts)
   const [operation, setOperation] = useState<WorkPartChange["operation"]>("remove")
   const [search, setSearch] = useState("")
   const term = useDebouncedValue(search.trim(), 250)
   const params = { search: term || undefined, page_size: 100 }
-  const device = operation === "remove" ? item.device_id : null
   const choices = useQuery({
-    queryKey: mountQueries.options("parts", [device, params]),
-    queryFn: ({ signal }) => mountsService.parts(device, params, signal),
+    queryKey: mountQueries.options(operation === "remove" ? "device-parts" : "stock-parts", {
+      deviceId: operation === "remove" ? deviceId : "",
+      ...params,
+    }),
+    queryFn: ({ signal }) =>
+      mountsService.parts(operation === "remove" ? deviceId : undefined, params, signal),
   })
-  const active = new Set([...otherParts, ...parts.map(({ part_id }) => part_id)])
+  const picked = new Set(parts.map(({ part_id }) => part_id))
   const options = (choices.data?.data.items ?? [])
-    .filter(({ id }) => !active.has(id))
-    .map((part) => ({
-      id: part.id,
-      label: part.name + " · " + (part.serial_number || part.internal_code),
-      detail: part.slot_key,
+    .filter((option) => !picked.has(option.id) && !otherParts.has(option.id))
+    .map((option) => ({
+      id: option.id,
+      label: [
+        option.internal_code,
+        option.model_name,
+        option.serial_number || undefined,
+        option.slot_key || option.custody_path || undefined,
+      ]
+        .filter(Boolean)
+        .join(" · "),
     }))
+
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose()
-      }}
-    >
-      <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-xl">
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>调整装机组件</DialogTitle>
-          <DialogDescription>
-            {item.asset_code} · {item.serial_number}
-          </DialogDescription>
+          <DialogTitle>配置变更 · {assetCode}</DialogTitle>
+          <DialogDescription>选择要拆除的在位组件或要安装的在库组件。</DialogDescription>
         </DialogHeader>
-        <div className="space-y-2">
-          <Label htmlFor={modeId}>组件操作</Label>
+        <div className="space-y-3">
+          <Label htmlFor={selectId}>操作</Label>
           <NativeSelect
-            id={modeId}
+            id={selectId}
             className="w-full"
             value={operation}
             onChange={(event) => {

@@ -6,9 +6,10 @@ import { formatDateTime } from "@/lib/format"
 import {
   mountsService,
   mountOutcomes,
+  type MountDeviceOption,
   type MountEvent,
   type MountFact,
-  type MountPlanItem,
+  type WorkOrderTask,
 } from "@/services/work-orders"
 import { mountQueries } from "./mount-query"
 
@@ -20,34 +21,15 @@ const actionLabels: Record<string, string> = {
   approve: "审批通过并预占",
   reject: "驳回审批",
   renew: "延长预占",
-  start: "开始现场上架",
-  record: "登记现场结果",
-  "submit-acceptance": "提交验收",
+  start: "开始执行",
+  record_execution: "登记现场结果",
+  cancel_task: "局部撤销子任务",
+  submit_acceptance: "提交验收",
   return: "退回现场执行",
   accept: "验收并归档",
-  cancel: "撤销",
+  cancel: "撤销工单",
   expire: "预占到期释放",
 }
-
-const historyColumns: ColumnDef<MountEvent>[] = [
-  {
-    accessorKey: "action",
-    header: "动作",
-    cell: ({ row }) => actionLabels[row.original.action] ?? row.original.action,
-  },
-  {
-    accessorKey: "actor_name",
-    header: "操作人",
-    cell: ({ row }) => row.original.actor_name || "系统",
-  },
-  {
-    accessorKey: "recorded_at",
-    header: "登记时间",
-    cell: ({ row }) => formatDateTime(row.original.recorded_at),
-  },
-  { accessorKey: "reason", header: "说明", cell: ({ row }) => row.original.reason || "—" },
-  { accessorKey: "version", header: "版本" },
-]
 
 export function MountActionHistory({ order }: { order: string }) {
   const [page, setPage] = useState({ pageIndex: 0, pageSize: 25 })
@@ -56,9 +38,42 @@ export function MountActionHistory({ order }: { order: string }) {
     queryFn: ({ signal }) =>
       mountsService.history(order, { page: page.pageIndex + 1, page_size: page.pageSize }, signal),
   })
+  const columns = useMemo<ColumnDef<MountEvent>[]>(
+    () => [
+      {
+        accessorKey: "action_type",
+        header: "动作",
+        cell: ({ row }) => actionLabels[row.original.action_type] ?? row.original.action_type,
+      },
+      {
+        id: "transition",
+        header: "状态变更",
+        cell: ({ row }) =>
+          row.original.from_state
+            ? `${row.original.from_state} → ${row.original.to_state}`
+            : row.original.to_state,
+      },
+      {
+        accessorKey: "actor_name",
+        header: "操作人",
+        cell: ({ row }) => row.original.actor_name || "系统",
+      },
+      {
+        accessorKey: "created_at",
+        header: "操作时间",
+        cell: ({ row }) => formatDateTime(row.original.created_at),
+      },
+      {
+        accessorKey: "comment",
+        header: "说明",
+        cell: ({ row }) => row.original.comment || "—",
+      },
+    ],
+    [],
+  )
   return (
     <DataTable
-      columns={historyColumns}
+      columns={columns}
       data={history.data?.data.items ?? []}
       getRowId={(row) => row.id}
       loading={history.isPending}
@@ -73,13 +88,17 @@ export function MountActionHistory({ order }: { order: string }) {
   )
 }
 
-export function MountFieldHistory({ order, items }: { order: string; items: MountPlanItem[] }) {
+export function MountFieldHistory({
+  order,
+  tasks,
+  deviceContext,
+}: {
+  order: string
+  tasks: WorkOrderTask[]
+  deviceContext?: Record<string, MountDeviceOption>
+}) {
   const [page, setPage] = useState({ pageIndex: 0, pageSize: 25 })
-  const names = useMemo(
-    () =>
-      new Map(items.map((item) => [item.device_id, item.asset_code + " · " + item.serial_number])),
-    [items],
-  )
+  const taskMap = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks])
   const facts = useQuery({
     queryKey: mountQueries.facts(order, page.pageIndex + 1, page.pageSize),
     queryFn: ({ signal }) =>
@@ -88,16 +107,30 @@ export function MountFieldHistory({ order, items }: { order: string; items: Moun
   const columns = useMemo<ColumnDef<MountFact>[]>(
     () => [
       {
-        accessorKey: "device_id",
-        header: "设备 / SN",
-        cell: ({ row }) => names.get(row.original.device_id) ?? row.original.device_id,
+        id: "task",
+        header: "所属任务",
+        cell: ({ row }) => {
+          const t = taskMap.get(row.original.task_id)
+          return t ? `#${t.stage_order} ${t.title}` : row.original.task_id
+        },
+      },
+      {
+        id: "subject",
+        header: "对象 / 检查项",
+        cell: ({ row }) => {
+          if (row.original.device_id) {
+            const dev = deviceContext?.[row.original.device_id]
+            return dev ? `${dev.asset_code} · ${dev.serial_number}` : row.original.device_id
+          }
+          return row.original.subject_key
+        },
       },
       {
         accessorKey: "outcome",
         header: "结果",
         cell: ({ row }) => (
-          <Badge variant={row.original.outcome === "failed" ? "destructive" : "secondary"}>
-            {mountOutcomes[row.original.outcome]}
+          <Badge variant={row.original.outcome === "restored" ? "outline" : "secondary"}>
+            {mountOutcomes[row.original.outcome] ?? row.original.outcome}
           </Badge>
         ),
       },
@@ -113,7 +146,7 @@ export function MountFieldHistory({ order, items }: { order: string; items: Moun
         cell: ({ row }) => formatDateTime(row.original.recorded_at),
       },
     ],
-    [names],
+    [deviceContext, taskMap],
   )
   return (
     <DataTable
@@ -126,7 +159,7 @@ export function MountFieldHistory({ order, items }: { order: string; items: Moun
       serverFiltering
       hideSearch
       hideRefresh
-      emptyTitle="暂无现场记录"
+      emptyTitle="尚无现场执行记录"
       serverPagination={{ ...page, total: facts.data?.data.total ?? 0, onChange: setPage }}
     />
   )

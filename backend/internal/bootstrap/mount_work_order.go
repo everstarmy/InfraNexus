@@ -22,6 +22,8 @@ func mountPermissionSeed() permSeed {
 	}
 	return menuPerm("work-orders", "设备工单", "/work-orders", "ClipboardList",
 		buttonPerm("work-orders:change", "办理服务器变更工单"),
+		buttonPerm("work-orders:workflow:read", "查看流程模板"),
+		buttonPerm("work-orders:workflow:manage", "管理流程模板"),
 		buttonPerm("work-orders:read", "查看设备工单", groups["read"]...),
 		buttonPerm("work-orders:plan", "新建和编辑设备工单", groups["plan"]...),
 		buttonPerm("work-orders:submit", "提交和撤回审批", groups["submit"]...),

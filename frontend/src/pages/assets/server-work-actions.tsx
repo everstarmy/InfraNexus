@@ -1,7 +1,23 @@
 import { useNavigate } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import type { AssetDeviceDTO } from "@/services/assets"
-import { workOrderKinds, type MountPlanItem, type WorkOrderKind } from "@/services/work-orders"
+import {
+  workOrderKinds,
+  type MountDeviceOption,
+  type WorkOrderTaskInput,
+  type WorkOrderTaskType,
+} from "@/services/work-orders"
+
+export type ServerWorkTaskType = Exclude<WorkOrderTaskType, "generic.manual">
+
+const orderedServerTaskTypes: ServerWorkTaskType[] = [
+  "device.mount",
+  "device.relocate",
+  "device.management_ip",
+  "device.configuration",
+  "device.warranty",
+  "device.offboard",
+]
 
 function isRackMountable(device: AssetDeviceDTO) {
   const height = device.mounted_height_u ?? device.physical_spec?.height_u ?? 0
@@ -12,8 +28,8 @@ export function getWorkOrderAvailability(
   devices: AssetDeviceDTO[],
   allowChanges: boolean,
 ): {
-  kinds: WorkOrderKind[]
-  available: Record<WorkOrderKind, boolean>
+  kinds: ServerWorkTaskType[]
+  available: Record<ServerWorkTaskType, boolean>
   allRackMountable: boolean
   allInStock: boolean
 } {
@@ -23,35 +39,168 @@ export function getWorkOrderAvailability(
   )
   const allInStock = allAt("in_stock")
   const allRackMountable = devices.every(isRackMountable)
-  const available: Record<WorkOrderKind, boolean> = {
-    mount: allInStock && allRackMountable,
-    management_ip: allAt("in_service") && Boolean(devices.every((device) => device.current_rack_id)),
-    configuration: ready,
-    warranty: ready,
-    offboard: allAt("in_service"),
+  const hasRack = devices.every((device) => Boolean(device.current_rack_id))
+  const available: Record<ServerWorkTaskType, boolean> = {
+    "device.mount": allInStock && allRackMountable,
+    "device.relocate": allAt("in_service") && hasRack,
+    "device.management_ip": allAt("in_service") && hasRack,
+    "device.configuration": ready,
+    "device.warranty": ready,
+    "device.offboard": allAt("in_service"),
   }
-  const kinds = (Object.keys(workOrderKinds) as WorkOrderKind[]).filter(
-    (kind) => allowChanges || kind === "mount",
+  const kinds = orderedServerTaskTypes.filter(
+    (kind) => allowChanges || kind === "device.mount",
   )
   return { kinds, available, allRackMountable, allInStock }
 }
 
-export function buildWorkOrderPlanItems(
-  devices: AssetDeviceDTO[],
-  kind: WorkOrderKind,
-): MountPlanItem[] {
-  return devices.map((device) => ({
-    device_id: device.id,
+export function toMountDeviceOption(device: AssetDeviceDTO): MountDeviceOption {
+  return {
+    id: device.id,
     asset_code: device.asset_code,
     serial_number: device.serial_number,
     model_name: device.model_name,
-    source_location: device.location_path,
-    rack_id: kind === "mount" ? null : (device.current_rack_id ?? null),
-    rack_path: kind === "mount" ? "" : device.location_path,
-    start_unit: kind === "mount" ? 0 : (device.current_start_unit ?? 0),
     height_u: device.mounted_height_u ?? device.physical_spec?.height_u ?? 0,
-    addresses: [],
-  }))
+    lifecycle_state: device.lifecycle_state,
+    custody_path: device.lifecycle_state === "in_stock" ? device.location_path : "",
+    rack_id: device.current_rack_id ?? null,
+    rack_path: device.lifecycle_state === "in_service" ? device.location_path : "",
+    start_unit: device.current_start_unit ?? null,
+    warranty: device.warranty,
+    version: device.version,
+    configuration_version: device.configuration_version,
+  }
+}
+
+export function buildInitialWorkOrderTasks(
+  devices: AssetDeviceDTO[],
+  taskType: ServerWorkTaskType,
+): {
+  initialTasks: WorkOrderTaskInput[]
+  deviceContext: Record<string, MountDeviceOption>
+} {
+  const deviceContext = Object.fromEntries(
+    devices.map((d) => [d.id, toMountDeviceOption(d)]),
+  )
+  const title = workOrderKinds[taskType]
+  switch (taskType) {
+    case "device.mount":
+      return {
+        deviceContext,
+        initialTasks: [
+          {
+            id: crypto.randomUUID(),
+            task_type: taskType,
+            stage_order: 1,
+            sequence: 1,
+            title,
+            payload: {
+              items: devices.map((d) => ({
+                device_id: d.id,
+                rack_id: "",
+                start_unit: 0,
+                height_u: d.mounted_height_u ?? d.physical_spec?.height_u ?? 0,
+                addresses: [],
+              })),
+            },
+          },
+        ],
+      }
+    case "device.relocate":
+      return {
+        deviceContext,
+        initialTasks: [
+          {
+            id: crypto.randomUUID(),
+            task_type: taskType,
+            stage_order: 1,
+            sequence: 1,
+            title,
+            payload: {
+              items: devices.map((d) => ({
+                device_id: d.id,
+                rack_id: d.current_rack_id ?? "",
+                start_unit: d.current_start_unit ?? 0,
+                height_u: d.mounted_height_u ?? d.physical_spec?.height_u ?? 0,
+              })),
+            },
+          },
+        ],
+      }
+    case "device.management_ip":
+      return {
+        deviceContext,
+        initialTasks: [
+          {
+            id: crypto.randomUUID(),
+            task_type: taskType,
+            stage_order: 1,
+            sequence: 1,
+            title,
+            payload: {
+              items: devices.map((d) => ({
+                device_id: d.id,
+                addresses: [],
+                release_address_ids: [],
+              })),
+            },
+          },
+        ],
+      }
+    case "device.configuration":
+      return {
+        deviceContext,
+        initialTasks: [
+          {
+            id: crypto.randomUUID(),
+            task_type: taskType,
+            stage_order: 1,
+            sequence: 1,
+            title,
+            payload: {
+              items: devices.map((d) => ({
+                device_id: d.id,
+                parts: [],
+              })),
+            },
+          },
+        ],
+      }
+    case "device.warranty":
+      return {
+        deviceContext,
+        initialTasks: [
+          {
+            id: crypto.randomUUID(),
+            task_type: taskType,
+            stage_order: 1,
+            sequence: 1,
+            title,
+            payload: {
+              warranty: { months: 12, provider: "" },
+              items: devices.map((d) => ({ device_id: d.id })),
+            },
+          },
+        ],
+      }
+    case "device.offboard":
+      return {
+        deviceContext,
+        initialTasks: [
+          {
+            id: crypto.randomUUID(),
+            task_type: taskType,
+            stage_order: 1,
+            sequence: 1,
+            title,
+            payload: {
+              destination: { warehouse_id: "", bin_id: null },
+              items: devices.map((d) => ({ device_id: d.id })),
+            },
+          },
+        ],
+      }
+  }
 }
 
 export function ServerWorkActions({
@@ -68,9 +217,10 @@ export function ServerWorkActions({
     devices,
     allowChanges,
   )
-  function open(kind: WorkOrderKind) {
-    navigate("/work-orders/new?kind=" + kind, {
-      state: { initialItems: buildWorkOrderPlanItems(devices, kind), returnTo },
+  function open(kind: ServerWorkTaskType) {
+    const { initialTasks, deviceContext } = buildInitialWorkOrderTasks(devices, kind)
+    navigate("/work-orders/new?task_type=" + kind, {
+      state: { initialTasks, deviceContext, returnTo },
     })
   }
   return (

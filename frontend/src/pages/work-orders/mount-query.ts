@@ -3,10 +3,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { getErrorStatus } from "@/lib/api-error"
 import { queryKeys } from "@/lib/query-keys"
 import { createIdempotencyKey } from "@/services/receiving-metadata"
-import { mountsService, type MountAction, type MountChange } from "@/services/work-orders"
+import { mountsService, type WorkOrderCommand } from "@/services/work-orders"
 
 export const mountQueries = {
   all: ["work-orders"] as const,
+  taskTypes: () => ["work-orders", "task-types"] as const,
+  workflows: () => ["work-orders", "workflows"] as const,
   list: (params: unknown) => ["work-orders", "list", params] as const,
   detail: (id: string) => ["work-orders", "detail", id] as const,
   preview: (id: string) => ["work-orders", "preview", id] as const,
@@ -19,7 +21,25 @@ export const mountQueries = {
     ["work-orders", "device", id, kind, page] as const,
 }
 
-type Command = { id?: string; action: MountAction | "create" | "update"; input: MountChange }
+type Command =
+  | { id?: string; action: "create" | "update"; input: WorkOrderCommand }
+  | { id: string; action: "cancel-task"; taskId: string; input: WorkOrderCommand }
+  | {
+      id: string
+      action:
+        | "submit"
+        | "withdraw"
+        | "approve"
+        | "reject"
+        | "renew"
+        | "start"
+        | "execution"
+        | "submit-acceptance"
+        | "return"
+        | "accept"
+        | "cancel"
+      input: WorkOrderCommand
+    }
 
 export function useMountCommand() {
   const client = useQueryClient()
@@ -29,16 +49,19 @@ export function useMountCommand() {
       const status = getErrorStatus(error)
       return count < 1 && (!status || status === 408)
     },
-    mutationFn: async ({ id, action, input }: Command) => {
-      const signature = JSON.stringify([id, action, input])
+    mutationFn: async (cmd: Command) => {
+      const signature = JSON.stringify(cmd)
       const key =
         pending.current?.signature === signature ? pending.current.key : createIdempotencyKey()
       pending.current = { signature, key }
       try {
-        if (action === "create") return (await mountsService.create(input, key)).data
-        if (!id) throw new Error("缺少工单 ID")
-        if (action === "update") return (await mountsService.update(id, input, key)).data
-        return (await mountsService.act(id, action, input, key)).data
+        if (cmd.action === "create") return (await mountsService.create(cmd.input, key)).data
+        if (!cmd.id) throw new Error("缺少工单 ID")
+        if (cmd.action === "update")
+          return (await mountsService.update(cmd.id, cmd.input, key)).data
+        if (cmd.action === "cancel-task")
+          return (await mountsService.cancelTask(cmd.id, cmd.taskId, cmd.input, key)).data
+        return (await mountsService.act(cmd.id, cmd.action, cmd.input, key)).data
       } catch (error) {
         const status = getErrorStatus(error)
         if (status && status < 500 && status !== 408) pending.current = null

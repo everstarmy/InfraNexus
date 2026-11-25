@@ -418,14 +418,13 @@ describe("DeviceAssetsPage", () => {
     ).toBeNull()
     await act(async () => trigger.click())
     const actions = [...document.querySelectorAll<HTMLButtonElement>(bulkActionsRegion + " button")]
-    expect(actions).toHaveLength(5)
+    expect(actions).toHaveLength(6)
     await act(async () => actions.find((button) => button.textContent?.includes("维保"))!.click())
     const { search, state } = JSON.parse(host.querySelector("output")!.textContent!)
-    expect(search).toBe("?kind=warranty")
-    expect(state.initialItems.map((item: { device_id: string }) => item.device_id)).toEqual([
-      "dev-1",
-      "dev-2",
-    ])
+    expect(search).toBe("?task_type=device.warranty")
+    expect(
+      state.initialTasks[0].payload.items.map((item: { device_id: string }) => item.device_id),
+    ).toEqual(["dev-1", "dev-2"])
     expect(state.returnTo).toContain("/assets/servers?")
   })
 

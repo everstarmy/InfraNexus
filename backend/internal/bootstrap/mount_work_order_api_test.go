@@ -22,6 +22,8 @@ type mountFixture struct {
 	approver string
 	racks    []uuid.UUID
 	subnet   domain.Subnet
+	zone     domain.SecurityZone
+	scope    domain.NetworkScope
 	devices  []domain.AssetDevice
 }
 
@@ -53,7 +55,7 @@ func newMountFixture(t *testing.T, devices, rackCount int) mountFixture {
 		"name": "工单管理网", "network_scope_id": scope.ID, "security_zone_id": zone.ID,
 		"cidr": "10.41.0.0/24", "gateway": "10.41.0.1", "usage_type": "bmc", "is_allocatable": true,
 	})
-	out := mountFixture{receivingFixture: f, subnet: subnet}
+	out := mountFixture{receivingFixture: f, subnet: subnet, zone: zone, scope: scope}
 	for i := range rackCount {
 		rack := createTestLocation(t, f.app, f.token, "rack", fmt.Sprintf("B6-A%02d", i+1), &room.UID,
 			map[string]any{"row": "A", "column": i + 1, "height_u": 42})
@@ -84,7 +86,7 @@ func newMountFixture(t *testing.T, devices, rackCount int) mountFixture {
 }
 
 func (f mountFixture) target(i, rack, unit int, address string) domain.MountTarget {
-	target := domain.MountTarget{DeviceID: f.devices[i].ID, RackID: &f.racks[rack], StartUnit: unit}
+	target := domain.MountTarget{DeviceID: f.devices[i].ID, RackID: f.racks[rack], StartUnit: unit}
 	if address != "" {
 		target.Addresses = []domain.MountAddressPlan{{SubnetID: f.subnet.ID, Address: address, Role: "primary_management", Port: "BMC"}}
 	}
@@ -93,15 +95,28 @@ func (f mountFixture) target(i, rack, unit int, address string) domain.MountTarg
 
 func mountPath(order domain.MountOrder) string { return "/work-orders/" + order.ID.String() }
 
-func (f mountFixture) createOrder(t *testing.T, title string, items []domain.MountTarget) domain.MountOrder {
-	t.Helper()
-	return receivingOK[domain.MountOrder](t, f.app, "POST", "/work-orders", f.token, domain.MountChange{Title: title, Items: items})
+func mountTaskInput(title string, items []domain.MountTarget) domain.WorkOrderTaskInput {
+	return domain.WorkOrderTaskInput{
+		TaskType:   domain.TaskDeviceMount,
+		StageOrder: 1,
+		Sequence:   1,
+		Title:      title,
+		Payload:    domain.MountTaskPayload{Items: items},
+	}
 }
 
-func (f mountFixture) transition(t *testing.T, order domain.MountOrder, action, token string, change domain.MountChange) domain.MountOrder {
+func (f mountFixture) createOrder(t *testing.T, title string, items []domain.MountTarget) domain.MountOrder {
 	t.Helper()
-	change.ExpectedVersion = order.Version
-	return receivingOK[domain.MountOrder](t, f.app, "POST", mountPath(order)+"/"+action, token, change)
+	return receivingOK[domain.MountOrder](t, f.app, "POST", "/work-orders", f.token, domain.WorkOrderCommand{
+		Title: title,
+		Tasks: []domain.WorkOrderTaskInput{mountTaskInput(title, items)},
+	})
+}
+
+func (f mountFixture) transition(t *testing.T, order domain.MountOrder, action, token string, cmd domain.WorkOrderCommand) domain.MountOrder {
+	t.Helper()
+	cmd.ExpectedVersion = order.Version
+	return receivingOK[domain.MountOrder](t, f.app, "POST", mountPath(order)+"/"+action, token, cmd)
 }
 
 func (f mountFixture) detail(t *testing.T, order domain.MountOrder) domain.MountOrderDetail {
@@ -120,7 +135,15 @@ func (f mountFixture) count(t *testing.T, table, field string, id uuid.UUID) int
 
 func TestBulkMountWorkOrderFortyEightDevices(t *testing.T) {
 	f := newMountFixture(t, 49, 3)
-	available := receivingOK[response.PageData[domain.MountDeviceOption]](t, f.app, "GET", "/work-orders/options/devices?page_size=20", f.token, nil)
+	taskTypes := receivingOK[[]domain.TaskTypeDescriptor](t, f.app, "GET", "/work-orders/task-types", f.token, nil)
+	if len(taskTypes) != 7 {
+		t.Fatalf("expected 7 registered task types, got %d", len(taskTypes))
+	}
+	workflows := receivingOK[[]domain.WorkflowTemplate](t, f.app, "GET", "/work-orders/workflows", f.token, nil)
+	if len(workflows) == 0 || workflows[0].Code != domain.DefaultWorkflowTemplateCode {
+		t.Fatalf("unexpected workflow templates: %+v", workflows)
+	}
+	available := receivingOK[response.PageData[domain.MountDeviceOption]](t, f.app, "GET", "/work-orders/options/devices?task_type=device.mount&page_size=20", f.token, nil)
 	racks := receivingOK[response.PageData[domain.MountRackOption]](t, f.app, "GET", "/work-orders/options/racks", f.token, nil)
 	if available.Total != 49 || len(available.Items) != 20 || racks.Total != 3 {
 		t.Fatalf("wrong initial planner options: devices=%d racks=%d", available.Total, racks.Total)
@@ -145,24 +168,30 @@ func TestBulkMountWorkOrderFortyEightDevices(t *testing.T) {
 		targets = append(targets, f.target(i, i/16, (i%16)*2+1, address))
 	}
 	other := f.createOrder(t, "抢占同一 U 位和 IP", []domain.MountTarget{f.target(48, 0, 1, "10.41.0.10")})
-	other = f.transition(t, other, "submit", f.token, domain.MountChange{})
+	other = f.transition(t, other, "submit", f.token, domain.WorkOrderCommand{})
 	order := f.createOrder(t, "三个机柜批量上架48台", targets)
-	if order.ItemCount != 48 || len(order.Plan.Data()) != 48 || order.Plan.Data()[0].HeightU != 2 {
-		t.Fatalf("invalid draft: %s count=%d", order.ID, order.ItemCount)
+	if len(order.Tasks) != 1 {
+		t.Fatalf("invalid draft task count: %s tasks=%d", order.ID, len(order.Tasks))
 	}
-	edit := domain.MountChange{ExpectedVersion: order.Version, Title: order.Title, Notes: "分两批执行", Items: targets}
+	taskID := order.Tasks[0].ID
+	edit := domain.WorkOrderCommand{
+		ExpectedVersion: order.Version,
+		Title:           order.Title,
+		Notes:           "分两批执行",
+		Tasks:           []domain.WorkOrderTaskInput{{ID: &taskID, TaskType: domain.TaskDeviceMount, StageOrder: 1, Sequence: 1, Title: order.Title, Payload: domain.MountTaskPayload{Items: targets}}},
+	}
 	order = receivingOK[domain.MountOrder](t, f.app, "PUT", mountPath(order), f.token, edit)
 	expectCode(t, receivingRequest(t, f.app, "PUT", mountPath(order), f.token, uuid.NewString(), edit), 409, response.CodeResourceConflict)
-	issues := receivingOK[[]domain.MountIssue](t, f.app, "GET", mountPath(order)+"/preview", f.token, nil)
-	if len(issues) != 0 {
-		t.Fatalf("valid plan reported conflicts: %+v", issues)
+	preview := receivingOK[domain.WorkOrderPreview](t, f.app, "GET", mountPath(order)+"/preview", f.token, nil)
+	if !preview.Ready || len(preview.Issues) != 0 {
+		t.Fatalf("valid plan reported conflicts: %+v", preview.Issues)
 	}
-	order = f.transition(t, order, "submit", f.token, domain.MountChange{})
+	order = f.transition(t, order, "submit", f.token, domain.WorkOrderCommand{})
 	expectCode(t, receivingRequest(t, f.app, "POST", mountPath(order)+"/approve", f.token, uuid.NewString(),
-		domain.MountChange{ExpectedVersion: order.Version}), 403, response.CodePermissionDenied)
-	order = f.transition(t, order, "approve", f.approver, domain.MountChange{})
+		domain.WorkOrderCommand{ExpectedVersion: order.Version}), 403, response.CodePermissionDenied)
+	order = f.transition(t, order, "approve", f.approver, domain.WorkOrderCommand{})
 	expectCode(t, receivingRequest(t, f.app, "POST", mountPath(other)+"/approve", f.approver, uuid.NewString(),
-		domain.MountChange{ExpectedVersion: other.Version}), 409, response.CodeResourceConflict)
+		domain.WorkOrderCommand{ExpectedVersion: other.Version}), 409, response.CodeResourceConflict)
 	if remaining := f.detail(t, other); remaining.State != domain.MountSubmitted || remaining.Version != other.Version {
 		t.Fatal("a failed approval changed the competing draft")
 	}
@@ -183,36 +212,39 @@ func TestBulkMountWorkOrderFortyEightDevices(t *testing.T) {
 	expectCode(t, call(t, f.app, "PUT", rackPath+"/security-zone", f.token,
 		map[string]any{"version": rack.Version, "security_zone_id": nil}), 409, response.CodeResourceConflict)
 	expectCode(t, receivingRequest(t, f.app, "POST", mountPath(order)+"/start", f.approver, uuid.NewString(),
-		domain.MountChange{ExpectedVersion: order.Version}), 403, response.CodePermissionDenied)
-	order = f.transition(t, order, "start", f.token, domain.MountChange{})
+		domain.WorkOrderCommand{ExpectedVersion: order.Version}), 403, response.CodePermissionDenied)
+	order = f.transition(t, order, "start", f.token, domain.WorkOrderCommand{})
 	now := time.Now().UTC()
-	facts := make([]domain.MountFactInput, len(targets))
+	facts := make([]domain.WorkOrderFactInput, len(targets))
 	for i, target := range targets {
-		facts[i] = domain.MountFactInput{DeviceID: target.DeviceID, Outcome: "installed", EffectiveAt: now,
-			Evidence: "已核对机柜位置、供电及标签，线缆现场复核", NetworkVerified: len(target.Addresses) > 0}
+		did := target.DeviceID
+		facts[i] = domain.WorkOrderFactInput{
+			TaskID: taskID, DeviceID: &did, SubjectKey: did.String(), Outcome: "installed", EffectiveAt: now,
+			Evidence: "已核对机柜位置、供电及标签，线缆现场复核", NetworkVerified: len(target.Addresses) > 0,
+		}
 	}
-	order = f.transition(t, order, "execution", f.token, domain.MountChange{Facts: facts[:24]})
+	order = f.transition(t, order, "execution", f.token, domain.WorkOrderCommand{Facts: facts[:24]})
 	expectCode(t, receivingRequest(t, f.app, "POST", mountPath(order)+"/submit-acceptance", f.token, uuid.NewString(),
-		domain.MountChange{ExpectedVersion: order.Version}), 409, response.CodeResourceConflict)
+		domain.WorkOrderCommand{ExpectedVersion: order.Version}), 409, response.CodeResourceConflict)
 	expectCode(t, receivingRequest(t, f.app, "POST", mountPath(order)+"/cancel", f.token, uuid.NewString(),
-		domain.MountChange{ExpectedVersion: order.Version, Reason: "未复原，拒绝取消"}), 409, response.CodeResourceConflict)
-	order = f.transition(t, order, "execution", f.token, domain.MountChange{Facts: facts[24:]})
-	order = f.transition(t, order, "submit-acceptance", f.token, domain.MountChange{})
-	order = f.transition(t, order, "return", f.token, domain.MountChange{Reason: "重新核对机柜面板标签"})
+		domain.WorkOrderCommand{ExpectedVersion: order.Version, Reason: "未复原，拒绝取消"}), 409, response.CodeResourceConflict)
+	order = f.transition(t, order, "execution", f.token, domain.WorkOrderCommand{Facts: facts[24:]})
+	order = f.transition(t, order, "submit-acceptance", f.token, domain.WorkOrderCommand{})
+	order = f.transition(t, order, "return", f.token, domain.WorkOrderCommand{Reason: "重新核对机柜面板标签"})
 	if detail := f.detail(t, order); detail.State != domain.MountExecuting || len(detail.LatestFacts) != 48 {
 		t.Fatal("acceptance return lost field facts")
 	}
-	order = f.transition(t, order, "submit-acceptance", f.token, domain.MountChange{})
+	order = f.transition(t, order, "submit-acceptance", f.token, domain.WorkOrderCommand{})
 	conflict := receivingOK[domain.IPConflict](t, f.app, "POST", addrPath+"/conflicts", f.token,
 		domain.IPConflictRequest{ObservedIdentity: "测试网卡", EvidenceRef: "现场核验记录", ObservedAt: time.Now().UTC()})
 	expectCode(t, receivingRequest(t, f.app, "POST", mountPath(order)+"/accept", f.token, uuid.NewString(),
-		domain.MountChange{ExpectedVersion: order.Version}), 409, response.CodeResourceConflict)
+		domain.WorkOrderCommand{ExpectedVersion: order.Version}), 409, response.CodeResourceConflict)
 	receivingOK[struct{}](t, f.app, "PATCH", addrPath+"/conflicts/"+conflict.ID.String()+"/resolve", f.token,
 		domain.IPConflictResolution{Reason: "确认冲突已解除"})
 	if err := f.container.DB.Exec("ALTER TABLE ast_lifecycle_outbox ADD CONSTRAINT reject_test_completion CHECK (event_type <> 'asset.mount.completed')").Error; err != nil {
 		t.Fatal(err)
 	}
-	bad := receivingRequest(t, f.app, "POST", mountPath(order)+"/accept", f.token, uuid.NewString(), domain.MountChange{ExpectedVersion: order.Version})
+	bad := receivingRequest(t, f.app, "POST", mountPath(order)+"/accept", f.token, uuid.NewString(), domain.WorkOrderCommand{ExpectedVersion: order.Version})
 	if bad.Status != 500 {
 		t.Fatalf("injected outbox failure returned %d", bad.Status)
 	}
@@ -227,7 +259,7 @@ func TestBulkMountWorkOrderFortyEightDevices(t *testing.T) {
 		t.Fatal(err)
 	}
 	key := uuid.NewString()
-	acceptance := domain.MountChange{ExpectedVersion: order.Version}
+	acceptance := domain.WorkOrderCommand{ExpectedVersion: order.Version}
 	var completed domain.MountOrder
 	for range 2 {
 		result := receivingRequest(t, f.app, "POST", mountPath(order)+"/accept", f.token, key, acceptance)
@@ -263,7 +295,7 @@ func TestBulkMountWorkOrderFortyEightDevices(t *testing.T) {
 	}
 	assetHistory := "/work-orders/devices/" + targets[0].DeviceID.String()
 	position := receivingOK[response.PageData[domain.MountPositionEvent]](t, f.app, "GET", assetHistory+"/position-history", f.token, nil)
-	ips := receivingOK[response.PageData[domain.MountIPEvent]](t, f.app, "GET", assetHistory+"/ip-history", f.token, nil)
+	ips := receivingOK[response.PageData[domain.MountDeviceIPEvent]](t, f.app, "GET", assetHistory+"/ip-history", f.token, nil)
 	if position.Total != 2 || position.Items[0].State != "in_use" || position.Items[0].FieldAt == nil ||
 		ips.Total != 2 || ips.Items[0].ToState != "in_use" || ips.Items[0].FieldAt == nil {
 		t.Fatal("asset position or IP history lost the formal or field time")
@@ -275,8 +307,8 @@ func TestMountConcurrentApprovalReleaseAndExpiry(t *testing.T) {
 	a := f.createOrder(t, "计划 A", []domain.MountTarget{f.target(0, 0, 1, "10.41.0.10")})
 	b := f.createOrder(t, "计划 B", []domain.MountTarget{f.target(1, 0, 1, "10.41.0.10")})
 	orders := [2]domain.MountOrder{
-		f.transition(t, a, "submit", f.token, domain.MountChange{}),
-		f.transition(t, b, "submit", f.token, domain.MountChange{}),
+		f.transition(t, a, "submit", f.token, domain.WorkOrderCommand{}),
+		f.transition(t, b, "submit", f.token, domain.WorkOrderCommand{}),
 	}
 
 	var outcome [2]apiResult
@@ -286,7 +318,7 @@ func TestMountConcurrentApprovalReleaseAndExpiry(t *testing.T) {
 		wg.Go(func() {
 			<-start
 			outcome[i] = receivingRequest(t, f.app, "POST", mountPath(order)+"/approve", f.approver, uuid.NewString(),
-				domain.MountChange{ExpectedVersion: order.Version})
+				domain.WorkOrderCommand{ExpectedVersion: order.Version})
 		})
 	}
 	close(start)
@@ -310,8 +342,8 @@ func TestMountConcurrentApprovalReleaseAndExpiry(t *testing.T) {
 	if expired := f.detail(t, orders[winner]); expired.State != domain.MountDraft || expired.ReservationExpiresAt != nil {
 		t.Fatal("unstarted expired reservations did not return to draft")
 	}
-	order := f.transition(t, orders[loser], "approve", f.approver, domain.MountChange{})
-	order = f.transition(t, order, "start", f.token, domain.MountChange{})
+	order := f.transition(t, orders[loser], "approve", f.approver, domain.WorkOrderCommand{})
+	order = f.transition(t, order, "start", f.token, domain.WorkOrderCommand{})
 	if err := f.container.DB.Model(&domain.MountOrder{}).Where("id = ?", order.ID).
 		Update("reservation_expires_at", expireAt).Error; err != nil {
 		t.Fatal(err)
@@ -322,11 +354,12 @@ func TestMountConcurrentApprovalReleaseAndExpiry(t *testing.T) {
 	if detail := f.detail(t, order); detail.State != domain.MountExecuting || f.count(t, "dc_rack_unit_allocation", "order_id", order.ID) != 2 {
 		t.Fatal("expiry released resources after field execution began")
 	}
-	order = f.transition(t, order, "execution", f.token, domain.MountChange{Facts: []domain.MountFactInput{{
-		DeviceID: f.devices[loser].ID, Outcome: "restored", NetworkVerified: true, EffectiveAt: time.Now().UTC(),
-		Evidence: "现场复原并确认地址撤回",
+	did := f.devices[loser].ID
+	order = f.transition(t, order, "execution", f.token, domain.WorkOrderCommand{Facts: []domain.WorkOrderFactInput{{
+		TaskID: order.Tasks[0].ID, DeviceID: &did, SubjectKey: did.String(), Outcome: "restored",
+		NetworkVerified: true, EffectiveAt: time.Now().UTC(), Evidence: "现场复原并确认地址撤回",
 	}}})
-	order = f.transition(t, order, "cancel", f.token, domain.MountChange{Reason: "现场复原后撤销"})
+	order = f.transition(t, order, "cancel", f.token, domain.WorkOrderCommand{Reason: "现场复原后撤销"})
 	if order.State != domain.MountCanceled || f.count(t, "ast_ticket_device_claim", "order_id", order.ID) != 0 ||
 		f.count(t, "dc_rack_unit_allocation", "order_id", order.ID) != 0 {
 		t.Fatal("restored order did not release reservations")

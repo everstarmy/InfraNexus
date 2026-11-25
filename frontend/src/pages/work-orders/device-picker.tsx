@@ -1,6 +1,9 @@
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { DataTable, createSelectColumn, type ColumnDef } from "@/components/data-table"
+import type { RowSelectionState } from "@tanstack/react-table"
+import { Repeat } from "lucide-react"
+import { createSelectColumn, DataTable, type ColumnDef } from "@/components/data-table"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -11,117 +14,168 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
-import { notify } from "@/lib/notify"
-import { mountsService, type MountDeviceOption } from "@/services/work-orders"
+import {
+  mountsService,
+  workOrderKinds,
+  type MountDeviceOption,
+  type WorkOrderTaskType,
+} from "@/services/work-orders"
 import { mountQueries } from "./mount-query"
 
 const columns: ColumnDef<MountDeviceOption>[] = [
   createSelectColumn<MountDeviceOption>(),
   {
     accessorKey: "asset_code",
-    header: "设备",
+    header: "资产编码 / 序列号",
     cell: ({ row }) => (
-      <div>
-        <div className="font-medium">{row.original.asset_code}</div>
-        <div className="text-xs text-muted-foreground">{row.original.serial_number}</div>
+      <div className="min-w-0 space-y-0.5">
+        <div className="font-medium break-all">{row.original.asset_code}</div>
+        <div className="text-xs text-muted-foreground break-all">{row.original.serial_number}</div>
       </div>
     ),
   },
-  { accessorKey: "model_name", header: "型号" },
-  { accessorKey: "height_u", header: "高度", cell: ({ row }) => row.original.height_u + "U" },
-  { accessorKey: "location_path", header: "库房 / 库位" },
+  {
+    accessorKey: "model_name",
+    header: "设备型号 / 高度",
+    cell: ({ row }) =>
+      row.original.height_u > 0
+        ? `${row.original.model_name} · ${row.original.height_u}U`
+        : row.original.model_name,
+  },
+  {
+    id: "location",
+    header: "当前位置",
+    cell: ({ row }) =>
+      row.original.rack_path || row.original.custody_path || "未定位",
+  },
+  {
+    accessorKey: "lifecycle_state",
+    header: "状态",
+    cell: ({ row }) => (
+      <Badge variant="outline">
+        {row.original.lifecycle_state === "in_stock"
+          ? "在库"
+          : row.original.lifecycle_state === "in_service"
+            ? "在服"
+            : row.original.lifecycle_state}
+      </Badge>
+    ),
+  },
 ]
 
 export function MountDevicePicker({
+  taskType,
   included,
   capacity,
+  reusableDevices = [],
   onClose,
   onAdd,
 }: {
+  taskType: WorkOrderTaskType
   included: Set<string>
   capacity: number
+  reusableDevices?: MountDeviceOption[]
   onClose: () => void
   onAdd: (devices: MountDeviceOption[]) => void
 }) {
+  const [page, setPage] = useState({ pageIndex: 0, pageSize: 25 })
   const [search, setSearch] = useState("")
-  const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 25 })
   const [selected, setSelected] = useState<Map<string, MountDeviceOption>>(() => new Map())
-  const debounced = useDebouncedValue(search.trim(), 250)
+  const term = useDebouncedValue(search.trim(), 250)
   const params = {
-    page: pagination.pageIndex + 1,
-    page_size: pagination.pageSize,
-    search: debounced || undefined,
+    page: page.pageIndex + 1,
+    page_size: page.pageSize,
+    search: term || undefined,
+    task_type: taskType,
   }
   const devices = useQuery({
     queryKey: mountQueries.options("devices", params),
     queryFn: ({ signal }) => mountsService.devices(params, signal),
   })
-  const rows = devices.data?.data.items ?? []
+  const items = devices.data?.data.items ?? []
+  const selection: RowSelectionState = Object.fromEntries(
+    [...selected.keys()].map((id) => [id, true as const]),
+  )
+  const limit = capacity - selected.size
+
+  const reusableAvailable = useMemo(
+    () => reusableDevices.filter((d) => !included.has(d.id) && !selected.has(d.id)),
+    [reusableDevices, included, selected],
+  )
+
+  function toggle(next: RowSelectionState) {
+    setSelected((current) => {
+      const updated = new Map(current)
+      for (const item of items) {
+        if (included.has(item.id)) continue
+        if (next[item.id] && updated.size < capacity) updated.set(item.id, item)
+        if (!next[item.id]) updated.delete(item.id)
+      }
+      return updated
+    })
+  }
+
+  function addReusable() {
+    if (!reusableAvailable.length || capacity <= 0) return
+    onAdd(reusableAvailable.slice(0, capacity))
+    onClose()
+  }
 
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose()
-      }}
-    >
-      <DialogContent className="min-w-0 sm:max-w-4xl">
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="flex max-h-[calc(100svh-2rem)] flex-col sm:max-w-3xl">
         <DialogHeader>
-          <DialogTitle>选择在库设备</DialogTitle>
-          <DialogDescription>支持跨页多选。当前可再添加 {capacity} 台。</DialogDescription>
+          <DialogTitle>选择「{workOrderKinds[taskType]}」目标服务器</DialogTitle>
+          <DialogDescription>
+            翻页保留勾选，最多还可添加 {Math.max(0, capacity)} 台。
+          </DialogDescription>
         </DialogHeader>
-        <DataTable
-          columns={columns}
-          data={rows}
-          getRowId={(row) => row.device_id}
-          loading={devices.isPending}
-          error={devices.error}
-          onRetry={() => void devices.refetch()}
-          serverFiltering
-          serverPagination={{
-            ...pagination,
-            total: devices.data?.data.total ?? 0,
-            onChange: setPagination,
-          }}
-          pageSizeOptions={[25, 50, 100]}
-          viewport={{ mode: "max-height", maxHeight: "min(44svh, 28rem)", stickyHeader: true }}
-          externalSearch={{
-            value: search,
-            onChange: (value) => {
-              setSearch(value)
-              setPagination((previous) => ({ ...previous, pageIndex: 0 }))
-            },
-          }}
-          searchPlaceholder="搜索资产编号、SN、型号或库房"
-          canSelectRow={(row) => !included.has(row.device_id)}
-          rowSelectionDisabledReason={() => "已在本单清单内"}
-          controlledSelection={{
-            value: Object.fromEntries(
-              rows.filter((row) => selected.has(row.device_id)).map((row) => [row.device_id, true]),
-            ),
-            onChange: (chosen) => {
-              const next = new Map(selected)
-              for (const row of rows) {
-                if (chosen[row.device_id] && !included.has(row.device_id))
-                  next.set(row.device_id, row)
-                else next.delete(row.device_id)
-              }
-              if (next.size > capacity) {
-                notify.error("超出工单剩余数量", "请先取消部分设备的选择。")
-                return
-              }
-              setSelected(next)
-            },
-          }}
-          emptyTitle="暂无可上架的在库设备"
-          onRefresh={() => void devices.refetch()}
-          isRefreshing={devices.isFetching}
-        />
+        {reusableAvailable.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-xs">
+            <span>当前工单前置任务已包含 {reusableAvailable.length} 台未加入本任务的设备</span>
+            <Button type="button" size="xs" variant="secondary" onClick={addReusable}>
+              <Repeat />
+              复用本单已有设备（{Math.min(reusableAvailable.length, capacity)}）
+            </Button>
+          </div>
+        )}
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <DataTable
+            columns={columns}
+            data={items}
+            getRowId={(row) => row.id}
+            loading={devices.isPending}
+            error={devices.error}
+            onRetry={() => void devices.refetch()}
+            controlledSelection={{ value: selection, onChange: toggle }}
+            canSelectRow={(row) => !included.has(row.id) && (selected.has(row.id) || limit > 0)}
+            hideViewOptions
+            hideRefresh
+            serverFiltering
+            serverPagination={{ ...page, total: devices.data?.data.total ?? 0, onChange: setPage }}
+            externalSearch={{
+              value: search,
+              onChange: (value) => {
+                setSearch(value)
+                setPage((current) => ({ ...current, pageIndex: 0 }))
+              },
+            }}
+            searchPlaceholder="搜索资产编码、序列号或型号"
+            emptyTitle="没有符合该任务条件的可用服务器"
+          />
+        </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
+          <Button type="button" variant="outline" onClick={onClose}>
             取消
           </Button>
-          <Button disabled={!selected.size} onClick={() => onAdd([...selected.values()])}>
+          <Button
+            type="button"
+            disabled={!selected.size}
+            onClick={() => {
+              onAdd([...selected.values()])
+              onClose()
+            }}
+          >
             添加所选设备（{selected.size}）
           </Button>
         </DialogFooter>

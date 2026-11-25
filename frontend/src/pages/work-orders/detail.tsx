@@ -1,405 +1,924 @@
-import type { RowSelectionState } from "@tanstack/react-table"
-import { useState } from "react"
-import { useNavigate, useParams } from "react-router-dom"
-import { useQuery } from "@tanstack/react-query"
-import { ArrowLeft, ClipboardList } from "lucide-react"
-import { PageHeader } from "@/components/common/page-header"
+import { useMemo, useState } from "react"
+import { Link, useNavigate, useParams } from "react-router-dom"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  AlertTriangle,
+  ArrowLeft,
+  CheckCircle2,
+  Clock,
+  Layers,
+  Play,
+  RotateCcw,
+  ShieldAlert,
+  Trash2,
+  XCircle,
+} from "lucide-react"
 import { useConfirm } from "@/components/common/confirm-dialog"
+import { PageHeader } from "@/components/common/page-header"
+import { QueryErrorState } from "@/components/common/query-error-state"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { getErrorMessage } from "@/lib/api-error"
 import { formatDateTime } from "@/lib/format"
 import { notify } from "@/lib/notify"
 import {
-  executionOutcomes,
   mountsService,
+  mountOutcomes,
   mountStates,
-  offboardSteps,
-  workOrderKinds,
-  type MountAction,
-  type MountChange,
-  type MountDetail,
+  taskStates,
+  type MountFact,
   type MountIssue,
-  type MountOutcome,
-  type MountPlanItem,
+  type MountOrder,
+  type MountOrderDetail,
+  type MountState,
+  type TaskState,
+  type WorkOrderApprovalStep,
+  type WorkOrderCommand,
+  type WorkOrderTask,
+  type WorkOrderTaskPreview,
 } from "@/services/work-orders"
 import { useAuth } from "@/stores/auth-context"
-import { MountDraftEditor, mountIssuesOf } from "./draft-editor"
 import { MountActionHistory, MountFieldHistory } from "./detail-history"
+import { MountDraftEditor, extractWorkOrderIssues } from "./draft-editor"
+import { mountUnitRange } from "./mount-planning"
 import { mountQueries, useMountCommand } from "./mount-query"
-import { MountPlanTable } from "./plan-table"
-import { MountActionDialog, MountExecutionDialog, type MountFormAction } from "./workflow-dialogs"
-import { WorkOptionsSummary } from "./work-plan-fields"
+import {
+  buildExecutionTargets,
+  describeTaskItem,
+  nextOutcomesForTask,
+  taskPluginRegistry,
+} from "./task-registry"
+import {
+  MountActionDialog,
+  MountExecutionDialog,
+  type ExecutionTargetItem,
+  type MountFormAction,
+} from "./workflow-dialogs"
 
-type ActionButton = {
-  action: MountAction
-  label: string
-  permission: string
-  form?: MountFormAction
+function orderStateVariant(
+  state: MountState,
+): "default" | "secondary" | "destructive" | "outline" {
+  if (state === "completed") return "default"
+  if (state === "rejected" || state === "canceled") return "destructive"
+  if (state === "draft") return "outline"
+  return "secondary"
 }
 
-type WorkOrderDialog =
-  | { action: MountFormAction; version: number }
-  | {
-      action: "execution"
-      version: number
-      items: MountPlanItem[]
-      outcomes: readonly MountOutcome[]
-    }
-
-const buttons: Partial<Record<MountDetail["state"], ActionButton[]>> = {
-  draft: [
-    { action: "submit", label: "提交审批", permission: "submit" },
-    { action: "cancel", label: "撤销", permission: "cancel", form: "cancel" },
-  ],
-  submitted: [
-    { action: "approve", label: "批准并预占", permission: "approve", form: "approve" },
-    { action: "reject", label: "驳回", permission: "approve", form: "reject" },
-    { action: "withdraw", label: "撤回修改", permission: "submit" },
-    { action: "cancel", label: "撤销", permission: "cancel", form: "cancel" },
-  ],
-  approved: [
-    { action: "start", label: "开始现场上架", permission: "execute" },
-    { action: "renew", label: "延长预占", permission: "approve", form: "renew" },
-    { action: "cancel", label: "撤销", permission: "cancel", form: "cancel" },
-  ],
-  executing: [
-    { action: "submit-acceptance", label: "提交整单验收", permission: "execute" },
-    { action: "cancel", label: "复原后撤销", permission: "cancel", form: "cancel" },
-  ],
-  acceptance_pending: [
-    { action: "accept", label: "确认验收并归档", permission: "accept" },
-    { action: "return", label: "退回现场执行", permission: "accept", form: "return" },
-  ],
+function taskStateVariant(
+  state: TaskState,
+): "default" | "secondary" | "destructive" | "outline" {
+  if (state === "completed") return "default"
+  if (state === "canceled") return "destructive"
+  if (state === "pending") return "outline"
+  return "secondary"
 }
 
-const confirmMessages: Partial<Record<MountAction, string>> = {
-  accept: "全部设备的预占机位及计划 IP 将转为正式占用，设备转为在役并归档。",
-  start: "开始执行后将保留预占。如需撤销，须登记全部设备的现场复原情况。",
-  "submit-acceptance": "请确认工单中的设备均已完成现场上架和适用的网络核对。",
-  withdraw: "工单将回到草稿，当前设备和规划保留。",
+function approvalStatusLabel(step: WorkOrderApprovalStep) {
+  switch (step.state) {
+    case "approved":
+      return "已通过"
+    case "rejected":
+      return "已驳回"
+    case "skipped":
+      return "已跳过"
+    default:
+      return "待审批"
+  }
 }
 
-const changeConfirmMessages: typeof confirmMessages = {
-  accept: "请核对登记的办理结果，验收通过后归档工单。",
-  start: "开始办理后，设备及本单预占资源将继续锁定。",
-  "submit-acceptance": "请确认所有设备均已登记完成结果。",
-  withdraw: confirmMessages.withdraw,
-}
-
-function nextOffboardStep(outcome: MountOutcome | undefined) {
-  return offboardSteps.find((_, index) =>
-    index === 0 ? !outcome : offboardSteps[index - 1] === outcome,
-  )
-}
-
-function MountDetail({ order, reload }: { order: MountDetail; reload: () => void }) {
+export function MountOrderDetailPage() {
+  const { id = "" } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const { can, user } = useAuth()
+  const queryClient = useQueryClient()
   const confirm = useConfirm()
-  const mutation = useMountCommand()
-  const [tab, setTab] = useState("plan")
-  const [dialog, setDialog] = useState<WorkOrderDialog | null>(null)
-  const [selection, setSelection] = useState<RowSelectionState>({})
-  const [error, setError] = useState("")
-  const [issues, setIssues] = useState<MountIssue[]>([])
-  const [checking, setChecking] = useState(false)
+  const { can } = useAuth()
+  const command = useMountCommand()
 
-  const kind = order.kind ?? "mount"
-  const mounting = kind === "mount"
-  const offboarding = kind === "offboard"
-  const canOperate = mounting || can("work-orders:change")
-  const draftEdit = canOperate && order.state === "draft" && can("work-orders:plan")
-  const executable = canOperate && order.state === "executing" && can("work-orders:execute")
-  const isApplicant = order.applicant_id === user?.id
-  const latestOutcomes = new Map(order.latest_facts.map((fact) => [fact.device_id, fact.outcome]))
-  const selected = order.items.filter((item) => selection[item.device_id])
-  const completion = mounting ? "installed" : offboarding ? "stored" : "verified"
-  const appliedCount = order.latest_facts.filter((fact) => fact.outcome === completion).length
-  const failedCount = order.latest_facts.filter((fact) => fact.outcome === "failed").length
-  const finished = order.state === "completed" || order.state === "canceled"
+  const [tab, setTab] = useState("tasks")
+  const [formDialog, setFormDialog] = useState<{
+    action: MountFormAction
+    taskId?: string
+    taskTitle?: string
+  } | null>(null)
+  const [execDialog, setExecDialog] = useState<{
+    task: WorkOrderTask
+    targets: ExecutionTargetItem[]
+  } | null>(null)
+  const [dialogError, setDialogError] = useState("")
+  const [bannerError, setBannerError] = useState("")
+  const [bannerIssues, setBannerIssues] = useState<MountIssue[]>([])
 
-  function openExecution(items: MountPlanItem[]) {
-    setError("")
-    setIssues([])
-    let outcomes = executionOutcomes(kind)
-    if (offboarding) {
-      const steps = new Set(
-        items.map((item) => nextOffboardStep(latestOutcomes.get(item.device_id))),
-      )
-      const [step] = steps
-      if (steps.size !== 1 || !step) {
-        setError("请选择尚未入库且下一步相同的设备。")
-        return
-      }
-      outcomes = [step]
+  const detailQuery = useQuery({
+    queryKey: mountQueries.detail(id),
+    queryFn: ({ signal }) => mountsService.detail(id, signal),
+    enabled: Boolean(id),
+  })
+
+  const order: MountOrderDetail | undefined = detailQuery.data?.data
+
+  const previewByTask = useMemo(() => {
+    const map = new Map<string, WorkOrderTaskPreview>()
+    for (const tp of order?.preview?.tasks ?? []) {
+      map.set(tp.task_id, tp)
     }
-    setDialog({ action: "execution", version: order.version, items, outcomes })
+    return map
+  }, [order?.preview?.tasks])
+
+  const factsBySubject = useMemo(() => {
+    const map = new Map<string, MountFact>()
+    for (const fact of order?.latest_facts ?? []) {
+      map.set(`${fact.task_id}:${fact.subject_key}`, fact)
+    }
+    return map
+  }, [order?.latest_facts])
+
+  const waveGroups = useMemo(() => {
+    const sorted = [...(order?.tasks ?? [])].sort((a, b) =>
+      a.stage_order !== b.stage_order
+        ? a.stage_order - b.stage_order
+        : a.sequence - b.sequence,
+    )
+    const groups: Array<{ stage: number; tasks: WorkOrderTask[] }> = []
+    for (const task of sorted) {
+      const last = groups[groups.length - 1]
+      if (last && last.stage === task.stage_order) {
+        last.tasks.push(task)
+      } else {
+        groups.push({ stage: task.stage_order, tasks: [task] })
+      }
+    }
+    return groups
+  }, [order?.tasks])
+
+  const canPlan = can("work-orders:plan")
+  const canChange = can("work-orders:change")
+  const canSubmit = can("work-orders:submit")
+  const canApprove = can("work-orders:approve")
+  const canExecute = can("work-orders:execute")
+  const canAccept = can("work-orders:accept")
+  const canCancel = can("work-orders:cancel")
+  const busy = command.isPending
+
+  async function refreshAll() {
+    await queryClient.invalidateQueries({ queryKey: mountQueries.detail(id) })
+    await detailQuery.refetch()
   }
 
-  async function act(action: MountAction, version: number, input: MountChange = {}) {
-    setError("")
-    setIssues([])
+  async function runDirectAction(
+    action: "withdraw" | "start" | "submit-acceptance" | "accept",
+    successMsg: string,
+    confirmOpts?: { title: string; description: string; confirmText: string },
+  ) {
+    if (!order) return
+    setBannerError("")
+    setBannerIssues([])
+    if (confirmOpts) {
+      const ok = await confirm(confirmOpts)
+      if (!ok) return
+    }
     try {
-      await mutation.mutateAsync({
+      await command.mutateAsync({
         id: order.id,
         action,
-        input: { ...input, expected_version: version },
+        input: { expected_version: order.version },
       })
-      setSelection({})
-      notify.success(action === "accept" ? workOrderKinds[kind] + "已验收并归档" : "工单已更新")
+      notify.success(successMsg)
+      await refreshAll()
+    } catch (cause) {
+      const issues = extractWorkOrderIssues(cause)
+      if (issues.length) setBannerIssues(issues)
+      setBannerError(getErrorMessage(cause, "工单操作失败"))
+    }
+  }
+
+  async function handleDialogSubmit(input: WorkOrderCommand): Promise<boolean> {
+    if (!order || !formDialog) return false
+    setDialogError("")
+    setBannerError("")
+    setBannerIssues([])
+    const payload: WorkOrderCommand = {
+      expected_version: order.version,
+      ...input,
+    }
+
+    if (formDialog.action === "cancel-task") {
+      if (!formDialog.taskId) return false
+      try {
+        await command.mutateAsync({
+          id: order.id,
+          action: "cancel-task",
+          taskId: formDialog.taskId,
+          input: payload,
+        })
+        notify.success("子任务已撤销")
+        await refreshAll()
+        return true
+      } catch (cause) {
+        const issues = extractWorkOrderIssues(cause)
+        if (issues.length) setBannerIssues(issues)
+        setDialogError(getErrorMessage(cause, "撤销子任务失败"))
+        return false
+      }
+    }
+
+    try {
+      await command.mutateAsync({
+        id: order.id,
+        action: formDialog.action,
+        input: payload,
+      })
+      const msgMap: Record<Exclude<MountFormAction, "cancel-task">, string> = {
+        approve: "工单已批准并分配资源预占",
+        renew: "资源预占有效期已延长",
+        reject: "工单已驳回",
+        return: "工单已退回现场重检",
+        cancel: "工单已撤销",
+      }
+      notify.success(msgMap[formDialog.action])
+      await refreshAll()
       return true
     } catch (cause) {
-      setError(getErrorMessage(cause, "工单操作失败"))
-      const conflicts = mountIssuesOf(cause)
-      setIssues(conflicts)
-      if (conflicts.length) setTab("plan")
+      const issues = extractWorkOrderIssues(cause)
+      if (issues.length) setBannerIssues(issues)
+      setDialogError(getErrorMessage(cause, "工单操作失败"))
       return false
     }
   }
 
-  async function run(button: ActionButton) {
-    const version = order.version
-    if (button.form) {
-      setError("")
-      setIssues([])
-      if (
-        button.form === "cancel" &&
-        !(await confirm({
-          title: "撤销工单",
-          description: mounting
-            ? "设备、机位和计划 IP 的预占将按工单状态释放。开始现场作业后必须先登记复原事实。"
-            : "撤销会释放本单持有的预占。已执行的更改须先登记复原结果。",
-          confirmText: "继续撤销",
-        }))
-      )
-        return
-      setDialog({ action: button.form, version })
-      return
-    }
-    const description = (mounting ? confirmMessages : changeConfirmMessages)[button.action]
-    if (
-      description &&
-      !(await confirm({
-        title: button.label,
-        description,
-        confirmText: button.label,
-        tone: "default",
-      }))
-    )
-      return
-    await act(button.action, version)
-  }
-
-  async function check() {
-    setChecking(true)
-    setError("")
+  async function handleExecutionSubmit(input: WorkOrderCommand): Promise<boolean> {
+    if (!order) return false
+    setDialogError("")
+    setBannerError("")
+    setBannerIssues([])
     try {
-      const result = await mountsService.preview(order.id)
-      setIssues(result.data)
-      setTab("plan")
-      if (!result.data.length) notify.success("计划检查通过")
+      await command.mutateAsync({
+        id: order.id,
+        action: "execution",
+        input: {
+          expected_version: order.version,
+          ...input,
+        },
+      })
+      notify.success("现场执行结果已登记")
+      await refreshAll()
+      return true
     } catch (cause) {
-      setError(getErrorMessage(cause, "计划检查失败"))
-    } finally {
-      setChecking(false)
+      const issues = extractWorkOrderIssues(cause)
+      if (issues.length) setBannerIssues(issues)
+      setDialogError(getErrorMessage(cause, "登记执行结果失败"))
+      return false
     }
   }
 
-  const actions = (buttons[order.state] ?? [])
-    .filter(
-      ({ action, permission }) =>
-        canOperate &&
-        can("work-orders:" + permission) &&
-        !(draftEdit && action === "submit") &&
-        !(offboarding && action === "cancel" && order.latest_facts.length > 0) &&
-        !(isApplicant && (action === "approve" || action === "reject")),
+  async function startTaskCancel(task: WorkOrderTask) {
+    const ok = await confirm({
+      title: `撤销任务「${task.title}」`,
+      description:
+        "撤销后将释放该任务关联的 U 位/IP/配件预占，并联动撤销同设备在下游波次的任务。是否继续填写撤销原因？",
+      tone: "destructive",
+      confirmText: "继续撤销",
+    })
+    if (!ok) return
+    setDialogError("")
+    setFormDialog({
+      action: "cancel-task",
+      taskId: task.id,
+      taskTitle: task.title,
+    })
+  }
+
+  if (detailQuery.isPending) {
+    return (
+      <div className="flex min-h-64 items-center justify-center gap-2 text-sm text-muted-foreground">
+        <Spinner className="size-4 text-primary" />
+        正在加载工单详情…
+      </div>
     )
-    .map((button) =>
-      !mounting && button.action === "start" ? { ...button, label: "开始办理" } : button,
+  }
+
+  if (detailQuery.isError || !order) {
+    return (
+      <QueryErrorState
+        error={detailQuery.error}
+        label="加载工单失败"
+        onRetry={() => void detailQuery.refetch()}
+      />
     )
+  }
+
+  const editable =
+    (order.state === "draft" || order.state === "rejected") && canPlan
+  const canCancelOrder =
+    (order.state === "approved" || order.state === "executing") && canCancel
+  const totalWaves = waveGroups.length
+
+  const headerActions = (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => navigate("/work-orders")}
+      >
+        <ArrowLeft className="size-3.5" />
+        返回列表
+      </Button>
+
+      {order.state === "submitted" && canSubmit && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={busy}
+          onClick={() =>
+            void runDirectAction("withdraw", "已撤回审批", {
+              title: "撤回工单审批",
+              description: "撤回后工单将回到草稿状态以便重新编辑。",
+              confirmText: "确认撤回",
+            })
+          }
+        >
+          <RotateCcw className="size-3.5" />
+          撤回审批
+        </Button>
+      )}
+
+      {order.state === "submitted" && canApprove && (
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={busy}
+            onClick={() => {
+              setDialogError("")
+              setFormDialog({ action: "reject" })
+            }}
+          >
+            <XCircle className="size-3.5" />
+            驳回
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            disabled={busy}
+            onClick={() => {
+              setDialogError("")
+              setFormDialog({ action: "approve" })
+            }}
+          >
+            <CheckCircle2 className="size-3.5" />
+            批准并预占
+          </Button>
+        </>
+      )}
+
+      {order.state === "approved" && canApprove && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={busy}
+          onClick={() => {
+            setDialogError("")
+            setFormDialog({ action: "renew" })
+          }}
+        >
+          <Clock className="size-3.5" />
+          延长预占
+        </Button>
+      )}
+
+      {order.state === "approved" && canExecute && (
+        <Button
+          type="button"
+          size="sm"
+          disabled={busy}
+          onClick={() =>
+            void runDirectAction("start", "已开始现场执行", {
+              title: "开始现场执行",
+              description: "确认工单进入现场执行阶段，随后可按波次登记任务结果。",
+              confirmText: "开始执行",
+            })
+          }
+        >
+          <Play className="size-3.5" />
+          开始执行
+        </Button>
+      )}
+
+      {order.state === "executing" && canExecute && (
+        <Button
+          type="button"
+          size="sm"
+          disabled={busy}
+          onClick={() =>
+            void runDirectAction("submit-acceptance", "已提交验收", {
+              title: "提交最终验收",
+              description: "提交后工单进入待验收状态，请确认所有有效波次已核验完成。",
+              confirmText: "提交验收",
+            })
+          }
+        >
+          <CheckCircle2 className="size-3.5" />
+          提交验收
+        </Button>
+      )}
+
+      {order.state === "acceptance_pending" && canAccept && (
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={busy}
+            onClick={() => {
+              setDialogError("")
+              setFormDialog({ action: "return" })
+            }}
+          >
+            <RotateCcw className="size-3.5" />
+            退回执行
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            disabled={busy}
+            onClick={() =>
+              void runDirectAction("accept", "工单已验收并归档", {
+                title: "验收并归档工单",
+                description: "确认所有任务与资产事实无误，归档后工单将变为已完成。",
+                confirmText: "验收归档",
+              })
+            }
+          >
+            <CheckCircle2 className="size-3.5" />
+            验收并归档
+          </Button>
+        </>
+      )}
+
+      {canCancelOrder && (
+        <Button
+          type="button"
+          variant="destructive"
+          size="sm"
+          disabled={busy}
+          onClick={() => {
+            setDialogError("")
+            setFormDialog({ action: "cancel" })
+          }}
+        >
+          <Trash2 className="size-3.5" />
+          撤销工单
+        </Button>
+      )}
+    </div>
+  )
 
   return (
-    <div className="min-w-0 space-y-4">
+    <div className="space-y-6">
       <PageHeader
-        title={order.title}
-        icon={ClipboardList}
-        description={[workOrderKinds[kind], order.number, order.applicant_name].join(" · ")}
+        title={`${order.number} · ${order.title}`}
+        icon={Layers}
         badge={
-          <Badge variant={order.state === "completed" ? "secondary" : "outline"}>
-            {mountStates[order.state]}
-          </Badge>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge variant={orderStateVariant(order.state)}>
+              {mountStates[order.state] ?? order.state}
+            </Badge>
+            <Badge variant="outline">
+              {order.tasks.length} 个任务 · {totalWaves} 波次
+            </Badge>
+          </div>
         }
-        actions={
-          <Button size="sm" variant="outline" onClick={() => navigate("/work-orders")}>
-            <ArrowLeft />
-            返回列表
-          </Button>
+        description={
+          order.notes
+            ? `${order.notes} · 版本 v${order.version}`
+            : `版本 v${order.version} · 创建于 ${formatDateTime(order.created_at)}`
         }
+        actions={headerActions}
       />
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-lg border bg-card px-4 py-3 text-sm">
-        <span>
-          <strong>{order.item_count}</strong> 台设备
-        </span>
-        {mounting && (
-          <span>
-            <strong>
-              {new Set(order.items.flatMap((item) => (item.rack_id ? [item.rack_id] : []))).size}
-            </strong>{" "}
-            个机柜
-          </span>
+
+      {/* Order status & reason metadata strip */}
+      <div className="grid grid-cols-12 gap-3 rounded-lg border bg-card p-4 text-xs">
+        <div className="col-span-6 space-y-1 md:col-span-3">
+          <div className="text-muted-foreground">审批流程模板</div>
+          <div className="font-medium text-foreground">
+            {order.workflow_snapshot?.name || "默认标准审批流"}
+          </div>
+        </div>
+        <div className="col-span-6 space-y-1 md:col-span-3">
+          <div className="text-muted-foreground">预占有效期</div>
+          <div className="font-medium text-foreground">
+            {order.reservation_expires_at
+              ? formatDateTime(order.reservation_expires_at)
+              : "未生效"}
+          </div>
+        </div>
+        <div className="col-span-6 space-y-1 md:col-span-3">
+          <div className="text-muted-foreground">开始执行时间</div>
+          <div className="font-medium text-foreground">
+            {order.started_at ? formatDateTime(order.started_at) : "—"}
+          </div>
+        </div>
+        <div className="col-span-6 space-y-1 md:col-span-3">
+          <div className="text-muted-foreground">完成/归档时间</div>
+          <div className="font-medium text-foreground">
+            {order.completed_at ? formatDateTime(order.completed_at) : "—"}
+          </div>
+        </div>
+        {(order.rejected_reason || order.returned_reason || order.cancel_reason) && (
+          <div className="col-span-12 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-destructive">
+            {order.rejected_reason && <div>驳回原因：{order.rejected_reason}</div>}
+            {order.returned_reason && <div>退回原因：{order.returned_reason}</div>}
+            {order.cancel_reason && <div>撤销原因：{order.cancel_reason}</div>}
+          </div>
         )}
-        {order.started_at && (
-          <span>
-            {mounting ? "现场已上架" : offboarding ? "已入库" : "已核对"}{" "}
-            <strong>
-              {appliedCount}/{order.item_count}
-            </strong>
-          </span>
-        )}
-        {failedCount > 0 && <span className="text-destructive">待处理异常 {failedCount} 台</span>}
-        {order.state === "approved" && order.reservation_expires_at && (
-          <span>预占有效期至 {formatDateTime(order.reservation_expires_at)}</span>
-        )}
-        {order.completed_at && <span>归档于 {formatDateTime(order.completed_at)}</span>}
       </div>
-      {!draftEdit && order.notes && (
-        <p className="whitespace-pre-wrap break-words text-sm">{order.notes}</p>
+
+      {!editable && order.preview && order.preview.issues.length > 0 && (
+        <div className="space-y-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200">
+          <div className="flex items-center gap-1.5 font-medium">
+            <ShieldAlert className="size-4 shrink-0" />
+            工单检查提醒（{order.preview.issues.length} 项）
+          </div>
+          <ul className="list-disc space-y-0.5 pl-5">
+            {order.preview.issues.map((issue, idx) => (
+              <li key={idx}>{issue.message}</li>
+            ))}
+          </ul>
+        </div>
       )}
-      {(actions.length > 0 || (!finished && !draftEdit)) && (
-        <div className="flex flex-wrap gap-2">
-          {actions.map((button, index) => (
-            <Button
-              key={button.action}
-              size="sm"
-              variant={index === 0 && button.action !== "cancel" ? "default" : "outline"}
-              disabled={mutation.isPending}
-              onClick={() => void run(button)}
-            >
-              {button.label}
-            </Button>
-          ))}
-          {!finished && !draftEdit && (
-            <Button size="sm" variant="outline" disabled={checking} onClick={() => void check()}>
-              检查计划
-            </Button>
+
+      {(bannerError || bannerIssues.length > 0) && (
+        <div
+          role="alert"
+          className="space-y-1 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive"
+        >
+          {bannerError && <div className="font-medium">{bannerError}</div>}
+          {bannerIssues.length > 0 && (
+            <ul className="list-disc space-y-0.5 pl-5 text-xs">
+              {bannerIssues.map((issue, idx) => (
+                <li key={idx}>{issue.message}</li>
+              ))}
+            </ul>
           )}
         </div>
-      )}
-      {isApplicant && order.state === "submitted" && can("work-orders:approve") && (
-        <p className="text-xs text-muted-foreground">请由另一位具有审批权限的人员处理。</p>
-      )}
-      {!dialog && error && (
-        <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
-          {error}
-          <Button variant="outline" size="sm" onClick={reload}>
-            刷新工单
-          </Button>
-        </div>
-      )}
-      {!dialog && issues.length > 0 && (
-        <p className="text-sm text-destructive" role="status">
-          请查看设备清单中的 {issues.length} 条待处理事项。
-        </p>
       )}
 
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="h-auto flex-wrap">
-          <TabsTrigger value="plan">设备计划</TabsTrigger>
-          {order.started_at && <TabsTrigger value="facts">现场记录</TabsTrigger>}
-          <TabsTrigger value="history">操作历史</TabsTrigger>
+        <TabsList>
+          <TabsTrigger value="tasks">
+            任务波次（{order.tasks.length}）
+          </TabsTrigger>
+          <TabsTrigger value="approvals">
+            审批步骤（{order.approval_steps.length}）
+          </TabsTrigger>
+          <TabsTrigger value="facts">现场记录</TabsTrigger>
+          <TabsTrigger value="actions">操作审计</TabsTrigger>
         </TabsList>
-        <TabsContent value="plan" className="mt-3" keepMounted>
-          {draftEdit ? (
+
+        <TabsContent value="tasks" className="mt-4 space-y-6">
+          {editable ? (
             <MountDraftEditor
-              key={order.id}
               original={order}
-              canSubmit={can("work-orders:submit")}
-              onSaved={reload}
-              onReload={reload}
+              initialDeviceContext={order.device_context}
+              canSubmit={canSubmit}
+              canChange={canChange}
+              onSaved={(saved: MountOrder) => {
+                if (saved.id !== order.id) {
+                  navigate(`/work-orders/${saved.id}`, { replace: true })
+                } else {
+                  void refreshAll()
+                }
+              }}
+              onReload={() => void refreshAll()}
             />
           ) : (
-            <div className="space-y-3">
-              <WorkOptionsSummary options={order.change_options} />
-              <MountPlanTable
-                kind={kind}
-                items={order.items}
-                facts={order.started_at ? order.latest_facts : undefined}
-                issues={issues}
-                busy={mutation.isPending}
-                selection={executable ? selection : undefined}
-                onSelect={executable ? setSelection : undefined}
-                onRecord={executable ? (item) => openExecution([item]) : undefined}
-                actions={
-                  executable ? (
-                    <Button
-                      size="sm"
-                      disabled={!selected.length || mutation.isPending}
-                      onClick={() => openExecution(selected)}
-                    >
-                      批量登记现场结果{selected.length ? "（" + selected.length + "）" : ""}
-                    </Button>
-                  ) : undefined
-                }
-              />
+            <div className="space-y-6">
+              {waveGroups.map((group) => (
+                <section key={group.stage} className="space-y-3">
+                  <div className="flex items-center gap-2 border-b pb-2">
+                    <Badge variant="outline" className="font-mono">
+                      第 {group.stage} 波次
+                    </Badge>
+                    <span className="text-xs text-muted-foreground">
+                      共 {group.tasks.length} 个子任务
+                    </span>
+                  </div>
+
+                  <div className="space-y-4">
+                    {group.tasks.map((task) => {
+                      const plugin = taskPluginRegistry[task.task_type]
+                      const Icon = plugin?.icon ?? Layers
+                      const taskPreview = previewByTask.get(task.id)
+                      const targets = buildExecutionTargets(task, order.device_context)
+                      const isCanceled = task.state === "canceled"
+                      const isLocked = Boolean(taskPreview?.wave_locked)
+                      const canRecordTask =
+                        order.state === "executing" &&
+                        !isCanceled &&
+                        !isLocked &&
+                        canExecute &&
+                        targets.length > 0
+                      const canCancelThisTask =
+                        (order.state === "approved" || order.state === "executing") &&
+                        !isCanceled &&
+                        taskPreview?.can_cancel !== false &&
+                        canCancel
+
+                      return (
+                        <article
+                          key={task.id}
+                          className="space-y-3 rounded-lg border bg-card p-4"
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-2 border-b pb-3">
+                            <div className="space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Badge variant="secondary" className="gap-1">
+                                  <Icon className="size-3.5" />
+                                  {plugin?.label ?? task.task_type}
+                                </Badge>
+                                <h2 className="text-sm font-semibold text-foreground">
+                                  {task.title}
+                                </h2>
+                                <Badge variant={taskStateVariant(task.state)}>
+                                  {taskStates[task.state] ?? task.state}
+                                </Badge>
+                                {taskPreview?.cross_zone_moved && (
+                                  <Badge
+                                    variant="outline"
+                                    className="gap-1 border-amber-500/40 text-amber-700 dark:text-amber-300"
+                                  >
+                                    <AlertTriangle className="size-3" />
+                                    跨区迁移
+                                  </Badge>
+                                )}
+                                {isLocked && !isCanceled && (
+                                  <Badge variant="outline" className="gap-1">
+                                    <Clock className="size-3" />
+                                    等待前置波次
+                                  </Badge>
+                                )}
+                                {!isCanceled && taskPreview?.can_cancel === false && (
+                                  <Badge variant="outline">不可局部撤销</Badge>
+                                )}
+                              </div>
+                              {task.cancel_reason && (
+                                <p className="text-xs text-destructive">
+                                  任务撤销原因：{task.cancel_reason}
+                                </p>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              {canRecordTask && (
+                                <Button
+                                  type="button"
+                                  size="xs"
+                                  variant="outline"
+                                  disabled={busy}
+                                  onClick={() => {
+                                    setDialogError("")
+                                    setExecDialog({ task, targets })
+                                  }}
+                                >
+                                  批量登记
+                                </Button>
+                              )}
+                              {canCancelThisTask && (
+                                <Button
+                                  type="button"
+                                  size="xs"
+                                  variant="destructive"
+                                  disabled={busy}
+                                  onClick={() => void startTaskCancel(task)}
+                                >
+                                  撤销此任务
+                                </Button>
+                              )}
+                            </div>
+                          </div>
+
+                          {taskPreview?.summary_lines &&
+                            taskPreview.summary_lines.length > 0 && (
+                              <ul className="space-y-1 rounded-md bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                                {taskPreview.summary_lines.map((line, i) => (
+                                  <li key={i}>{line}</li>
+                                ))}
+                              </ul>
+                            )}
+
+                          {targets.length > 0 ? (
+                            <div className="divide-y rounded-md border">
+                              {targets.map((target) => {
+                                const latest = factsBySubject.get(
+                                  `${task.id}:${target.subjectKey}`,
+                                )
+                                return (
+                                  <div
+                                    key={target.subjectKey}
+                                    className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
+                                  >
+                                    <div className="min-w-0 space-y-0.5">
+                                      <div className="font-medium text-foreground">
+                                        {target.title}
+                                      </div>
+                                      <div className="text-muted-foreground">
+                                        {describeTaskItem(
+                                          task,
+                                          target.subjectKey,
+                                          order.device_context,
+                                        )}
+                                        {target.rackPath &&
+                                        target.startUnit &&
+                                        target.heightU
+                                          ? ` · ${target.rackPath} ${mountUnitRange(
+                                              target.startUnit,
+                                              target.heightU,
+                                            )}`
+                                          : ""}
+                                      </div>
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      {latest ? (
+                                        <Badge
+                                          variant={
+                                            latest.outcome === "restored"
+                                              ? "outline"
+                                              : "secondary"
+                                          }
+                                        >
+                                          {mountOutcomes[latest.outcome] ??
+                                            latest.outcome}{" "}
+                                          · {formatDateTime(latest.effective_at)}
+                                        </Badge>
+                                      ) : (
+                                        <span className="text-muted-foreground">
+                                          未登记现场结果
+                                        </span>
+                                      )}
+                                      {canRecordTask && (
+                                        <Button
+                                          type="button"
+                                          size="xs"
+                                          variant="outline"
+                                          disabled={busy}
+                                          onClick={() => {
+                                            setDialogError("")
+                                            setExecDialog({
+                                              task,
+                                              targets: [target],
+                                            })
+                                          }}
+                                        >
+                                          登记结果
+                                        </Button>
+                                      )}
+                                    </div>
+                                  </div>
+                                )
+                              })}
+                            </div>
+                          ) : (
+                            <p className="text-xs text-muted-foreground">
+                              此任务暂无目标条目
+                            </p>
+                          )}
+
+                          {taskPreview?.issues && taskPreview.issues.length > 0 && (
+                            <ul className="list-disc space-y-0.5 rounded-md border border-destructive/40 bg-destructive/5 py-2 pl-6 pr-3 text-xs text-destructive">
+                              {taskPreview.issues.map((issue, idx) => (
+                                <li key={idx}>{issue.message}</li>
+                              ))}
+                            </ul>
+                          )}
+                        </article>
+                      )
+                    })}
+                  </div>
+                </section>
+              ))}
             </div>
           )}
         </TabsContent>
-        <TabsContent value="facts" className="mt-3">
-          {tab === "facts" && <MountFieldHistory order={order.id} items={order.items} />}
+
+        <TabsContent value="approvals" className="mt-4">
+          {order.approval_steps.length === 0 ? (
+            <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
+              暂无审批节点记录（通常在提交审批后生成）。
+            </div>
+          ) : (
+            <div className="divide-y rounded-lg border bg-card">
+              {order.approval_steps.map((step) => (
+                <div
+                  key={step.id}
+                  className="flex flex-wrap items-center justify-between gap-2 p-4 text-sm"
+                >
+                  <div className="space-y-0.5">
+                    <div className="font-medium">
+                      步骤 {step.step_order} · {step.step_name}
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      模式：
+                      {step.mode === "all"
+                        ? "会签 (All)"
+                        : step.mode === "any"
+                          ? "或签 (Any)"
+                          : "单签 (Single)"}
+                      {step.approver_roles.length > 0
+                        ? ` · 审批角色：${step.approver_roles.join(", ")}`
+                        : ""}
+                    </div>
+                    {step.comment && (
+                      <div className="text-xs text-muted-foreground">
+                        意见：{step.comment}
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 text-xs">
+                    <Badge
+                      variant={
+                        step.state === "approved"
+                          ? "default"
+                          : step.state === "rejected"
+                            ? "destructive"
+                            : "outline"
+                      }
+                    >
+                      {approvalStatusLabel(step)}
+                    </Badge>
+                    {step.acted_at && (
+                      <span className="text-muted-foreground">
+                        {formatDateTime(step.acted_at)}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </TabsContent>
-        <TabsContent value="history" className="mt-3">
-          {tab === "history" && <MountActionHistory order={order.id} />}
+
+        <TabsContent value="facts" className="mt-4">
+          <MountFieldHistory
+            order={order.id}
+            tasks={order.tasks}
+            deviceContext={order.device_context}
+          />
+        </TabsContent>
+
+        <TabsContent value="actions" className="mt-4">
+          <MountActionHistory order={order.id} />
         </TabsContent>
       </Tabs>
 
-      {dialog?.action === "execution" && (
-        <MountExecutionDialog
-          kind={kind}
-          outcomes={dialog.outcomes}
-          items={dialog.items}
-          busy={mutation.isPending}
-          onClose={() => setDialog(null)}
-          errorMessage={error}
-          onSubmit={(input) => act("execution", dialog.version, input)}
-        />
-      )}
-      {dialog && dialog.action !== "execution" && (
+      {formDialog && (
         <MountActionDialog
-          kind={kind}
-          action={dialog.action}
+          action={formDialog.action}
+          taskTitle={formDialog.taskTitle}
           currentExpiry={order.reservation_expires_at}
-          count={order.item_count}
-          busy={mutation.isPending}
-          onClose={() => setDialog(null)}
-          errorMessage={error}
-          onSubmit={(input) => act(dialog.action, dialog.version, input)}
+          count={order.tasks.filter((t) => t.state !== "canceled").length}
+          busy={busy}
+          errorMessage={dialogError}
+          onClose={() => {
+            setDialogError("")
+            setFormDialog(null)
+          }}
+          onSubmit={handleDialogSubmit}
         />
       )}
+
+      {execDialog && (
+        <MountExecutionDialog
+          taskId={execDialog.task.id}
+          taskType={execDialog.task.task_type}
+          outcomes={nextOutcomesForTask(
+            execDialog.task,
+            execDialog.targets,
+            factsBySubject,
+          )}
+          targets={execDialog.targets}
+          busy={busy}
+          errorMessage={dialogError}
+          onClose={() => {
+            setDialogError("")
+            setExecDialog(null)
+          }}
+          onSubmit={handleExecutionSubmit}
+        />
+      )}
+
+      <div className="text-xs text-muted-foreground">
+        需要参考服务器台账？前往{" "}
+        <Link to="/assets/servers" className="text-primary underline-offset-4 hover:underline">
+          服务器资产台账
+        </Link>
+      </div>
     </div>
   )
 }
 
-export default function MountOrderDetailPage() {
-  const { id = "" } = useParams()
-  const order = useQuery({
-    queryKey: mountQueries.detail(id),
-    queryFn: ({ signal }) => mountsService.detail(id, signal),
-    refetchOnWindowFocus: false,
-  })
-  if (order.isPending) return <p className="text-sm text-muted-foreground">正在读取设备工单…</p>
-  if (!order.data) {
-    return (
-      <div className="space-y-3">
-        <p className="text-sm text-destructive">
-          {getErrorMessage(order.error, "设备工单读取失败")}
-        </p>
-        <Button variant="outline" onClick={() => void order.refetch()}>
-          重新加载
-        </Button>
-      </div>
-    )
-  }
-  return <MountDetail key={id} order={order.data.data} reload={() => void order.refetch()} />
-}
+export default MountOrderDetailPage

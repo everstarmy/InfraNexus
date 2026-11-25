@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"fmt"
 	"net/url"
 	"testing"
 	"time"
@@ -35,29 +36,33 @@ func TestServerWorkOrdersUpdateCurrentLedger(t *testing.T) {
 			"/assets/devices/filter-options?kind="+kind+"&search="+url.QueryEscape(search), f.token, nil)
 		return p.Items
 	}
-	create := func(kind string, opts *domain.WorkOrderOptions, targets ...domain.MountTarget) domain.MountOrder {
+	createTaskOrder := func(title string, tasks ...domain.WorkOrderTaskInput) domain.MountOrder {
 		t.Helper()
 		return receivingOK[domain.MountOrder](t, f.app, "POST", "/work-orders", f.token,
-			domain.MountChange{Kind: kind, Title: "服务器变更", Items: targets, Options: opts})
+			domain.WorkOrderCommand{Title: title, Tasks: tasks})
 	}
-	record := func(o domain.MountOrder, outcome string, network bool, ids ...uuid.UUID) domain.MountOrder {
+	record := func(o domain.MountOrder, taskIdx int, outcome string, network bool, ids ...uuid.UUID) domain.MountOrder {
 		t.Helper()
-		facts := make([]domain.MountFactInput, 0, len(ids))
+		facts := make([]domain.WorkOrderFactInput, 0, len(ids))
+		tid := o.Tasks[taskIdx].ID
 		for _, id := range ids {
-			facts = append(facts, domain.MountFactInput{DeviceID: id, Outcome: outcome,
-				EffectiveAt: time.Now().UTC(), Evidence: "模拟现场核验", NetworkVerified: network})
+			did := id
+			facts = append(facts, domain.WorkOrderFactInput{
+				TaskID: tid, DeviceID: &did, SubjectKey: did.String(), Outcome: outcome,
+				EffectiveAt: time.Now().UTC(), Evidence: "模拟现场核验", NetworkVerified: network,
+			})
 		}
-		return f.transition(t, o, "execution", f.token, domain.MountChange{Facts: facts})
+		return f.transition(t, o, "execution", f.token, domain.WorkOrderCommand{Facts: facts})
 	}
 	approveAndStart := func(o domain.MountOrder) domain.MountOrder {
 		t.Helper()
-		o = f.transition(t, o, "approve", f.approver, domain.MountChange{})
-		return f.transition(t, o, "start", f.token, domain.MountChange{})
+		o = f.transition(t, o, "approve", f.approver, domain.WorkOrderCommand{})
+		return f.transition(t, o, "start", f.token, domain.WorkOrderCommand{})
 	}
 	complete := func(o domain.MountOrder) {
 		t.Helper()
-		o = f.transition(t, o, "submit-acceptance", f.token, domain.MountChange{})
-		o = f.transition(t, o, "accept", f.token, domain.MountChange{})
+		o = f.transition(t, o, "submit-acceptance", f.token, domain.WorkOrderCommand{})
+		o = f.transition(t, o, "accept", f.token, domain.WorkOrderCommand{})
 		if o.State != domain.MountCompleted || f.count(t, "ast_ticket_device_claim", "order_id", o.ID) != 0 {
 			t.Fatalf("work order not completed or still holding device claims: %s", o.State)
 		}
@@ -92,14 +97,20 @@ func TestServerWorkOrdersUpdateCurrentLedger(t *testing.T) {
 	mount := f.createOrder(t, "两台上架", []domain.MountTarget{
 		f.target(0, 0, 1, "10.41.0.10"), f.target(1, 0, 3, "10.41.0.11"),
 	})
-	mount = f.transition(t, mount, "submit", f.token, domain.MountChange{})
-	complete(record(approveAndStart(mount), "installed", true, devices...))
+	mount = f.transition(t, mount, "submit", f.token, domain.WorkOrderCommand{})
+	complete(record(approveAndStart(mount), 0, "installed", true, devices...))
 	list("rack_id="+racks[0].ID.String()+"&room_id="+rooms[0].ID.String()+"&lifecycle_state=in_service", 2)
 
-	ipOrder := create(domain.WorkOrderManagementIP, nil, f.target(0, 0, 1, "10.41.0.20"), f.target(1, 0, 3, "10.41.0.21"))
-	ipOrder = f.transition(t, ipOrder, "submit", f.token, domain.MountChange{})
+	ipOrder := createTaskOrder("调整管理地址", domain.WorkOrderTaskInput{
+		TaskType: domain.TaskDeviceManagementIP, StageOrder: 1, Sequence: 1, Title: "更新主管理 IP",
+		Payload: domain.ManagementIPTaskPayload{Items: []domain.ManagementIPTarget{
+			{DeviceID: devices[0], Addresses: []domain.MountAddressPlan{{SubnetID: f.subnet.ID, Address: "10.41.0.20", Role: "primary_management", Port: "BMC"}}},
+			{DeviceID: devices[1], Addresses: []domain.MountAddressPlan{{SubnetID: f.subnet.ID, Address: "10.41.0.21", Role: "primary_management", Port: "BMC"}}},
+		}},
+	})
+	ipOrder = f.transition(t, ipOrder, "submit", f.token, domain.WorkOrderCommand{})
 	expectCode(t, receivingRequest(t, f.app, "POST", mountPath(ipOrder)+"/approve", f.approver, uuid.NewString(),
-		domain.MountChange{ExpectedVersion: ipOrder.Version}), 403, response.CodePermissionDenied)
+		domain.WorkOrderCommand{ExpectedVersion: ipOrder.Version}), 403, response.CodePermissionDenied)
 	var approvalRole domain.Role
 	if err := f.container.DB.Where("code = ?", "mount-approver").First(&approvalRole).Error; err != nil {
 		t.Fatal(err)
@@ -115,7 +126,7 @@ func TestServerWorkOrdersUpdateCurrentLedger(t *testing.T) {
 	ipOrder = approveAndStart(ipOrder)
 	list("management_ip=10.41.0.10", 1)
 	list("management_ip=10.41.0.20", 0)
-	complete(record(ipOrder, "verified", true, devices...))
+	complete(record(ipOrder, 0, "verified", true, devices...))
 	list("management_ip=10.41.0.10", 0)
 	current := list("management_ip=10.41.0.20", 1)[0]
 	if current.ID != devices[0] || len(current.ManagementIPs) != 1 || current.ManagementIPs[0].Address != "10.41.0.20" {
@@ -128,10 +139,15 @@ func TestServerWorkOrdersUpdateCurrentLedger(t *testing.T) {
 		t.Fatalf("initial current configuration has %d DIMMs", installed.Total)
 	}
 	part := installed.Items[0]
-	config := create(domain.WorkOrderConfiguration, &domain.WorkOrderOptions{Destination: warehouse},
-		domain.MountTarget{DeviceID: devices[0], Parts: []domain.WorkPartChange{{PartID: part.ID, Operation: "remove"}}})
-	config = f.transition(t, config, "submit", f.token, domain.MountChange{})
-	complete(record(approveAndStart(config), "verified", false, devices[0]))
+	config := createTaskOrder("拆除内存", domain.WorkOrderTaskInput{
+		TaskType: domain.TaskDeviceConfiguration, StageOrder: 1, Sequence: 1, Title: "拆下内存",
+		Payload: domain.ConfigurationTaskPayload{
+			Destination: warehouse,
+			Items:       []domain.ConfigurationTarget{{DeviceID: devices[0], Parts: []domain.WorkPartChange{{PartID: part.ID, Operation: "remove"}}}},
+		},
+	})
+	config = f.transition(t, config, "submit", f.token, domain.WorkOrderCommand{})
+	complete(record(approveAndStart(config), 0, "verified", false, devices[0]))
 	current = list("management_ip=10.41.0.20", 1)[0]
 	if len(current.Hardware) != 1 || current.Hardware[0].Quantity != 15 || current.ConfigurationVersion != 2 {
 		t.Fatalf("removed DIMM still appears in current configuration: %+v", current.Hardware)
@@ -147,19 +163,28 @@ func TestServerWorkOrdersUpdateCurrentLedger(t *testing.T) {
 	if stock.Total != 1 || stock.Items[0].ID != part.ID {
 		t.Fatal("removed component missing from stock")
 	}
-	config = create(domain.WorkOrderConfiguration, nil,
-		domain.MountTarget{DeviceID: devices[0], Parts: []domain.WorkPartChange{{PartID: part.ID, Operation: "install"}}})
-	config = f.transition(t, config, "submit", f.token, domain.MountChange{})
-	complete(record(approveAndStart(config), "verified", false, devices[0]))
+	config = createTaskOrder("回装内存", domain.WorkOrderTaskInput{
+		TaskType: domain.TaskDeviceConfiguration, StageOrder: 1, Sequence: 1, Title: "加装内存",
+		Payload: domain.ConfigurationTaskPayload{
+			Items: []domain.ConfigurationTarget{{DeviceID: devices[0], Parts: []domain.WorkPartChange{{PartID: part.ID, Operation: "install"}}}},
+		},
+	})
+	config = f.transition(t, config, "submit", f.token, domain.WorkOrderCommand{})
+	complete(record(approveAndStart(config), 0, "verified", false, devices[0]))
 	if current := list("management_ip=10.41.0.20", 1)[0]; current.ConfigurationVersion != 3 ||
 		len(current.Hardware) != 1 || current.Hardware[0].Quantity != 16 {
 		t.Fatalf("reinstalled part missing from current configuration: %+v", current.Hardware)
 	}
 
-	warranty := create(domain.WorkOrderWarranty, &domain.WorkOrderOptions{Warranty: &domain.WarrantyTerms{Months: 36}},
-		domain.MountTarget{DeviceID: devices[0]}, domain.MountTarget{DeviceID: devices[1]})
-	warranty = f.transition(t, warranty, "submit", f.token, domain.MountChange{})
-	complete(record(approveAndStart(warranty), "verified", false, devices...))
+	warranty := createTaskOrder("批量维保续约", domain.WorkOrderTaskInput{
+		TaskType: domain.TaskDeviceWarranty, StageOrder: 1, Sequence: 1, Title: "更新 36 月维保",
+		Payload: domain.WarrantyTaskPayload{
+			Warranty: &domain.WarrantyTerms{Months: 36},
+			Items:    []domain.WarrantyTarget{{DeviceID: devices[0]}, {DeviceID: devices[1]}},
+		},
+	})
+	warranty = f.transition(t, warranty, "submit", f.token, domain.WorkOrderCommand{})
+	complete(record(approveAndStart(warranty), 0, "verified", false, devices...))
 	for _, row := range list("warranty_months=36&warranty_state=active", 2) {
 		if row.Warranty.Months != 36 || row.Warranty.StartDate == nil || row.Warranty.EndDate == nil {
 			t.Fatalf("warranty term was not applied: %+v", row.Warranty)
@@ -167,21 +192,28 @@ func TestServerWorkOrdersUpdateCurrentLedger(t *testing.T) {
 		list("warranty_end_from="+string(*row.Warranty.EndDate)+"&warranty_end_to="+string(*row.Warranty.EndDate), 2)
 	}
 
-	offboard := create(domain.WorkOrderOffboard, &domain.WorkOrderOptions{Destination: warehouse}, domain.MountTarget{DeviceID: devices[0]})
-	offboard = f.transition(t, offboard, "submit", f.token, domain.MountChange{})
+	offboard := createTaskOrder("下线第一台", domain.WorkOrderTaskInput{
+		TaskType: domain.TaskDeviceOffboard, StageOrder: 1, Sequence: 1, Title: "下线回库",
+		Payload: domain.OffboardTaskPayload{
+			Destination: warehouse,
+			Items:       []domain.OffboardTarget{{DeviceID: devices[0]}},
+		},
+	})
+	offboard = f.transition(t, offboard, "submit", f.token, domain.WorkOrderCommand{})
 	offboard = approveAndStart(offboard)
+	did0 := devices[0]
 	expectCode(t, receivingRequest(t, f.app, "POST", mountPath(offboard)+"/execution", f.token, uuid.NewString(),
-		domain.MountChange{ExpectedVersion: offboard.Version, Facts: []domain.MountFactInput{{
-			DeviceID: devices[0], Outcome: "dismounted", EffectiveAt: time.Now().UTC(), Evidence: "尝试跳过下电和地址回收",
+		domain.WorkOrderCommand{ExpectedVersion: offboard.Version, Facts: []domain.WorkOrderFactInput{{
+			TaskID: offboard.Tasks[0].ID, DeviceID: &did0, SubjectKey: did0.String(), Outcome: "dismounted", EffectiveAt: time.Now().UTC(), Evidence: "尝试跳过下电和地址回收",
 		}}}), 409, response.CodeResourceConflict)
-	offboard = record(offboard, "powered_off", false, devices[0])
+	offboard = record(offboard, 0, "powered_off", false, devices[0])
 	list("management_ip=10.41.0.20", 1)
-	offboard = record(offboard, "ips_released", true, devices[0])
+	offboard = record(offboard, 0, "ips_released", true, devices[0])
 	list("management_ip=10.41.0.20", 0)
 	list("rack_id="+f.racks[0].String(), 2)
-	offboard = record(offboard, "dismounted", false, devices[0])
+	offboard = record(offboard, 0, "dismounted", false, devices[0])
 	list("rack_id="+f.racks[0].String(), 1)
-	complete(record(offboard, "stored", false, devices[0]))
+	complete(record(offboard, 0, "stored", false, devices[0]))
 	stored := list("lifecycle_state=in_stock&warehouse_id="+f.warehouse.ID.String(), 1)[0]
 	if stored.ID != devices[0] || stored.CurrentRackID != nil || len(stored.ManagementIPs) != 0 ||
 		len(stored.Hardware) != 1 || stored.Hardware[0].Quantity != 16 {
@@ -191,5 +223,118 @@ func TestServerWorkOrdersUpdateCurrentLedger(t *testing.T) {
 		"/work-orders/devices/"+devices[0].String()+"/position-history", f.token, nil)
 	if positions.Items[0].State != "released" || positions.Items[0].OrderID != offboard.ID {
 		t.Fatal("missing offboard position history")
+	}
+}
+
+func TestMultiTaskWorkOrderAndPartialCancel(t *testing.T) {
+	f := newMountFixture(t, 2, 2)
+	var center domain.Warehouse
+	if err := f.container.DB.First(&center, "id = ?", f.warehouse.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	// Grant approver work-orders:change so relocate/management_ip orders approve cleanly.
+	var approvalRole domain.Role
+	if err := f.container.DB.Where("code = ?", "mount-approver").First(&approvalRole).Error; err != nil {
+		t.Fatal(err)
+	}
+	grants := []string{"work-orders:change"}
+	for _, route := range domain.MountRoutes() {
+		if route.Permission == "approve" || route.Permission == "read" {
+			grants = append(grants, domain.APIPermissionCode(route.Method, "/api/v1"+route.Path))
+		}
+	}
+	expectCode(t, assignRolePermissions(t, f.app, f.token, approvalRole.ID, permissionIDs(t, f.container, grants...)),
+		200, response.CodeSuccess)
+
+	// Setup a second security zone & room/rack/subnet to test cross-zone Wave 1 relocate + Wave 2 IP + Wave 3 manual.
+	zoneB := managedCreate[domain.SecurityZone](t, f.app, f.token, "/api/v1/ipam/security-zones",
+		map[string]any{"name": "测试核心区", "datacenter_id": center.DatacenterID})
+	subnetB := managedCreate[domain.Subnet](t, f.app, f.token, "/api/v1/ipam/subnets", map[string]any{
+		"name": "核心管理网", "network_scope_id": f.scope.ID, "security_zone_id": zoneB.ID,
+		"cidr": "10.42.0.0/24", "gateway": "10.42.0.1", "usage_type": "bmc", "is_allocatable": true,
+	})
+	rackBPath := "/api/v1/locations/nodes/" + f.racks[1].String()
+	rackB := decode[domain.LocationNode](t, call(t, f.app, "GET", rackBPath, f.token, nil).Data)
+	expectCode(t, call(t, f.app, "PUT", rackBPath+"/security-zone", f.token,
+		map[string]any{"version": rackB.Version, "security_zone_id": zoneB.ID}), 200, response.CodeSuccess)
+
+	// Mount both devices first in rack 0 (Zone A).
+	m := f.createOrder(t, "初始化上架", []domain.MountTarget{
+		f.target(0, 0, 1, "10.41.0.10"),
+		f.target(1, 0, 5, "10.41.0.11"),
+	})
+	m = f.transition(t, m, "submit", f.token, domain.WorkOrderCommand{})
+	m = f.transition(t, m, "approve", f.approver, domain.WorkOrderCommand{})
+	m = f.transition(t, m, "start", f.token, domain.WorkOrderCommand{})
+	now := time.Now().UTC()
+	d0, d1 := f.devices[0].ID, f.devices[1].ID
+	m = f.transition(t, m, "execution", f.token, domain.WorkOrderCommand{Facts: []domain.WorkOrderFactInput{
+		{TaskID: m.Tasks[0].ID, DeviceID: &d0, SubjectKey: d0.String(), Outcome: "installed", NetworkVerified: true, EffectiveAt: now, Evidence: "ok"},
+		{TaskID: m.Tasks[0].ID, DeviceID: &d1, SubjectKey: d1.String(), Outcome: "installed", NetworkVerified: true, EffectiveAt: now, Evidence: "ok"},
+	}})
+	m = f.transition(t, m, "submit-acceptance", f.token, domain.WorkOrderCommand{})
+	f.transition(t, m, "accept", f.token, domain.WorkOrderCommand{})
+
+	// 1. Multi-task cross-zone Wave 1 Relocate (dev 0 -> Rack B U1) + Wave 2 IP (Zone B) + Wave 3 Manual + Wave 1 Relocate (dev 1 overlapping Rack A U5 -> U6).
+	multi := receivingOK[domain.MountOrder](t, f.app, "POST", "/work-orders", f.token, domain.WorkOrderCommand{
+		Title: "多任务跨区迁柜与改IP",
+		Tasks: []domain.WorkOrderTaskInput{
+			{
+				TaskType: domain.TaskDeviceRelocate, StageOrder: 1, Sequence: 1, Title: "Wave1 跨区迁柜",
+				Payload: domain.RelocateTaskPayload{Items: []domain.RelocateTarget{{DeviceID: d0, RackID: f.racks[1], StartUnit: 1}}},
+			},
+			{
+				TaskType: domain.TaskDeviceRelocate, StageOrder: 1, Sequence: 2, Title: "Wave1 同柜叠槽微调",
+				Payload: domain.RelocateTaskPayload{Items: []domain.RelocateTarget{{DeviceID: d1, RackID: f.racks[0], StartUnit: 6}}},
+			},
+			{
+				TaskType: domain.TaskDeviceManagementIP, StageOrder: 2, Sequence: 1, Title: "Wave2 更换管理地址",
+				Payload: domain.ManagementIPTaskPayload{Items: []domain.ManagementIPTarget{{
+					DeviceID:  d0,
+					Addresses: []domain.MountAddressPlan{{SubnetID: subnetB.ID, Address: "10.42.0.10", Role: "primary_management", Port: "BMC"}},
+				}}},
+			},
+			{
+				TaskType: domain.TaskGenericManual, StageOrder: 3, Sequence: 1, Title: "Wave3 上线检查清单",
+				Payload: domain.ManualTaskPayload{Items: []domain.ManualChecklistItem{
+					{ItemKey: "cmdb_sync", Label: "确认监控和 CMDB 标签更新", Required: true},
+				}},
+			},
+		},
+	})
+	multi = f.transition(t, multi, "submit", f.token, domain.WorkOrderCommand{})
+	multi = f.transition(t, multi, "approve", f.approver, domain.WorkOrderCommand{})
+	multi = f.transition(t, multi, "start", f.token, domain.WorkOrderCommand{})
+
+	// Wave gating: attempting Wave 2 IP before Wave 1 finishes must return 409!
+	expectCode(t, receivingRequest(t, f.app, "POST", mountPath(multi)+"/execution", f.token, uuid.NewString(),
+		domain.WorkOrderCommand{ExpectedVersion: multi.Version, Facts: []domain.WorkOrderFactInput{{
+			TaskID: multi.Tasks[2].ID, DeviceID: &d0, SubjectKey: d0.String(), Outcome: "verified", NetworkVerified: true, EffectiveAt: now, Evidence: "提前执行应被拒",
+		}}}), 409, response.CodeResourceConflict)
+
+	// Partial cancel Wave 1 Task 0 (relocate d0): cascades to Wave 2 Task 2 (management_ip d0) while keeping Wave 1 Task 1 (relocate d1) & Wave 3 manual!
+	multi = f.transition(t, multi, "tasks/"+multi.Tasks[0].ID.String()+"/cancel", f.token, domain.WorkOrderCommand{Reason: "第一台暂不跨区迁移"})
+	det := f.detail(t, multi)
+	if det.Tasks[0].State != domain.TaskCanceled || det.Tasks[2].State != domain.TaskCanceled ||
+		det.Tasks[1].State == domain.TaskCanceled || det.Tasks[3].State == domain.TaskCanceled {
+		t.Fatalf("unexpected task states after partial cancel cascade: %+v", det.Tasks)
+	}
+	// Finish remaining Wave 1 relocate (d1 overlapping U5-U6 -> U6-U7) and Wave 3 manual checklist.
+	multi = f.transition(t, multi, "execution", f.token, domain.WorkOrderCommand{Facts: []domain.WorkOrderFactInput{{
+		TaskID: det.Tasks[1].ID, DeviceID: &d1, SubjectKey: d1.String(), Outcome: "relocated", EffectiveAt: now, Evidence: "同柜叠槽偏移完成",
+	}}})
+	multi = f.transition(t, multi, "execution", f.token, domain.WorkOrderCommand{Facts: []domain.WorkOrderFactInput{{
+		TaskID: det.Tasks[3].ID, SubjectKey: "cmdb_sync", Outcome: "completed", EffectiveAt: now, Evidence: "CMDB 已同步",
+	}}})
+	multi = f.transition(t, multi, "submit-acceptance", f.token, domain.WorkOrderCommand{})
+	multi = f.transition(t, multi, "accept", f.token, domain.WorkOrderCommand{})
+	if multi.State != domain.MountCompleted {
+		t.Fatalf("expected multi-task order completed, got %s", multi.State)
+	}
+	// Verify d1 position history recorded BOTH released and in_use events for the single relocate accept!
+	posD1 := receivingOK[response.PageData[domain.MountPositionEvent]](t, f.app, "GET",
+		fmt.Sprintf("/work-orders/devices/%s/position-history", d1), f.token, nil)
+	if posD1.Total < 3 || posD1.Items[0].StartUnit != 6 || posD1.Items[0].State != "in_use" {
+		t.Fatalf("expected dual relocate position history on d1, got %+v", posD1.Items)
 	}
 }

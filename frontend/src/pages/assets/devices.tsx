@@ -78,7 +78,7 @@ import {
   ServerFilterChips,
 } from "./server-filter-chips"
 import {
-  buildWorkOrderPlanItems,
+  buildInitialWorkOrderTasks,
   getWorkOrderAvailability,
   ServerWorkActions,
 } from "./server-work-actions"
@@ -967,13 +967,16 @@ export default function DeviceAssetsPage() {
                 key: `work-order-${kind}`,
                 label: workOrderKinds[kind],
                 icon: <ClipboardList />,
-                onSelect: () =>
-                  navigate("/work-orders/new?kind=" + kind, {
+                onSelect: () => {
+                  const { initialTasks, deviceContext } = buildInitialWorkOrderTasks([item], kind)
+                  navigate("/work-orders/new?task_type=" + kind, {
                     state: {
-                      initialItems: buildWorkOrderPlanItems([item], kind),
+                      initialTasks,
+                      deviceContext,
                       returnTo: listPath + locationSearch,
                     },
-                  }),
+                  })
+                },
               })),
           ]
         },

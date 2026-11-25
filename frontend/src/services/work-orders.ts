@@ -1,60 +1,99 @@
 import { api } from "./api"
+import type { RackUnitView } from "./locations"
 import type { SubnetDTO } from "./ipam"
-import type { RackUnit } from "./locations"
-import { idempotencyHeaders, type AssetLocation } from "./receiving-metadata"
-import type { Warranty } from "./procurement"
+import type { Warranty as WarrantyTerms } from "./procurement"
+import type { AssetLocation as AssetLocationDTO, AssetSpec } from "./receiving-metadata"
 import type { Envelope, PageData } from "./types"
 
-export const mountOrderLimit = 100
+export const mountOrderLimit = 64
 
-export const workOrderKinds = {
-  mount: "设备上架",
-  management_ip: "修改管理地址",
-  configuration: "调整主机配置",
-  warranty: "批量更新维保",
-  offboard: "设备下线",
-} as const
-export type WorkOrderKind = keyof typeof workOrderKinds
+export type MountRole = "primary_management" | "backup_management" | "business" | "heartbeat"
 
-export const offboardSteps = ["powered_off", "ips_released", "dismounted", "stored"] as const
+export const mountRoles: Record<MountRole, string> = {
+  primary_management: "主管理 IP",
+  backup_management: "备管理 IP",
+  business: "业务 IP",
+  heartbeat: "心跳 IP",
+}
 
-export const mountStates = {
+export type WorkOrderTaskType =
+  | "device.mount"
+  | "device.relocate"
+  | "device.management_ip"
+  | "device.configuration"
+  | "device.warranty"
+  | "device.offboard"
+  | "generic.manual"
+
+export type WorkOrderKind = WorkOrderTaskType
+
+export const workOrderKinds: Record<WorkOrderTaskType, string> = {
+  "device.mount": "设备上架",
+  "device.relocate": "调整主机位置",
+  "device.management_ip": "修改管理地址",
+  "device.configuration": "硬件配置变更",
+  "device.warranty": "批量更新维保",
+  "device.offboard": "设备下线",
+  "generic.manual": "通用人工检查",
+}
+
+export type MountState =
+  | "draft"
+  | "submitted"
+  | "approved"
+  | "executing"
+  | "acceptance_pending"
+  | "completed"
+  | "rejected"
+  | "canceled"
+
+export const mountStates: Record<MountState, string> = {
   draft: "草稿",
   submitted: "待审批",
   approved: "已预占",
   executing: "执行中",
   acceptance_pending: "待验收",
-  completed: "已归档",
+  completed: "已完成",
+  rejected: "已驳回",
   canceled: "已撤销",
-} as const
-export type MountState = keyof typeof mountStates
-
-export const mountRoles = {
-  primary_management: "主管理",
-  backup_management: "备用管理",
-  business: "业务",
-  heartbeat: "心跳",
-} as const
-export type MountRole = keyof typeof mountRoles
-
-export const mountOutcomes = {
-  installed: "已上架",
-  failed: "执行异常",
-  restored: "已复原或未实施",
-  verified: "已完成并核验",
-  powered_off: "已确认下电",
-  ips_released: "管理地址已回收",
-  dismounted: "已下架",
-  stored: "已入库",
-} as const
-export type MountOutcome = keyof typeof mountOutcomes
-
-export function executionOutcomes(kind: WorkOrderKind): readonly MountOutcome[] {
-  if (kind === "offboard") return offboardSteps
-  return [kind === "mount" ? "installed" : "verified", "failed", "restored"]
 }
 
-export interface MountAddress {
+export type TaskState = "pending" | "ready" | "executing" | "completed" | "canceled"
+
+export const taskStates: Record<TaskState, string> = {
+  pending: "待前序波次",
+  ready: "可执行",
+  executing: "执行中",
+  completed: "已完成",
+  canceled: "已撤销",
+}
+
+export type MountOutcome =
+  | "installed"
+  | "relocated"
+  | "verified"
+  | "powered_off"
+  | "ips_released"
+  | "dismounted"
+  | "stored"
+  | "completed"
+  | "skipped"
+  | "restored"
+
+export const mountOutcomes: Record<MountOutcome, string> = {
+  installed: "现场安装完成",
+  relocated: "现场迁柜完成",
+  verified: "现场变更核验通过",
+  powered_off: "已断电停机",
+  ips_released: "已释放网络地址",
+  dismounted: "已拆机出柜",
+  stored: "已回库交接",
+  completed: "已完成确认",
+  skipped: "已按非必检跳过",
+  restored: "已恢复原状 / 未实施",
+}
+
+export interface MountAddressPlan {
   subnet_id: string
   subnet_name?: string
   address: string
@@ -64,10 +103,35 @@ export interface MountAddress {
 
 export interface MountTarget {
   device_id: string
-  rack_id: string | null
+  rack_id: string
   start_unit: number
-  addresses: MountAddress[]
-  parts?: WorkPartChange[]
+  height_u?: number
+  addresses?: MountAddressPlan[]
+}
+
+export interface MountTaskPayload {
+  items: MountTarget[]
+}
+
+export interface RelocateTarget {
+  device_id: string
+  rack_id: string
+  start_unit: number
+  height_u?: number
+}
+
+export interface RelocateTaskPayload {
+  items: RelocateTarget[]
+}
+
+export interface ManagementIPTarget {
+  device_id: string
+  addresses?: MountAddressPlan[]
+  release_address_ids?: string[]
+}
+
+export interface ManagementIPTaskPayload {
+  items: ManagementIPTarget[]
 }
 
 export interface WorkPartChange {
@@ -77,212 +141,485 @@ export interface WorkPartChange {
   label?: string
 }
 
-export interface WorkPartOption {
-  id: string
-  name: string
-  internal_code: string
-  serial_number: string | null
-  slot_key?: string
+export interface ConfigurationTarget {
+  device_id: string
+  parts: WorkPartChange[]
 }
 
-export interface WorkOrderOptions {
-  warranty?: Warranty
-  destination?: AssetLocation
+export interface ConfigurationTaskPayload {
+  destination?: AssetLocationDTO
+  items: ConfigurationTarget[]
 }
 
-export interface MountPlanItem extends MountTarget {
+export interface WarrantyTarget {
+  device_id: string
+}
+
+export interface WarrantyTaskPayload {
+  warranty: WarrantyTerms
+  items: WarrantyTarget[]
+}
+
+export interface OffboardTarget {
+  device_id: string
+}
+
+export interface OffboardTaskPayload {
+  destination: AssetLocationDTO
+  items: OffboardTarget[]
+}
+
+export interface ManualChecklistItem {
+  item_key: string
+  label: string
+  description?: string
+  required: boolean
+}
+
+export interface ManualTaskPayload {
+  instructions?: string
+  items: ManualChecklistItem[]
+}
+
+export type TaskPayloadMap = {
+  "device.mount": MountTaskPayload
+  "device.relocate": RelocateTaskPayload
+  "device.management_ip": ManagementIPTaskPayload
+  "device.configuration": ConfigurationTaskPayload
+  "device.warranty": WarrantyTaskPayload
+  "device.offboard": OffboardTaskPayload
+  "generic.manual": ManualTaskPayload
+}
+
+export interface MountPlanItem {
+  device_id: string
   asset_code: string
   serial_number: string
   model_name: string
   source_location: string
-  height_u: number
+  rack_id: string | null
   rack_path: string
-}
-
-export interface MountDeviceOption {
-  device_id: string
-  asset_code: string
-  serial_number: string
-  model_name: string
-  location_path: string
+  start_unit: number
   height_u: number
+  addresses: MountAddressPlan[]
+  release_address_ids?: string[]
+  parts?: WorkPartChange[]
+  current_ips?: WorkDeviceIP[]
 }
 
-export interface MountRackOption {
-  id: string
-  path: string
-  height_u: number
-  security_zone_id: string | null
+export interface TaskTypeDescriptor {
+  task_type: WorkOrderTaskType
+  name: string
+  category: string
+  description: string
+  requires_reservation: boolean
+  allowed_device_states: string[]
+  supported_outcomes: MountOutcome[]
+  default_stage_order: number
+  supports_device_reuse: boolean
 }
 
-export interface MountSummary {
+export interface WorkflowStepDefinition {
+  step_order: number
+  step_name: string
+  mode: "single" | "any" | "all"
+  approver_roles: string[]
+}
+
+export interface WorkflowTemplate {
   id: string
-  kind?: WorkOrderKind
-  version: number
-  number: string
-  title: string
-  notes: string
-  state: MountState
-  item_count: number
-  applicant_id: string
-  applicant_name: string
-  reservation_expires_at: string | null
-  started_at: string | null
-  completed_at: string | null
+  code: string
+  name: string
+  description: string
+  task_types: WorkOrderTaskType[]
+  approval_mode: string
+  approval_steps: WorkflowStepDefinition[]
+  auto_execute: boolean
+  auto_accept: boolean
+  is_builtin: boolean
+  is_enabled: boolean
   created_at: string
   updated_at: string
 }
 
-export interface MountOrder extends MountSummary {
-  items: MountPlanItem[]
-  change_options?: WorkOrderOptions
-}
-
-export interface MountFactInput {
-  device_id: string
-  outcome: MountOutcome
-  effective_at: string
-  evidence: string
-  network_verified: boolean
-}
-
-export interface MountFact extends MountFactInput {
+export interface WorkOrderTask<T = Record<string, unknown>> {
   id: string
-  action_id: string
-  order_version: number
-  recorded_at: string
+  order_id: string
+  task_type: WorkOrderTaskType
+  stage_order: number
+  sequence: number
+  title: string
+  payload: T
+  state: TaskState
+  started_at?: string | null
+  completed_at?: string | null
+  canceled_at?: string | null
+  canceled_by?: string | null
+  cancel_reason?: string
+  created_at: string
+  updated_at: string
 }
 
-export interface MountDetail extends MountOrder {
-  latest_facts: MountFact[]
+export interface WorkOrderTaskInput<T = Record<string, unknown>> {
+  id?: string
+  task_type: WorkOrderTaskType
+  stage_order: number
+  sequence: number
+  title: string
+  payload: T
+}
+
+export interface WorkOrderApprovalStep {
+  id: string
+  order_id: string
+  step_order: number
+  step_name: string
+  mode: string
+  approver_roles: string[]
+  state: string
+  acted_by?: string | null
+  acted_at?: string | null
+  comment?: string
+  created_at: string
+}
+
+export interface MountOrder {
+  id: string
+  number: string
+  order_kind: string
+  title: string
+  notes: string
+  workflow_template_id: string
+  workflow_snapshot?: WorkflowTemplate
+  state: MountState
+  reservation_expires_at?: string | null
+  created_by: string
+  submitted_by?: string | null
+  submitted_at?: string | null
+  approved_by?: string | null
+  approved_at?: string | null
+  started_by?: string | null
+  started_at?: string | null
+  acceptance_submitted_by?: string | null
+  acceptance_submitted_at?: string | null
+  completed_by?: string | null
+  completed_at?: string | null
+  rejected_by?: string | null
+  rejected_at?: string | null
+  rejected_reason?: string
+  returned_reason?: string
+  canceled_by?: string | null
+  canceled_at?: string | null
+  cancel_reason?: string
+  version: number
+  created_at: string
+  updated_at: string
+  tasks: WorkOrderTask[]
 }
 
 export interface MountIssue {
-  device_id: string
+  task_id?: string | null
+  task_type?: WorkOrderTaskType
+  device_id?: string | null
   field: string
+  code: string
   message: string
+}
+
+export interface WorkOrderTaskPreview {
+  task_id: string
+  task_type: WorkOrderTaskType
+  stage_order: number
+  sequence: number
+  title: string
+  state: TaskState
+  item_count: number
+  ready: boolean
+  issues: MountIssue[]
+  summary_lines: string[]
+  wave_locked: boolean
+  can_cancel: boolean
+  cross_zone_moved?: boolean
+}
+
+export interface WorkOrderPreview {
+  ready: boolean
+  issues: MountIssue[]
+  tasks: WorkOrderTaskPreview[]
+}
+
+export interface WorkDeviceIP {
+  allocation_id: string
+  order_id: string
+  task_id: string
+  address_id: string
+  subnet_id: string
+  network_scope_id: string
+  security_zone_id?: string | null
+  ip_integer: number
+  address: string
+  cidr: string
+  vlan_id?: number | null
+  usage_type: string
+  role: MountRole
+  port: string
+}
+
+export interface MountDeviceOption {
+  id: string
+  asset_code: string
+  serial_number: string
+  model_name: string
+  height_u: number
+  lifecycle_state: string
+  custody_path?: string
+  rack_id?: string | null
+  rack_name?: string
+  rack_path?: string
+  start_unit?: number | null
+  security_zone_id?: string | null
+  security_zone_name?: string
+  claimed_by_order_id?: string | null
+  claimed_order_number?: string
+  allocated_ips?: WorkDeviceIP[]
+  warranty?: WarrantyTerms
+  version: number
+  configuration_version?: number
+}
+
+export interface MountRackOption {
+  id: string
+  name: string
+  path: string
+  height_u: number
+  free_units: number
+  security_zone_id?: string | null
+  security_zone_name?: string
+  active: boolean
+}
+
+export interface WorkPartOption {
+  id: string
+  internal_code: string
+  serial_number?: string | null
+  part_model_revision_id: string
+  model_name: string
+  kind: string
+  spec: AssetSpec
+  placement: "stored" | "installed"
+  device_id?: string | null
+  slot_key?: string | null
+  custody_path?: string
+  claimed_by_order_id?: string | null
 }
 
 export interface MountEvent {
   id: string
-  version: number
-  action: string
-  reason: string
-  state: MountState
-  actor_id: string | null
-  actor_name: string
+  order_id: string
+  task_id?: string | null
+  action_type: string
+  actor_id: string
+  from_state: string
+  to_state: string
+  comment?: string
+  created_at: string
+  actor_name?: string
+}
+
+export interface MountFact {
+  id: string
+  order_id: string
+  task_id: string
+  device_id?: string | null
+  subject_key: string
+  outcome: MountOutcome
+  evidence: string
+  network_verified: boolean
+  effective_at: string
+  recorded_by: string
   recorded_at: string
-  request_id: string
+  is_latest: boolean
 }
 
 export interface MountPositionEvent {
   id: string
   order_id: string
+  task_id: string
+  action_id: string
+  device_id: string
+  rack_id: string
   rack_path: string
   start_unit: number
   height_u: number
-  state: "reserved" | "released" | "in_use"
+  state: "reserved" | "in_use" | "released"
+  field_at?: string | null
   effective_at: string
-  field_at: string | null
+  order_number?: string
+  rack_name?: string
+  task_type?: WorkOrderTaskType
+  task_title?: string
+  actor_name?: string
 }
 
 export interface MountIPEvent {
   id: string
   order_id: string
+  task_id: string
+  action_id: string
+  address_id: string
+  subnet_id: string
+  device_id: string
   address: string
   cidr: string
   role: MountRole
   port: string
   from_state: "free" | "reserved" | "in_use"
   to_state: "free" | "reserved" | "in_use"
+  field_at?: string | null
   effective_at: string
-  field_at: string | null
+  order_number?: string
+  task_type?: WorkOrderTaskType
+  task_title?: string
+  actor_name?: string
 }
 
-export type MountAction =
-  | "submit"
-  | "withdraw"
-  | "approve"
-  | "reject"
-  | "renew"
-  | "start"
-  | "execution"
-  | "submit-acceptance"
-  | "return"
-  | "accept"
-  | "cancel"
+export interface MountOrderDetail extends MountOrder {
+  approval_steps: WorkOrderApprovalStep[]
+  actions: MountEvent[]
+  latest_facts: MountFact[]
+  preview: WorkOrderPreview
+  device_context?: Record<string, MountDeviceOption>
+}
 
-export interface MountChange {
-  kind?: WorkOrderKind
-  change_options?: WorkOrderOptions
+export interface WorkOrderFactInput {
+  task_id: string
+  device_id?: string | null
+  subject_key: string
+  outcome: MountOutcome
+  evidence: string
+  network_verified: boolean
+  effective_at: string
+}
+
+export interface WorkOrderCommand {
   expected_version?: number
+  workflow_template_id?: string
   title?: string
   notes?: string
-  items?: MountTarget[]
   reason?: string
-  reservation_expires_at?: string
-  facts?: MountFactInput[]
-}
-
-interface PageParams {
-  page?: number
-  page_size?: number
-  search?: string
+  tasks?: WorkOrderTaskInput[]
+  facts?: WorkOrderFactInput[]
 }
 
 const root = "/work-orders"
 
+function headers(key?: string) {
+  return { "Idempotency-Key": key ?? crypto.randomUUID() }
+}
+
 export const mountsService = {
-  list: (params: PageParams & { state?: MountState }, signal?: AbortSignal) =>
-    api.get(root, { params, signal }) as Promise<Envelope<PageData<MountSummary>>>,
+  taskTypes: (signal?: AbortSignal) =>
+    api.get(root + "/task-types", { signal }) as Promise<Envelope<TaskTypeDescriptor[]>>,
+  workflows: (signal?: AbortSignal) =>
+    api.get(root + "/workflows", { signal }) as Promise<Envelope<WorkflowTemplate[]>>,
+  list: (
+    params?: {
+      page?: number
+      page_size?: number
+      search?: string
+      state?: string
+      task_type?: string
+    },
+    signal?: AbortSignal,
+  ) => api.get(root, { params, signal }) as Promise<Envelope<PageData<MountOrder>>>,
   detail: (id: string, signal?: AbortSignal) =>
-    api.get(root + "/" + id, { signal }) as Promise<Envelope<MountDetail>>,
-  devices: (params: PageParams, signal?: AbortSignal) =>
-    api.get(root + "/options/devices", { params, signal }) as Promise<
-      Envelope<PageData<MountDeviceOption>>
-    >,
-  racks: (params: PageParams, signal?: AbortSignal) =>
-    api.get(root + "/options/racks", { params, signal }) as Promise<
-      Envelope<PageData<MountRackOption>>
-    >,
-  units: (rack: string, signal?: AbortSignal) =>
-    api.get(root + "/options/racks/" + rack + "/units", { signal }) as Promise<
-      Envelope<{ rack_id: string; units: RackUnit[] }>
-    >,
-  subnets: (params: PageParams, signal?: AbortSignal) =>
-    api.get(root + "/options/subnets", { params, signal }) as Promise<
-      Envelope<PageData<SubnetDTO>>
-    >,
-  parts: (device: string | null, params: PageParams, signal?: AbortSignal) =>
-    api.get(root + "/options/parts" + (device ? "/" + device : ""), { params, signal }) as Promise<
-      Envelope<PageData<WorkPartOption>>
-    >,
+    api.get(root + "/" + id, { signal }) as Promise<Envelope<MountOrderDetail>>,
   preview: (id: string, signal?: AbortSignal) =>
-    api.get(root + "/" + id + "/preview", { signal }) as Promise<Envelope<MountIssue[]>>,
-  history: (id: string, params: PageParams, signal?: AbortSignal) =>
+    api.get(root + "/" + id + "/preview", { signal }) as Promise<Envelope<WorkOrderPreview>>,
+  history: (id: string, params?: { page?: number; page_size?: number }, signal?: AbortSignal) =>
     api.get(root + "/" + id + "/history", { params, signal }) as Promise<
       Envelope<PageData<MountEvent>>
     >,
-  facts: (id: string, params: PageParams, signal?: AbortSignal) =>
+  facts: (id: string, params?: { page?: number; page_size?: number }, signal?: AbortSignal) =>
     api.get(root + "/" + id + "/execution", { params, signal }) as Promise<
       Envelope<PageData<MountFact>>
     >,
-  positions: (device: string, params: PageParams, signal?: AbortSignal) =>
+  create: (body: WorkOrderCommand, key?: string) =>
+    api.post(root, body, { headers: headers(key) }) as Promise<Envelope<MountOrder>>,
+  update: (id: string, body: WorkOrderCommand, key?: string) =>
+    api.put(root + "/" + id, body, { headers: headers(key) }) as Promise<Envelope<MountOrder>>,
+  act: (
+    id: string,
+    action:
+      | "submit"
+      | "withdraw"
+      | "approve"
+      | "reject"
+      | "renew"
+      | "start"
+      | "execution"
+      | "submit-acceptance"
+      | "return"
+      | "accept"
+      | "cancel",
+    body: WorkOrderCommand,
+    key?: string,
+  ) =>
+    api.post(root + "/" + id + "/" + action, body, { headers: headers(key) }) as Promise<
+      Envelope<MountOrder>
+    >,
+  cancelTask: (id: string, taskId: string, body: WorkOrderCommand, key?: string) =>
+    api.post(root + "/" + id + "/tasks/" + taskId + "/cancel", body, {
+      headers: headers(key),
+    }) as Promise<Envelope<MountOrder>>,
+  devices: (
+    params?: { page?: number; page_size?: number; search?: string; task_type?: string },
+    signal?: AbortSignal,
+  ) =>
+    api.get(root + "/options/devices", { params, signal }) as Promise<
+      Envelope<PageData<MountDeviceOption>>
+    >,
+  parts: (
+    device?: string,
+    params?: { page?: number; page_size?: number; search?: string },
+    signal?: AbortSignal,
+  ) =>
+    api.get(device ? root + "/options/parts/" + device : root + "/options/parts", {
+      params,
+      signal,
+    }) as Promise<Envelope<PageData<WorkPartOption>>>,
+  racks: (params?: { page?: number; page_size?: number; search?: string }, signal?: AbortSignal) =>
+    api.get(root + "/options/racks", { params, signal }) as Promise<
+      Envelope<PageData<MountRackOption>>
+    >,
+  units: async (rackId: string, signal?: AbortSignal): Promise<Envelope<RackUnitView>> => {
+    const res = (await api.get(root + "/options/racks/" + rackId + "/units", {
+      signal,
+    })) as unknown as Envelope<RackUnitView | RackUnitView["units"]>
+    const normalized = Array.isArray(res.data)
+      ? { rack_id: rackId, units: res.data }
+      : res.data
+    return { ...res, data: normalized }
+  },
+  subnets: (
+    params?: {
+      page?: number
+      page_size?: number
+      search?: string
+      security_zone_id?: string
+      usage_type?: string
+    },
+    signal?: AbortSignal,
+  ) =>
+    api.get(root + "/options/subnets", { params, signal }) as Promise<
+      Envelope<PageData<SubnetDTO>>
+    >,
+  positions: (device: string, params?: { page?: number; page_size?: number }, signal?: AbortSignal) =>
     api.get(root + "/devices/" + device + "/position-history", { params, signal }) as Promise<
       Envelope<PageData<MountPositionEvent>>
     >,
-  ipHistory: (device: string, params: PageParams, signal?: AbortSignal) =>
+  ipHistory: (device: string, params?: { page?: number; page_size?: number }, signal?: AbortSignal) =>
     api.get(root + "/devices/" + device + "/ip-history", { params, signal }) as Promise<
       Envelope<PageData<MountIPEvent>>
-    >,
-  create: (data: MountChange, key: string) =>
-    api.post(root, data, { headers: idempotencyHeaders(key) }) as Promise<Envelope<MountOrder>>,
-  update: (id: string, data: MountChange, key: string) =>
-    api.put(root + "/" + id, data, { headers: idempotencyHeaders(key) }) as Promise<
-      Envelope<MountOrder>
-    >,
-  act: (id: string, action: MountAction, data: MountChange, key: string) =>
-    api.post(root + "/" + id + "/" + action, data, { headers: idempotencyHeaders(key) }) as Promise<
-      Envelope<MountOrder>
     >,
 }

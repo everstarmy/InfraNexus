@@ -1,52 +1,56 @@
+import { ArrowLeft, ClipboardList } from "lucide-react"
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom"
-import { ArrowLeft } from "lucide-react"
 import { PageHeader } from "@/components/common/page-header"
 import { Button } from "@/components/ui/button"
+import type { MountDeviceOption, WorkOrderTaskInput, WorkOrderTaskType } from "@/services/work-orders"
 import { useAuth } from "@/stores/auth-context"
-import { workOrderKinds, type MountPlanItem, type WorkOrderKind } from "@/services/work-orders"
 import { MountDraftEditor } from "./draft-editor"
+import { createBlankTask, taskPluginRegistry } from "./task-registry"
+
+interface LocationState {
+  initialTasks?: WorkOrderTaskInput[]
+  deviceContext?: Record<string, MountDeviceOption>
+  returnTo?: string
+}
 
 export default function NewMountOrderPage() {
   const navigate = useNavigate()
-  const { can } = useAuth()
+  const location = useLocation()
   const [params] = useSearchParams()
-  const { state } = useLocation()
-  const requested = params.get("kind") ?? "mount"
-  const kind = Object.hasOwn(workOrderKinds, requested) ? (requested as WorkOrderKind) : "mount"
-  const initialItems: MountPlanItem[] | undefined = Array.isArray(state?.initialItems)
-    ? state.initialItems
-    : undefined
-  const returnTo =
-    typeof state?.returnTo === "string" && state.returnTo.split("?")[0] === "/assets/servers"
-      ? state.returnTo
-      : "/work-orders"
-  if (kind !== "mount" && !can("work-orders:change"))
-    return <p role="alert">缺少办理服务器变更工单的权限</p>
+  const { can } = useAuth()
+  const state = (location.state as LocationState | null) ?? {}
+  const allowChanges = can("work-orders:change")
+  const rawType = params.get("task_type") as WorkOrderTaskType | null
+  const defaultType: WorkOrderTaskType =
+    rawType && rawType in taskPluginRegistry && (allowChanges || !taskPluginRegistry[rawType].requiresChange)
+      ? rawType
+      : "device.mount"
+
+  const initialTasks = state.initialTasks?.length
+    ? state.initialTasks
+    : [createBlankTask(defaultType, 1)]
+  const backTo = state.returnTo || "/work-orders"
+
   return (
     <div className="min-w-0 space-y-4">
       <PageHeader
-        title={kind === "mount" ? "新建批量上架" : "新建" + workOrderKinds[kind] + "工单"}
+        title="新建设备工单"
+        description="在同一工单内按波次组合上架、迁柜、改 IP、配置变更、更新维保、下线及人工检查任务"
+        icon={ClipboardList}
         actions={
-          <Button size="sm" variant="outline" onClick={() => navigate(returnTo)}>
+          <Button size="sm" variant="outline" onClick={() => navigate(backTo)}>
             <ArrowLeft />
-            {returnTo === "/work-orders" ? "返回工单列表" : "返回服务器列表"}
+            返回
           </Button>
         }
       />
-      {kind !== "mount" && !initialItems?.length ? (
-        <Button variant="outline" onClick={() => navigate("/assets/servers")}>
-          从服务器列表选择设备
-        </Button>
-      ) : (
-        <MountDraftEditor
-          initialKind={kind}
-          initialItems={initialItems}
-          canSubmit={false}
-          onSaved={(order) =>
-            navigate(can("work-orders:read") ? "/work-orders/" + order.id : "/work-orders")
-          }
-        />
-      )}
+      <MountDraftEditor
+        initialTasks={initialTasks}
+        initialDeviceContext={state.deviceContext}
+        canSubmit={can("work-orders:submit")}
+        canChange={allowChanges}
+        onSaved={(order) => navigate("/work-orders/" + order.id, { replace: true })}
+      />
     </div>
   )
 }

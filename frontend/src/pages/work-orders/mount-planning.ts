@@ -21,11 +21,23 @@ export function planRackPositions(
   items: MountPlanItem[],
   selected: ReadonlySet<string>,
   targets: RackPlanTarget[],
+  allowSelfOverlap = false,
 ) {
   const racks = targets.map(({ rack, units, start }) => ({
     rack,
     start,
-    available: new Set(units.filter((unit) => unit.available).map((unit) => unit.unit)),
+    available: new Set(
+      units
+        .filter(
+          (unit) =>
+            unit.available ||
+            (allowSelfOverlap &&
+              unit.state === "in_use" &&
+              Boolean(unit.subject_id) &&
+              selected.has(unit.subject_id!)),
+        )
+        .map((unit) => unit.unit),
+    ),
     assigned: [] as MountPlanItem[],
   }))
   const availability = new Map(racks.map(({ rack, available }) => [rack.id, available]))

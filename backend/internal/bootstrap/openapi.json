@@ -7282,29 +7282,24 @@
             "type": "string",
             "format": "uuid"
           },
-          "version": {
-            "type": "integer",
-            "format": "int64",
-            "minimum": 1
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "updated_at": {
-            "type": "string",
-            "format": "date-time"
-          },
           "number": {
             "type": "string"
           },
+          "order_kind": {
+            "type": "string"
+          },
           "title": {
-            "type": "string",
-            "maxLength": 128
+            "type": "string"
           },
           "notes": {
+            "type": "string"
+          },
+          "workflow_template_id": {
             "type": "string",
-            "maxLength": 2048
+            "format": "uuid"
+          },
+          "workflow_snapshot": {
+            "$ref": "#/components/schemas/WorkflowTemplate"
           },
           "state": {
             "type": "string",
@@ -7315,102 +7310,132 @@
               "executing",
               "acceptance_pending",
               "completed",
+              "rejected",
               "canceled"
             ]
-          },
-          "item_count": {
-            "type": "integer"
-          },
-          "applicant_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "applicant_name": {
-            "type": "string"
           },
           "reservation_expires_at": {
             "type": "string",
             "format": "date-time",
             "nullable": true
           },
-          "started_at": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
+          "version": {
+            "type": "integer",
+            "format": "int64"
           },
-          "completed_at": {
+          "created_at": {
             "type": "string",
-            "format": "date-time",
-            "nullable": true
+            "format": "date-time"
           },
-          "kind": {
+          "updated_at": {
             "type": "string",
-            "enum": [
-              "mount",
-              "management_ip",
-              "configuration",
-              "warranty",
-              "offboard"
-            ]
+            "format": "date-time"
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkOrderTask"
+            }
           }
         },
         "required": [
           "id",
-          "version",
+          "number",
           "title",
           "state",
-          "item_count"
+          "version",
+          "tasks"
         ]
       },
       "MountOrder": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/MountSummary"
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
           },
-          {
-            "type": "object",
-            "properties": {
-              "items": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/MountPlanItem"
-                },
-                "minItems": 1,
-                "maxItems": 100
-              },
-              "change_options": {
-                "$ref": "#/components/schemas/WorkOrderOptions"
-              }
-            },
-            "required": [
-              "items"
+          "number": {
+            "type": "string"
+          },
+          "order_kind": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "workflow_template_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "workflow_snapshot": {
+            "$ref": "#/components/schemas/WorkflowTemplate"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "submitted",
+              "approved",
+              "executing",
+              "acceptance_pending",
+              "completed",
+              "rejected",
+              "canceled"
             ]
+          },
+          "reservation_expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkOrderTask"
+            }
           }
+        },
+        "required": [
+          "id",
+          "number",
+          "title",
+          "state",
+          "version",
+          "tasks"
         ]
       },
       "MountFactInput": {
         "type": "object",
         "properties": {
-          "device_id": {
+          "task_id": {
             "type": "string",
             "format": "uuid"
           },
-          "outcome": {
+          "device_id": {
             "type": "string",
-            "enum": [
-              "installed",
-              "failed",
-              "restored",
-              "verified",
-              "powered_off",
-              "ips_released",
-              "dismounted",
-              "stored"
-            ]
+            "format": "uuid",
+            "nullable": true
           },
-          "effective_at": {
-            "type": "string",
-            "format": "date-time"
+          "subject_key": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
           },
           "evidence": {
             "type": "string",
@@ -7418,12 +7443,15 @@
           },
           "network_verified": {
             "type": "boolean"
+          },
+          "effective_at": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "required": [
-          "device_id",
+          "task_id",
           "outcome",
-          "effective_at",
           "evidence"
         ]
       },
@@ -7443,18 +7471,16 @@
                 "type": "string",
                 "format": "uuid"
               },
-              "action_id": {
+              "recorded_by": {
                 "type": "string",
                 "format": "uuid"
-              },
-              "order_version": {
-                "type": "integer",
-                "format": "int64",
-                "minimum": 1
               },
               "recorded_at": {
                 "type": "string",
                 "format": "date-time"
+              },
+              "is_latest": {
+                "type": "boolean"
               }
             }
           }
@@ -7468,15 +7494,39 @@
           {
             "type": "object",
             "properties": {
+              "approval_steps": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/WorkOrderApprovalStep"
+                }
+              },
+              "actions": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/MountEvent"
+                }
+              },
               "latest_facts": {
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/MountFact"
                 }
+              },
+              "preview": {
+                "$ref": "#/components/schemas/WorkOrderPreview"
+              },
+              "device_context": {
+                "type": "object",
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/MountDeviceOption"
+                }
               }
             },
             "required": [
-              "latest_facts"
+              "approval_steps",
+              "actions",
+              "latest_facts",
+              "preview"
             ]
           }
         ]
@@ -7534,11 +7584,23 @@
       "MountIssue": {
         "type": "object",
         "properties": {
+          "task_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "task_type": {
+            "type": "string"
+          },
           "device_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "nullable": true
           },
           "field": {
+            "type": "string"
+          },
+          "code": {
             "type": "string"
           },
           "message": {
@@ -7546,8 +7608,8 @@
           }
         },
         "required": [
-          "device_id",
           "field",
+          "code",
           "message"
         ]
       },
@@ -7790,6 +7852,367 @@
               }
             }
           }
+        ]
+      },
+      "TaskTypeDescriptor": {
+        "type": "object",
+        "properties": {
+          "task_type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "requires_reservation": {
+            "type": "boolean"
+          },
+          "allowed_device_states": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "supported_outcomes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "default_stage_order": {
+            "type": "integer"
+          },
+          "supports_device_reuse": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "task_type",
+          "name",
+          "category",
+          "requires_reservation"
+        ]
+      },
+      "WorkflowStepDefinition": {
+        "type": "object",
+        "properties": {
+          "step_order": {
+            "type": "integer"
+          },
+          "step_name": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "single",
+              "any",
+              "all"
+            ]
+          },
+          "approver_roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "step_order",
+          "step_name",
+          "mode"
+        ]
+      },
+      "WorkflowTemplate": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "task_types": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "approval_mode": {
+            "type": "string"
+          },
+          "approval_steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkflowStepDefinition"
+            }
+          },
+          "auto_execute": {
+            "type": "boolean"
+          },
+          "auto_accept": {
+            "type": "boolean"
+          },
+          "is_builtin": {
+            "type": "boolean"
+          },
+          "is_enabled": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "WorkOrderTask": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "order_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "task_type": {
+            "type": "string"
+          },
+          "stage_order": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "sequence": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string"
+          },
+          "payload": {
+            "type": "object"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "ready",
+              "executing",
+              "completed",
+              "canceled"
+            ]
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "completed_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "canceled_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "canceled_by": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "cancel_reason": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "order_id",
+          "task_type",
+          "stage_order",
+          "sequence",
+          "payload",
+          "state"
+        ]
+      },
+      "WorkOrderTaskInput": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "task_type": {
+            "type": "string"
+          },
+          "stage_order": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "sequence": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string"
+          },
+          "payload": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "task_type",
+          "payload"
+        ]
+      },
+      "WorkOrderApprovalStep": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "order_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "step_order": {
+            "type": "integer"
+          },
+          "step_name": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "approver_roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "state": {
+            "type": "string"
+          },
+          "acted_by": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "acted_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "comment": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "WorkOrderTaskPreview": {
+        "type": "object",
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "task_type": {
+            "type": "string"
+          },
+          "stage_order": {
+            "type": "integer"
+          },
+          "sequence": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "item_count": {
+            "type": "integer"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MountIssue"
+            }
+          },
+          "summary_lines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "wave_locked": {
+            "type": "boolean"
+          },
+          "can_cancel": {
+            "type": "boolean"
+          },
+          "cross_zone_moved": {
+            "type": "boolean"
+          }
+        }
+      },
+      "WorkOrderPreview": {
+        "type": "object",
+        "properties": {
+          "ready": {
+            "type": "boolean"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MountIssue"
+            }
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkOrderTaskPreview"
+            }
+          }
+        },
+        "required": [
+          "ready",
+          "issues",
+          "tasks"
         ]
       }
     },
@@ -37242,6 +37665,13 @@
                 "canceled"
               ]
             }
+          },
+          {
+            "name": "task_type",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -37413,39 +37843,30 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "workflow_template_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
                   "title": {
                     "type": "string",
-                    "maxLength": 128
+                    "maxLength": 256
                   },
                   "notes": {
                     "type": "string",
-                    "maxLength": 2048
+                    "maxLength": 1024
                   },
-                  "items": {
+                  "tasks": {
                     "type": "array",
                     "items": {
-                      "$ref": "#/components/schemas/MountTarget"
+                      "$ref": "#/components/schemas/WorkOrderTaskInput"
                     },
                     "minItems": 1,
-                    "maxItems": 100
-                  },
-                  "kind": {
-                    "type": "string",
-                    "enum": [
-                      "mount",
-                      "management_ip",
-                      "configuration",
-                      "warranty",
-                      "offboard"
-                    ]
-                  },
-                  "change_options": {
-                    "$ref": "#/components/schemas/WorkOrderOptions"
+                    "maxItems": 64
                   }
                 },
                 "required": [
                   "title",
-                  "items"
+                  "tasks"
                 ]
               }
             }
@@ -37486,6 +37907,13 @@
             "schema": {
               "type": "string",
               "maxLength": 256
+            }
+          },
+          {
+            "name": "task_type",
+            "in": "query",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -37817,6 +38245,13 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "usage_type",
+            "in": "query",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -38333,45 +38768,35 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "workflow_template_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 256
+                  },
+                  "notes": {
+                    "type": "string",
+                    "maxLength": 1024
+                  },
+                  "tasks": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/WorkOrderTaskInput"
+                    },
+                    "minItems": 1,
+                    "maxItems": 64
+                  },
                   "expected_version": {
                     "type": "integer",
                     "format": "int64",
                     "minimum": 1
-                  },
-                  "title": {
-                    "type": "string",
-                    "maxLength": 128
-                  },
-                  "notes": {
-                    "type": "string",
-                    "maxLength": 2048
-                  },
-                  "items": {
-                    "type": "array",
-                    "items": {
-                      "$ref": "#/components/schemas/MountTarget"
-                    },
-                    "minItems": 1,
-                    "maxItems": 100
-                  },
-                  "kind": {
-                    "type": "string",
-                    "enum": [
-                      "mount",
-                      "management_ip",
-                      "configuration",
-                      "warranty",
-                      "offboard"
-                    ]
-                  },
-                  "change_options": {
-                    "$ref": "#/components/schemas/WorkOrderOptions"
                   }
                 },
                 "required": [
-                  "expected_version",
                   "title",
-                  "items"
+                  "tasks"
                 ]
               }
             }
@@ -38780,10 +39205,7 @@
                       "type": "string"
                     },
                     "data": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/MountIssue"
-                      }
+                      "$ref": "#/components/schemas/WorkOrderPreview"
                     },
                     "request_id": {
                       "type": "string"
@@ -40350,6 +40772,275 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/api/v1/work-orders/task-types": {
+      "get": {
+        "tags": [
+          "设备工单"
+        ],
+        "summary": "查询工单任务插件目录",
+        "operationId": "work_order_task_types",
+        "x-required-api-permission": "api:GET:/api/v1/work-orders/task-types",
+        "x-button-permission": "work-orders:read",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 200000
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/TaskTypeDescriptor"
+                      }
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/api/v1/work-orders/workflows": {
+      "get": {
+        "tags": [
+          "设备工单"
+        ],
+        "summary": "查询工单流程模板",
+        "operationId": "work_order_workflows",
+        "x-required-api-permission": "api:GET:/api/v1/work-orders/workflows",
+        "x-button-permission": "work-orders:read",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 200000
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/WorkflowTemplate"
+                      }
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/api/v1/work-orders/{id}/tasks/{taskID}/cancel": {
+      "post": {
+        "tags": [
+          "设备工单"
+        ],
+        "summary": "撤销工单子任务",
+        "operationId": "work_order_cancel_task",
+        "x-required-api-permission": "api:POST:/api/v1/work-orders/:id/tasks/:taskID/cancel",
+        "x-button-permission": "work-orders:cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "taskID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 200000
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/MountOrder"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expected_version": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 1
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 1024
+                  }
+                },
+                "required": [
+                  "reason"
+                ]
+              }
+            }
           }
         }
       }

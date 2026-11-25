@@ -33,6 +33,7 @@ import { mountQueries } from "./mount-query"
 interface PlanDialogProps {
   selected: Set<string>
   items: MountPlanItem[]
+  allowSelfOverlap?: boolean
   onApply: (items: MountPlanItem[]) => void
   onClose: () => void
 }
@@ -44,7 +45,13 @@ type RackChoice = {
   start: string
 }
 
-export function RackPlanDialog({ selected, items, onApply, onClose }: PlanDialogProps) {
+export function RackPlanDialog({
+  selected,
+  items,
+  allowSelfOverlap = false,
+  onApply,
+  onClose,
+}: PlanDialogProps) {
   const groupId = useId()
   const single =
     selected.size === 1 ? items.find((item) => selected.has(item.device_id)) : undefined
@@ -85,7 +92,9 @@ export function RackPlanDialog({ selected, items, onApply, onClose }: PlanDialog
   })
   const targets = rows.flatMap(({ target }) => (target ? [target] : []))
   const plan =
-    targets.length === choices.length ? planRackPositions(items, selected, targets) : null
+    targets.length === choices.length
+      ? planRackPositions(items, selected, targets, allowSelfOverlap)
+      : null
 
   function changeChoice(key: number, update: Partial<RackChoice>) {
     setChoices((current) =>
