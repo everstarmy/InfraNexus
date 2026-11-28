@@ -17,15 +17,17 @@ type mountTaskHandler struct{}
 
 func (mountTaskHandler) Descriptor() domain.TaskTypeDescriptor {
 	return domain.TaskTypeDescriptor{
-		TaskType:            domain.TaskDeviceMount,
-		Name:                "设备上架",
-		Category:            "device_lifecycle",
-		Description:         "为在库机架式服务器规划机柜 U 位及管理/业务 IP，并按预占->上架->验收路径纳管入网",
-		RequiresReservation: true,
-		AllowedDeviceStates: []string{domain.DeviceInStock},
-		SupportedOutcomes:   []string{"installed", "restored"},
-		DefaultStageOrder:   1,
-		SupportsDeviceReuse: true,
+		TaskType:             domain.TaskDeviceMount,
+		Name:                 "设备上架",
+		Category:             "device_lifecycle",
+		Description:          "为在库机架式服务器规划机柜 U 位及管理/业务 IP，并按预占->上架->验收路径纳管入网",
+		RequiresReservation:  true,
+		AllowedDeviceStates:  []string{domain.DeviceInStock},
+		SupportedOutcomes:    []string{"installed", "restored"},
+		DefaultStageOrder:    1,
+		SupportsDeviceReuse:  true,
+		SupportsAutoExecute:  false,
+		DefaultExecutionMode: domain.ExecutionModeManual,
 	}
 }
 
@@ -98,27 +100,28 @@ func (mountTaskHandler) ValidateAndProject(task domain.WorkOrderTask, env *Proje
 			add(&devID, "device_id", "DEVICE_NOT_FOUND", "设备不存在: "+devID.String(), false)
 			continue
 		}
+		label := dp.DisplayLabel()
 		if dp.HasMount {
-			add(&devID, "device_id", "DUPLICATE_MOUNT", dp.AssetCode+" 已在同一工单中安排过上架", false)
+			add(&devID, "device_id", "DUPLICATE_MOUNT", label+" 已在同一工单中安排过上架", false)
 		}
 		if dp.HasOffboard {
-			add(&devID, "device_id", "INCOMPATIBLE_TASKS", dp.AssetCode+" 不能在同一工单同时上架与下线", false)
+			add(&devID, "device_id", "INCOMPATIBLE_TASKS", label+" 不能在同一工单同时上架与下线", false)
 		}
 		if dp.HasRelocate {
-			add(&devID, "device_id", "INCOMPATIBLE_TASKS", dp.AssetCode+" 不能同时规划上架与迁柜", false)
+			add(&devID, "device_id", "INCOMPATIBLE_TASKS", label+" 不能同时规划上架与迁柜", false)
 		}
 		if claim, claimed := env.DeviceClaims[devID]; claimed && claim.OrderID != env.OrderID {
-			add(&devID, "device_id", "DEVICE_CLAIMED", dp.AssetCode+" 已被其他在途工单占用", true)
+			add(&devID, "device_id", "DEVICE_CLAIMED", label+" 已被其他在途工单占用", true)
 		}
 		validState := dp.LifecycleState == domain.DeviceInStock || (reserved && dp.LifecycleState == domain.DevicePreMount && env.DeviceClaims[devID].OrderID == env.OrderID)
 		if !validState {
-			add(&devID, "lifecycle_state", "INVALID_LIFECYCLE", dp.AssetCode+" 当前状态不是在库待上架", false)
+			add(&devID, "lifecycle_state", "INVALID_LIFECYCLE", label+" 当前状态不是在库待上架", false)
 		}
 		if dp.HeightU < 1 || dp.HeightU > 100 {
-			add(&devID, "height_u", "INVALID_PHYSICAL_SPEC", dp.AssetCode+" 缺少有效机架高度 (U)", false)
+			add(&devID, "height_u", "INVALID_PHYSICAL_SPEC", label+" 缺少有效机架高度 (U)", false)
 		}
 
-		rack, rackOK := validateRackSlots(task, devID, dp.AssetCode, dp.HeightU, item.RackID, item.StartUnit, false, env, proj, reserved, add)
+		rack, rackOK := validateRackSlots(task, devID, label, dp.HeightU, item.RackID, item.StartUnit, false, env, proj, reserved, add)
 		var zoneID *uuid.UUID
 		rackPath := ""
 		if rackOK {
@@ -128,7 +131,7 @@ func (mountTaskHandler) ValidateAndProject(task domain.WorkOrderTask, env *Proje
 				proj.ReservedUnits[RackUnitKey{RackID: item.RackID, Unit: u}] = task.ID
 			}
 		}
-		plannedIPs := validatePlannedAddresses(task, devID, dp.AssetCode, item.Addresses, zoneID, env, proj, reserved, add)
+		plannedIPs := validatePlannedAddresses(task, devID, label, item.Addresses, zoneID, env, proj, reserved, add)
 
 		dp.HasMount = true
 		dp.MountStage = task.StageOrder
@@ -143,7 +146,7 @@ func (mountTaskHandler) ValidateAndProject(task domain.WorkOrderTask, env *Proje
 		dp.ActiveIPs = append(dp.ActiveIPs, plannedIPs...)
 
 		if rackOK {
-			summary = append(summary, fmt.Sprintf("%s → %s (U%d–U%d, %d IP)", dp.AssetCode, rack.Name, item.StartUnit, item.StartUnit+dp.HeightU-1, len(item.Addresses)))
+			summary = append(summary, fmt.Sprintf("%s → %s (U%d–U%d, %d IP)", label, rack.Name, item.StartUnit, item.StartUnit+dp.HeightU-1, len(item.Addresses)))
 		}
 	}
 	return domain.WorkOrderTaskPreview{
@@ -364,15 +367,17 @@ type relocateTaskHandler struct{}
 
 func (relocateTaskHandler) Descriptor() domain.TaskTypeDescriptor {
 	return domain.TaskTypeDescriptor{
-		TaskType:            domain.TaskDeviceRelocate,
-		Name:                "调整主机位置",
-		Category:            "device_lifecycle",
-		Description:         "调整在服服务器所属机柜或 U 位，支持同柜叠槽偏移与跨安全区迁移校验",
-		RequiresReservation: true,
-		AllowedDeviceStates: []string{domain.DeviceInService},
-		SupportedOutcomes:   []string{"relocated", "restored"},
-		DefaultStageOrder:   1,
-		SupportsDeviceReuse: true,
+		TaskType:             domain.TaskDeviceRelocate,
+		Name:                 "调整主机位置",
+		Category:             "device_lifecycle",
+		Description:          "调整在服服务器所属机柜或 U 位，支持同柜叠槽偏移与跨安全区迁移校验",
+		RequiresReservation:  true,
+		AllowedDeviceStates:  []string{domain.DeviceInService},
+		SupportedOutcomes:    []string{"relocated", "restored"},
+		DefaultStageOrder:    1,
+		SupportsDeviceReuse:  true,
+		SupportsAutoExecute:  false,
+		DefaultExecutionMode: domain.ExecutionModeManual,
 	}
 }
 
@@ -443,27 +448,28 @@ func (relocateTaskHandler) ValidateAndProject(task domain.WorkOrderTask, env *Pr
 			add(&devID, "device_id", "DEVICE_NOT_FOUND", "设备不存在: "+devID.String(), false)
 			continue
 		}
+		label := dp.DisplayLabel()
 		if dp.HasRelocate {
-			add(&devID, "device_id", "DUPLICATE_RELOCATE", dp.AssetCode+" 在同一工单中不能安排多次位置调整", false)
+			add(&devID, "device_id", "DUPLICATE_RELOCATE", label+" 在同一工单中不能安排多次位置调整", false)
 		}
 		if dp.HasMount {
-			add(&devID, "device_id", "INCOMPATIBLE_TASKS", dp.AssetCode+" 新上架工单请直接在目标机位上架，无需同时迁柜", false)
+			add(&devID, "device_id", "INCOMPATIBLE_TASKS", label+" 新上架工单请直接在目标机位上架，无需同时迁柜", false)
 		}
 		if dp.HasOffboard {
-			add(&devID, "device_id", "INCOMPATIBLE_TASKS", dp.AssetCode+" 不能同时调整位置与下线", false)
+			add(&devID, "device_id", "INCOMPATIBLE_TASKS", label+" 不能同时调整位置与下线", false)
 		}
 		if claim, claimed := env.DeviceClaims[devID]; claimed && claim.OrderID != env.OrderID {
-			add(&devID, "device_id", "DEVICE_CLAIMED", dp.AssetCode+" 已被其他在途工单占用", true)
+			add(&devID, "device_id", "DEVICE_CLAIMED", label+" 已被其他在途工单占用", true)
 		}
 		if dp.LifecycleState != domain.DeviceInService || dp.RackID == nil || dp.StartUnit == nil {
-			add(&devID, "lifecycle_state", "INVALID_LIFECYCLE", dp.AssetCode+" 仅在服已上架设备支持调整位置", false)
+			add(&devID, "lifecycle_state", "INVALID_LIFECYCLE", label+" 仅在服已上架设备支持调整位置", false)
 			continue
 		}
 		if *dp.RackID == item.RackID && *dp.StartUnit == item.StartUnit {
-			add(&devID, "start_unit", "SAME_POSITION", dp.AssetCode+" 目标机柜与 U 位与当前相同", false)
+			add(&devID, "start_unit", "SAME_POSITION", label+" 目标机柜与 U 位与当前相同", false)
 		}
 
-		rack, rackOK := validateRackSlots(task, devID, dp.AssetCode, dp.HeightU, item.RackID, item.StartUnit, true, env, proj, reserved, add)
+		rack, rackOK := validateRackSlots(task, devID, label, dp.HeightU, item.RackID, item.StartUnit, true, env, proj, reserved, add)
 		crossZone := false
 		if rackOK {
 			newZone := rack.SecurityZoneID
@@ -472,7 +478,7 @@ func (relocateTaskHandler) ValidateAndProject(task domain.WorkOrderTask, env *Pr
 				anyCrossZone = true
 				for _, ip := range dp.ActiveIPs {
 					if !isMountManagement(ip.Role) {
-						add(&devID, "cross_zone", "CROSS_ZONE_NON_MGMT_IP", dp.AssetCode+" 跨安全区迁移前须无在用业务或心跳 IP ("+ip.Address+")", false)
+						add(&devID, "cross_zone", "CROSS_ZONE_NON_MGMT_IP", label+" 跨安全区迁移前须无在用业务或心跳 IP ("+ip.Address+")", false)
 					} else if sameUUIDPtr(ip.SecurityZoneID, dp.SecurityZoneID) {
 						dp.PendingOldZoneIPs[ip.AddressID] = ip
 					}
@@ -503,7 +509,7 @@ func (relocateTaskHandler) ValidateAndProject(task domain.WorkOrderTask, env *Pr
 			if crossZone {
 				suffix = " [跨安全区]"
 			}
-			summary = append(summary, fmt.Sprintf("%s: %s → %s U%d–U%d%s", dp.AssetCode, oldPath, rack.Name, item.StartUnit, item.StartUnit+dp.HeightU-1, suffix))
+			summary = append(summary, fmt.Sprintf("%s: %s → %s U%d–U%d%s", label, oldPath, rack.Name, item.StartUnit, item.StartUnit+dp.HeightU-1, suffix))
 		}
 	}
 	return domain.WorkOrderTaskPreview{
@@ -674,15 +680,17 @@ type managementIPTaskHandler struct{}
 
 func (managementIPTaskHandler) Descriptor() domain.TaskTypeDescriptor {
 	return domain.TaskTypeDescriptor{
-		TaskType:            domain.TaskDeviceManagementIP,
-		Name:                "修改管理地址",
-		Category:            "device_network",
-		Description:         "为在服设备（或前置上架/迁柜后的波次设备）分配、替换或释放管理及扩展网络地址",
-		RequiresReservation: true,
-		AllowedDeviceStates: []string{domain.DeviceInService},
-		SupportedOutcomes:   []string{"verified", "restored"},
-		DefaultStageOrder:   2,
-		SupportsDeviceReuse: true,
+		TaskType:             domain.TaskDeviceManagementIP,
+		Name:                 "修改管理地址",
+		Category:             "device_network",
+		Description:          "为在服设备（或前置上架/迁柜后的波次设备）分配、替换或释放管理及扩展网络地址",
+		RequiresReservation:  true,
+		AllowedDeviceStates:  []string{domain.DeviceInService},
+		SupportedOutcomes:    []string{"verified", "restored"},
+		DefaultStageOrder:    2,
+		SupportsDeviceReuse:  true,
+		SupportsAutoExecute:  false,
+		DefaultExecutionMode: domain.ExecutionModeManual,
 	}
 }
 
@@ -757,20 +765,21 @@ func (managementIPTaskHandler) ValidateAndProject(task domain.WorkOrderTask, env
 			add(&devID, "device_id", "DEVICE_NOT_FOUND", "设备不存在: "+devID.String(), false)
 			continue
 		}
+		label := dp.DisplayLabel()
 		if dp.HasOffboard {
-			add(&devID, "device_id", "INCOMPATIBLE_TASKS", dp.AssetCode+" 已规划下线，不可修改管理地址", false)
+			add(&devID, "device_id", "INCOMPATIBLE_TASKS", label+" 已规划下线，不可修改管理地址", false)
 		}
 		if dp.HasMount && task.StageOrder <= dp.MountStage {
-			add(&devID, "stage_order", "WAVE_ORDER_VIOLATION", dp.AssetCode+" 的管理地址调整必须在设备上架之后的波次执行", false)
+			add(&devID, "stage_order", "WAVE_ORDER_VIOLATION", label+" 的管理地址调整必须在设备上架之后的波次执行", false)
 		}
 		if dp.HasRelocate && task.StageOrder <= dp.RelocateStage {
-			add(&devID, "stage_order", "WAVE_ORDER_VIOLATION", dp.AssetCode+" 的管理地址调整必须在位置调整之后的波次执行", false)
+			add(&devID, "stage_order", "WAVE_ORDER_VIOLATION", label+" 的管理地址调整必须在位置调整之后的波次执行", false)
 		}
 		if claim, claimed := env.DeviceClaims[devID]; claimed && claim.OrderID != env.OrderID {
-			add(&devID, "device_id", "DEVICE_CLAIMED", dp.AssetCode+" 已被其他在途工单占用", true)
+			add(&devID, "device_id", "DEVICE_CLAIMED", label+" 已被其他在途工单占用", true)
 		}
 		if dp.LifecycleState != domain.DeviceInService || dp.RackID == nil {
-			add(&devID, "lifecycle_state", "INVALID_LIFECYCLE", dp.AssetCode+" 需要处于已上架在服状态才能调整地址", false)
+			add(&devID, "lifecycle_state", "INVALID_LIFECYCLE", label+" 需要处于已上架在服状态才能调整地址", false)
 			continue
 		}
 
@@ -781,23 +790,25 @@ func (managementIPTaskHandler) ValidateAndProject(task domain.WorkOrderTask, env
 		releaseSet := make(map[uuid.UUID]bool)
 		for _, relID := range item.ReleaseAddressIDs {
 			if _, ok := activeByID[relID]; !ok {
-				add(&devID, "release_address_ids", "INVALID_RELEASE_IP", dp.AssetCode+" 待释放 IP 不在当前生效地址列表中", false)
+				add(&devID, "release_address_ids", "INVALID_RELEASE_IP", label+" 待释放 IP 不在当前生效地址列表中", false)
 			}
 			releaseSet[relID] = true
 		}
 		plannedRoles := make(map[string]bool)
+		plannedAddrs := make(map[string]bool, len(item.Addresses))
 		for _, p := range item.Addresses {
+			plannedAddrs[p.SubnetID.String()+"|"+p.Address] = true
 			if isMountManagement(p.Role) {
 				plannedRoles[p.Role] = true
 			}
 		}
 		for _, ip := range dp.ActiveIPs {
-			if plannedRoles[ip.Role] {
+			if plannedRoles[ip.Role] && !plannedAddrs[ip.SubnetID.String()+"|"+ip.Address] {
 				releaseSet[ip.AddressID] = true
 			}
 		}
 
-		plannedIPs := validatePlannedAddresses(task, devID, dp.AssetCode, item.Addresses, dp.SecurityZoneID, env, proj, reserved, add)
+		plannedIPs := validatePlannedAddresses(task, devID, label, item.Addresses, dp.SecurityZoneID, env, proj, reserved, add)
 		remaining := make([]ProjectedIP, 0, len(dp.ActiveIPs)+len(plannedIPs))
 		for _, ip := range dp.ActiveIPs {
 			if releaseSet[ip.AddressID] {
@@ -809,7 +820,7 @@ func (managementIPTaskHandler) ValidateAndProject(task domain.WorkOrderTask, env
 		}
 		dp.ActiveIPs = append(remaining, plannedIPs...)
 		dp.IPStages = append(dp.IPStages, task.StageOrder)
-		summary = append(summary, fmt.Sprintf("%s: 新配 %d 个 / 释放 %d 个 IP", dp.AssetCode, len(item.Addresses), len(releaseSet)))
+		summary = append(summary, fmt.Sprintf("%s: 新配 %d 个 / 释放 %d 个 IP", label, len(item.Addresses), len(releaseSet)))
 	}
 	return domain.WorkOrderTaskPreview{
 		TaskID: task.ID, TaskType: task.TaskType, StageOrder: task.StageOrder, Sequence: task.Sequence,

@@ -10,6 +10,7 @@ import {
 } from "lucide-react"
 import type {
   ConfigurationTaskPayload,
+  ExecutionMode,
   ManualTaskPayload,
   ManagementIPTaskPayload,
   MountDeviceOption,
@@ -25,8 +26,20 @@ import type {
   WorkOrderTaskType,
 } from "@/services/work-orders"
 import { workOrderKinds } from "@/services/work-orders"
+import { hardwareSummary } from "@/pages/assets/hardware-summary"
 import type { ExecutionTargetItem } from "./workflow-dialogs"
+import { formatDeviceHeadline } from "./device-identity"
 import { mountUnitRange } from "./mount-planning"
+
+export const taskCreatorGuides: Record<WorkOrderTaskType, string> = {
+  "device.mount": "① 按库房/型号挑选在库服务器 → ② 勾选设备点击「排 U 位」 → ③ 点击「分配 IP」规划管理地址",
+  "device.relocate": "① 按机柜/安全域筛选在服服务器 → ② 勾选设备点击「排 U 位」设定迁入目标机柜与起始 U 位",
+  "device.management_ip": "① 查找目标在服服务器 → ② 勾选设备点击「分配 IP」分配新地址，并勾选需释放的旧地址",
+  "device.configuration": "① 选择在库或在服服务器 → ② 点击单台右侧「组件」设定安装/拆除配件（若有拆件需选回库库房）",
+  "device.warranty": "① 设定统一维保月数与服务商 → ② 批量选择需更新维保的服务器（默认批准后由系统自动完成）",
+  "device.offboard": "① 选择退网回库的目标库房/库位 → ② 选择需下线的在服服务器（执行时按断电→释IP→拆机→回库推进）",
+  "generic.manual": "自定义现场核验指引与检查项清单，执行人将逐条确认登记结果",
+}
 
 export interface TaskPluginConfig {
   type: WorkOrderTaskType
@@ -37,6 +50,8 @@ export interface TaskPluginConfig {
   requiresChange: boolean
   outcomes: MountOutcome[]
   supportsDeviceSelection: boolean
+  supportsAutoExecute: boolean
+  defaultExecutionMode: ExecutionMode
 }
 
 export const taskPluginRegistry: Record<WorkOrderTaskType, TaskPluginConfig> = {
@@ -49,6 +64,8 @@ export const taskPluginRegistry: Record<WorkOrderTaskType, TaskPluginConfig> = {
     requiresChange: false,
     outcomes: ["installed", "restored"],
     supportsDeviceSelection: true,
+    supportsAutoExecute: false,
+    defaultExecutionMode: "manual",
   },
   "device.relocate": {
     type: "device.relocate",
@@ -59,6 +76,8 @@ export const taskPluginRegistry: Record<WorkOrderTaskType, TaskPluginConfig> = {
     requiresChange: true,
     outcomes: ["relocated", "restored"],
     supportsDeviceSelection: true,
+    supportsAutoExecute: false,
+    defaultExecutionMode: "manual",
   },
   "device.management_ip": {
     type: "device.management_ip",
@@ -69,6 +88,8 @@ export const taskPluginRegistry: Record<WorkOrderTaskType, TaskPluginConfig> = {
     requiresChange: true,
     outcomes: ["verified", "restored"],
     supportsDeviceSelection: true,
+    supportsAutoExecute: false,
+    defaultExecutionMode: "manual",
   },
   "device.configuration": {
     type: "device.configuration",
@@ -79,6 +100,8 @@ export const taskPluginRegistry: Record<WorkOrderTaskType, TaskPluginConfig> = {
     requiresChange: true,
     outcomes: ["verified", "restored"],
     supportsDeviceSelection: true,
+    supportsAutoExecute: false,
+    defaultExecutionMode: "manual",
   },
   "device.warranty": {
     type: "device.warranty",
@@ -89,6 +112,8 @@ export const taskPluginRegistry: Record<WorkOrderTaskType, TaskPluginConfig> = {
     requiresChange: true,
     outcomes: ["verified", "restored"],
     supportsDeviceSelection: true,
+    supportsAutoExecute: true,
+    defaultExecutionMode: "auto",
   },
   "device.offboard": {
     type: "device.offboard",
@@ -99,6 +124,8 @@ export const taskPluginRegistry: Record<WorkOrderTaskType, TaskPluginConfig> = {
     requiresChange: true,
     outcomes: ["powered_off", "ips_released", "dismounted", "stored"],
     supportsDeviceSelection: true,
+    supportsAutoExecute: false,
+    defaultExecutionMode: "manual",
   },
   "generic.manual": {
     type: "generic.manual",
@@ -109,10 +136,37 @@ export const taskPluginRegistry: Record<WorkOrderTaskType, TaskPluginConfig> = {
     requiresChange: false,
     outcomes: ["completed", "skipped", "restored"],
     supportsDeviceSelection: false,
+    supportsAutoExecute: false,
+    defaultExecutionMode: "manual",
   },
 }
 
 export const orderedTaskTypes = Object.keys(taskPluginRegistry) as WorkOrderTaskType[]
+
+const uuidZeroFields = new Set([
+  "device_id",
+  "rack_id",
+  "subnet_id",
+  "warehouse_id",
+  "part_id",
+])
+
+export function sanitizeTaskPayloadUUIDs(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map((item) => sanitizeTaskPayloadUUIDs(item))
+  }
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (uuidZeroFields.has(k) && v === "") {
+        continue
+      }
+      out[k] = sanitizeTaskPayloadUUIDs(v)
+    }
+    return out
+  }
+  return value
+}
 
 export function createBlankTask(
   taskType: WorkOrderTaskType,
@@ -122,6 +176,7 @@ export function createBlankTask(
   const cfg = taskPluginRegistry[taskType]
   const id = crypto.randomUUID()
   const stage = stageOrder ?? cfg.defaultStage
+  const execMode = cfg.defaultExecutionMode
   switch (taskType) {
     case "device.mount":
       return {
@@ -130,6 +185,7 @@ export function createBlankTask(
         stage_order: stage,
         sequence,
         title: cfg.label,
+        execution_mode: execMode,
         payload: { items: [] } satisfies MountTaskPayload,
       }
     case "device.relocate":
@@ -139,6 +195,7 @@ export function createBlankTask(
         stage_order: stage,
         sequence,
         title: cfg.label,
+        execution_mode: execMode,
         payload: { items: [] } satisfies RelocateTaskPayload,
       }
     case "device.management_ip":
@@ -148,6 +205,7 @@ export function createBlankTask(
         stage_order: stage,
         sequence,
         title: cfg.label,
+        execution_mode: execMode,
         payload: { items: [] } satisfies ManagementIPTaskPayload,
       }
     case "device.configuration":
@@ -157,6 +215,7 @@ export function createBlankTask(
         stage_order: stage,
         sequence,
         title: cfg.label,
+        execution_mode: execMode,
         payload: { items: [] } satisfies ConfigurationTaskPayload,
       }
     case "device.warranty":
@@ -166,6 +225,7 @@ export function createBlankTask(
         stage_order: stage,
         sequence,
         title: cfg.label,
+        execution_mode: execMode,
         payload: {
           warranty: { months: 12, provider: "" },
           items: [],
@@ -178,6 +238,7 @@ export function createBlankTask(
         stage_order: stage,
         sequence,
         title: cfg.label,
+        execution_mode: execMode,
         payload: {
           destination: { warehouse_id: "", bin_id: null },
           items: [],
@@ -190,6 +251,7 @@ export function createBlankTask(
         stage_order: stage,
         sequence,
         title: cfg.label,
+        execution_mode: execMode,
         payload: {
           instructions: "",
           items: [
@@ -229,7 +291,10 @@ export function taskToMountPlanItems(
       device_id: item.device_id,
       asset_code: dev?.asset_code ?? item.device_id,
       serial_number: dev?.serial_number ?? "",
+      manufacturer_name: dev?.manufacturer_name,
       model_name: dev?.model_name ?? "",
+      configuration_name: dev?.configuration_name,
+      hardware: dev?.hardware,
       source_location: dev?.rack_path || dev?.custody_path || "",
       rack_id: rackId || null,
       rack_path: (rackId && rackPaths?.[rackId]) || (rackId && dev?.rack_id === rackId ? dev.rack_path ?? "" : ""),
@@ -414,8 +479,11 @@ export function buildExecutionTargets(
     return {
       subjectKey: item.device_id,
       deviceId: item.device_id,
-      title: dev ? `${dev.asset_code} · ${dev.serial_number}` : item.device_id,
-      subtitle: dev?.model_name ?? "",
+      title: dev ? formatDeviceHeadline(dev, item.device_id) : item.device_id,
+      subtitle:
+        dev?.hardware && dev.hardware.length > 0
+          ? hardwareSummary(dev.hardware)
+          : (dev?.rack_path || dev?.custody_path || ""),
       rackPath: dev?.rack_path || dev?.custody_path || "",
       startUnit: item.start_unit ?? dev?.start_unit,
       heightU: item.height_u ?? dev?.height_u,
@@ -457,7 +525,7 @@ export function describeTaskItem(
     return item ? `${item.label} (${item.required ? "必检" : "可选"})` : subjectKey
   }
   const dev = deviceContext?.[subjectKey]
-  const base = dev ? `${dev.asset_code} (${dev.model_name})` : subjectKey
+  const base = dev ? formatDeviceHeadline(dev, subjectKey) : subjectKey
   if (task.task_type === "device.mount" || task.task_type === "device.relocate") {
     const p = task.payload as { items?: { device_id: string; rack_id?: string; start_unit?: number; height_u?: number }[] }
     const item = p.items?.find((i) => i.device_id === subjectKey)

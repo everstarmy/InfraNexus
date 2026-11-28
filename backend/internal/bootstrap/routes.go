@@ -28,6 +28,7 @@ type routeDeps struct {
 	roles            *handler.RoleHandler
 	permissions      *handler.PermissionHandler
 	sse              *handler.SSEHandler
+	notifications    *handler.NotificationHandler
 	departments      *handler.DepartmentHandler
 	options          *handler.OptionsHandler
 	ldap             *handler.LDAPHandler
@@ -55,6 +56,10 @@ var authenticatedRoutes = map[string]struct{}{
 	"GET /api/v1/options/roles":        {},
 	"GET /api/v1/options/departments":  {},
 	"GET /api/v1/sse/notifications":    {},
+	"GET /api/v1/notifications":        {},
+	"PATCH /api/v1/notifications/:id/read": {},
+	"POST /api/v1/notifications/read-all":  {},
+	"GET /api/v1/notifications/stream": {},
 }
 
 const (
@@ -164,6 +169,10 @@ func registerRoutes(app *fiber.App, d routeDeps) {
 	authRequired.Get("/options/roles", d.options.Roles)
 	authRequired.Get("/options/departments", d.options.Departments)
 	authRequired.Get("/sse/notifications", d.casbin.RequiresPermissions([]string{"/api/v1/ldap/sync-logs:GET"}), d.sse.StreamNotifications)
+	authRequired.Get("/notifications", d.notifications.List)
+	authRequired.Patch("/notifications/:id/read", d.notifications.MarkRead)
+	authRequired.Post("/notifications/read-all", d.notifications.MarkAllRead)
+	authRequired.Get("/notifications/stream", d.notifications.Stream)
 
 	rbac := authRequired.Group("", d.casbin.RoutePermission())
 	handler.RegisterReceivingRoutes(rbac, d.receiving, d.authz)

@@ -2,22 +2,32 @@ import { useMemo, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import {
-  AlertTriangle,
+  AlertCircle,
   ArrowLeft,
   CheckCircle2,
   Clock,
   Layers,
   Play,
+  Printer,
   RotateCcw,
   ShieldAlert,
   Trash2,
+  UserPlus,
   XCircle,
 } from "lucide-react"
 import { useConfirm } from "@/components/common/confirm-dialog"
 import { PageHeader } from "@/components/common/page-header"
 import { QueryErrorState } from "@/components/common/query-error-state"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@/components/ui/empty"
 import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { getErrorMessage } from "@/lib/api-error"
@@ -25,15 +35,12 @@ import { formatDateTime } from "@/lib/format"
 import { notify } from "@/lib/notify"
 import {
   mountsService,
-  mountOutcomes,
   mountStates,
-  taskStates,
   type MountFact,
   type MountIssue,
   type MountOrder,
   type MountOrderDetail,
   type MountState,
-  type TaskState,
   type WorkOrderApprovalStep,
   type WorkOrderCommand,
   type WorkOrderTask,
@@ -42,20 +49,26 @@ import {
 import { useAuth } from "@/stores/auth-context"
 import { MountActionHistory, MountFieldHistory } from "./detail-history"
 import { MountDraftEditor, extractWorkOrderIssues } from "./draft-editor"
-import { mountUnitRange } from "./mount-planning"
 import { mountQueries, useMountCommand } from "./mount-query"
+import { nextOutcomesForTask } from "./task-registry"
+import { WorkOrderProgressStepper } from "./task-target-details"
 import {
-  buildExecutionTargets,
-  describeTaskItem,
-  nextOutcomesForTask,
-  taskPluginRegistry,
-} from "./task-registry"
+  ApproverReviewView,
+  CreatorAcceptanceOverview,
+  ExecutorRunbookView,
+  PerspectiveSwitcher,
+  resolveDefaultPerspective,
+  type WorkOrderPerspective,
+} from "./work-order-perspectives"
+import { WorkOrderPrintDialog } from "./work-order-print-sheet"
 import {
   MountActionDialog,
   MountExecutionDialog,
+  TaskAssignDialog,
   type ExecutionTargetItem,
   type MountFormAction,
 } from "./workflow-dialogs"
+import { WorkflowFlowPreview } from "./workflow-flow-preview"
 
 function orderStateVariant(
   state: MountState,
@@ -63,15 +76,6 @@ function orderStateVariant(
   if (state === "completed") return "default"
   if (state === "rejected" || state === "canceled") return "destructive"
   if (state === "draft") return "outline"
-  return "secondary"
-}
-
-function taskStateVariant(
-  state: TaskState,
-): "default" | "secondary" | "destructive" | "outline" {
-  if (state === "completed") return "default"
-  if (state === "canceled") return "destructive"
-  if (state === "pending") return "outline"
   return "secondary"
 }
 
@@ -93,10 +97,14 @@ export function MountOrderDetailPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const confirm = useConfirm()
-  const { can } = useAuth()
+  const { can, user } = useAuth()
   const command = useMountCommand()
 
   const [tab, setTab] = useState("tasks")
+  const [perspectiveOverride, setPerspectiveOverride] = useState<{
+    forState: MountState
+    view: WorkOrderPerspective
+  } | null>(null)
   const [formDialog, setFormDialog] = useState<{
     action: MountFormAction
     taskId?: string
@@ -106,6 +114,11 @@ export function MountOrderDetailPage() {
     task: WorkOrderTask
     targets: ExecutionTargetItem[]
   } | null>(null)
+  const [assignDialog, setAssignDialog] = useState<{
+    mode: "batch" | "task"
+    task?: WorkOrderTask
+  } | null>(null)
+  const [printOpen, setPrintOpen] = useState(false)
   const [dialogError, setDialogError] = useState("")
   const [bannerError, setBannerError] = useState("")
   const [bannerIssues, setBannerIssues] = useState<MountIssue[]>([])
@@ -267,7 +280,9 @@ export function MountOrderDetailPage() {
     } catch (cause) {
       const issues = extractWorkOrderIssues(cause)
       if (issues.length) setBannerIssues(issues)
-      setDialogError(getErrorMessage(cause, "登记执行结果失败"))
+      const errMsg = getErrorMessage(cause, "登记执行结果失败")
+      setDialogError(errMsg)
+      if (!execDialog) setBannerError(errMsg)
       return false
     }
   }
@@ -287,6 +302,43 @@ export function MountOrderDetailPage() {
       taskId: task.id,
       taskTitle: task.title,
     })
+  }
+
+  async function handleClaimTask(task: WorkOrderTask) {
+    if (!order) return
+    setBannerError("")
+    setBannerIssues([])
+    try {
+      await command.mutateAsync({
+        id: order.id,
+        action: "claim-task",
+        taskId: task.id,
+        input: { expected_version: order.version },
+      })
+      notify.success(`已认领子任务「${task.title}」`)
+      await refreshAll()
+    } catch (cause) {
+      setBannerError(getErrorMessage(cause, "认领任务失败"))
+    }
+  }
+
+  async function handleAssignSubmit(input: WorkOrderCommand): Promise<boolean> {
+    if (!order) return false
+    setDialogError("")
+    setBannerError("")
+    try {
+      await command.mutateAsync({
+        id: order.id,
+        action: "assign",
+        input: { expected_version: order.version, ...input },
+      })
+      notify.success("执行人指派已更新")
+      await refreshAll()
+      return true
+    } catch (cause) {
+      setDialogError(getErrorMessage(cause, "指派执行人失败"))
+      return false
+    }
   }
 
   if (detailQuery.isPending) {
@@ -312,7 +364,129 @@ export function MountOrderDetailPage() {
     (order.state === "draft" || order.state === "rejected") && canPlan
   const canCancelOrder =
     (order.state === "approved" || order.state === "executing") && canCancel
+  const canDispatchOrder =
+    (order.state === "submitted" ||
+      order.state === "approved" ||
+      order.state === "executing") &&
+    (canPlan || canApprove || Boolean(user?.is_admin))
   const totalWaves = waveGroups.length
+  const userRoleCodes = new Set((user?.roles ?? []).map((r) => r.code))
+  const userRoleNameMap: Record<string, string> = {}
+  for (const r of user?.roles ?? []) {
+    userRoleNameMap[r.code] = r.name
+  }
+  const executedBySelf = Boolean(
+    user?.id &&
+      (order.acceptance_submitted_by === user.id ||
+        order.latest_facts.some((f) => f.recorded_by === user.id)),
+  )
+  const acceptorRoles = order.workflow_snapshot?.acceptor_roles ?? []
+  const acceptorRoleMatched =
+    acceptorRoles.length === 0 ||
+    Boolean(user?.is_admin) ||
+    acceptorRoles.some((r) => userRoleCodes.has(r))
+  const isReservedInSubmitted =
+    order.state === "submitted" && Boolean(order.reserved_at)
+  const activeApprovalStep = order.approval_steps.find((s) => s.state === "pending")
+
+  let canActCurrentStep = canApprove && order.state === "submitted"
+  let approvalBlockReason = ""
+  let approveRoleOptions: { code: string; label?: string }[] | undefined
+
+  if (order.state === "submitted" && canApprove) {
+    const isSelfSubmitter = Boolean(
+      user?.id && order.submitted_by && user.id === order.submitted_by,
+    )
+    const alreadyActed = Boolean(
+      user?.id && activeApprovalStep?.decisions?.some((d) => d.actor_id === user.id),
+    )
+    const stepRoles = activeApprovalStep?.approver_roles ?? []
+    const satisfiedRoles = new Set(
+      (activeApprovalStep?.decisions ?? [])
+        .filter((d) => d.decision === "approved" && d.role_code)
+        .map((d) => d.role_code!),
+    )
+    const unsatisfiedRoles = stepRoles.filter((r) => !satisfiedRoles.has(r))
+    const candidateRoles =
+      stepRoles.length === 0
+        ? []
+        : activeApprovalStep?.mode === "all"
+          ? user?.is_admin
+            ? unsatisfiedRoles
+            : unsatisfiedRoles.filter((r) => userRoleCodes.has(r))
+          : user?.is_admin
+            ? stepRoles
+            : stepRoles.filter((r) => userRoleCodes.has(r))
+    const roleEligible =
+      stepRoles.length === 0 ||
+      (activeApprovalStep?.mode === "all"
+        ? candidateRoles.length > 0
+        : Boolean(user?.is_admin) || candidateRoles.length > 0)
+
+    if (isSelfSubmitter) {
+      canActCurrentStep = false
+      approvalBlockReason = "提交人不可自审"
+    } else if (alreadyActed) {
+      canActCurrentStep = false
+      approvalBlockReason = "您已在本节点签核"
+    } else if (!roleEligible) {
+      canActCurrentStep = false
+      const waitingRoles =
+        activeApprovalStep?.mode === "all" ? unsatisfiedRoles : stepRoles
+      approvalBlockReason =
+        waitingRoles.length > 0
+          ? `待角色签核：${waitingRoles.join(" / ")}`
+          : "当前无权限签核"
+    } else if (
+      candidateRoles.length > 0 &&
+      (activeApprovalStep?.mode === "all" || candidateRoles.length > 1)
+    ) {
+      approveRoleOptions = candidateRoles.map((code) => ({
+        code,
+        label: userRoleNameMap[code],
+      }))
+    }
+  }
+
+  const recommendedPerspective = resolveDefaultPerspective(order.state)
+  const activePerspective: WorkOrderPerspective =
+    perspectiveOverride && perspectiveOverride.forState === order.state
+      ? perspectiveOverride.view
+      : recommendedPerspective
+
+  const openApproveDialog = () => {
+    setDialogError("")
+    setFormDialog({ action: "approve" })
+  }
+  const openRejectDialog = () => {
+    setDialogError("")
+    setFormDialog({ action: "reject" })
+  }
+  const openReturnDialog = () => {
+    setDialogError("")
+    setFormDialog({ action: "return" })
+  }
+  const triggerStartOrder = () => {
+    void runDirectAction("start", "已开始现场执行", {
+      title: "开始现场执行",
+      description: "确认工单进入现场执行阶段，随后可逐条登记任务施工结果。",
+      confirmText: "开始执行",
+    })
+  }
+  const triggerSubmitAcceptance = () => {
+    void runDirectAction("submit-acceptance", "已提交验收", {
+      title: "提交最终验收",
+      description: "提交后工单进入待验收状态，请确认所有有效波次已核验完成。",
+      confirmText: "提交验收",
+    })
+  }
+  const triggerAcceptOrder = () => {
+    void runDirectAction("accept", "工单已验收并归档", {
+      title: "验收并归档工单",
+      description: "确认所有任务与资产事实无误，归档后工单将变为已完成。",
+      confirmText: "验收归档",
+    })
+  }
 
   const headerActions = (
     <div className="flex flex-wrap items-center gap-2">
@@ -322,7 +496,7 @@ export function MountOrderDetailPage() {
         size="sm"
         onClick={() => navigate("/work-orders")}
       >
-        <ArrowLeft className="size-3.5" />
+        <ArrowLeft data-icon="inline-start" />
         返回列表
       </Button>
 
@@ -340,13 +514,42 @@ export function MountOrderDetailPage() {
             })
           }
         >
-          <RotateCcw className="size-3.5" />
+          <RotateCcw data-icon="inline-start" />
           撤回审批
         </Button>
       )}
 
-      {order.state === "submitted" && canApprove && (
+      {order.state === "submitted" && canApprove && canActCurrentStep && (
         <>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={busy}
+            onClick={openRejectDialog}
+          >
+            <XCircle data-icon="inline-start" />
+            驳回
+          </Button>
+          <Button type="button" size="sm" disabled={busy} onClick={openApproveDialog}>
+            <CheckCircle2 data-icon="inline-start" />
+            {order.reserved_at ? "批准通过" : "批准并进入执行"}
+          </Button>
+        </>
+      )}
+
+      {order.state === "submitted" &&
+        canApprove &&
+        !canActCurrentStep &&
+        approvalBlockReason && (
+          <Badge variant="outline">{approvalBlockReason}</Badge>
+        )}
+
+      {(order.state === "approved" ||
+        isReservedInSubmitted ||
+        (order.state === "executing" && order.latest_facts.length === 0)) &&
+        order.reservation_expires_at &&
+        canApprove && (
           <Button
             type="button"
             variant="outline"
@@ -354,28 +557,15 @@ export function MountOrderDetailPage() {
             disabled={busy}
             onClick={() => {
               setDialogError("")
-              setFormDialog({ action: "reject" })
+              setFormDialog({ action: "renew" })
             }}
           >
-            <XCircle className="size-3.5" />
-            驳回
+            <Clock data-icon="inline-start" />
+            延长预占
           </Button>
-          <Button
-            type="button"
-            size="sm"
-            disabled={busy}
-            onClick={() => {
-              setDialogError("")
-              setFormDialog({ action: "approve" })
-            }}
-          >
-            <CheckCircle2 className="size-3.5" />
-            批准并预占
-          </Button>
-        </>
-      )}
+        )}
 
-      {order.state === "approved" && canApprove && (
+      {canDispatchOrder && (
         <Button
           type="button"
           variant="outline"
@@ -383,46 +573,24 @@ export function MountOrderDetailPage() {
           disabled={busy}
           onClick={() => {
             setDialogError("")
-            setFormDialog({ action: "renew" })
+            setAssignDialog({ mode: "batch" })
           }}
         >
-          <Clock className="size-3.5" />
-          延长预占
+          <UserPlus data-icon="inline-start" />
+          快捷派单
         </Button>
       )}
 
       {order.state === "approved" && canExecute && (
-        <Button
-          type="button"
-          size="sm"
-          disabled={busy}
-          onClick={() =>
-            void runDirectAction("start", "已开始现场执行", {
-              title: "开始现场执行",
-              description: "确认工单进入现场执行阶段，随后可按波次登记任务结果。",
-              confirmText: "开始执行",
-            })
-          }
-        >
-          <Play className="size-3.5" />
+        <Button type="button" size="sm" disabled={busy} onClick={triggerStartOrder}>
+          <Play data-icon="inline-start" />
           开始执行
         </Button>
       )}
 
       {order.state === "executing" && canExecute && (
-        <Button
-          type="button"
-          size="sm"
-          disabled={busy}
-          onClick={() =>
-            void runDirectAction("submit-acceptance", "已提交验收", {
-              title: "提交最终验收",
-              description: "提交后工单进入待验收状态，请确认所有有效波次已核验完成。",
-              confirmText: "提交验收",
-            })
-          }
-        >
-          <CheckCircle2 className="size-3.5" />
+        <Button type="button" size="sm" disabled={busy} onClick={triggerSubmitAcceptance}>
+          <CheckCircle2 data-icon="inline-start" />
           提交验收
         </Button>
       )}
@@ -434,31 +602,30 @@ export function MountOrderDetailPage() {
             variant="outline"
             size="sm"
             disabled={busy}
-            onClick={() => {
-              setDialogError("")
-              setFormDialog({ action: "return" })
-            }}
+            onClick={openReturnDialog}
           >
-            <RotateCcw className="size-3.5" />
+            <RotateCcw data-icon="inline-start" />
             退回执行
           </Button>
-          <Button
-            type="button"
-            size="sm"
-            disabled={busy}
-            onClick={() =>
-              void runDirectAction("accept", "工单已验收并归档", {
-                title: "验收并归档工单",
-                description: "确认所有任务与资产事实无误，归档后工单将变为已完成。",
-                confirmText: "验收归档",
-              })
-            }
-          >
-            <CheckCircle2 className="size-3.5" />
-            验收并归档
-          </Button>
+          {!executedBySelf && acceptorRoleMatched ? (
+            <Button type="button" size="sm" disabled={busy} onClick={triggerAcceptOrder}>
+              <CheckCircle2 data-icon="inline-start" />
+              验收并归档
+            </Button>
+          ) : (
+            <Badge variant="outline">
+              {executedBySelf
+                ? "执行人不可自验"
+                : `待角色验收：${acceptorRoles.join(" / ")}`}
+            </Badge>
+          )}
         </>
       )}
+
+      <Button type="button" variant="outline" size="sm" onClick={() => setPrintOpen(true)}>
+        <Printer data-icon="inline-start" />
+        打印施工单
+      </Button>
 
       {canCancelOrder && (
         <Button
@@ -471,15 +638,56 @@ export function MountOrderDetailPage() {
             setFormDialog({ action: "cancel" })
           }}
         >
-          <Trash2 className="size-3.5" />
+          <Trash2 data-icon="inline-start" />
           撤销工单
         </Button>
       )}
     </div>
   )
 
+  const sharedPerspectiveProps = {
+    order,
+    waveGroups,
+    previewByTask,
+    factsBySubject,
+    userId: user?.id,
+    isAdmin: Boolean(user?.is_admin),
+    userRoleCodes,
+    userRoleNameMap,
+    canPlan,
+    canApprove,
+    canExecute,
+    canAccept,
+    canCancel,
+    canActCurrentStep,
+    approvalBlockReason,
+    activeApprovalStep,
+    executedBySelf,
+    acceptorRoleMatched,
+    acceptorRoles,
+    busy,
+    onStartOrder: triggerStartOrder,
+    onSubmitAcceptance: triggerSubmitAcceptance,
+    onAcceptOrder: triggerAcceptOrder,
+    onOpenApprove: openApproveDialog,
+    onOpenReject: openRejectDialog,
+    onOpenReturn: openReturnDialog,
+    onClaimTask: (task: WorkOrderTask) => void handleClaimTask(task),
+    onOpenAssignTask: (task: WorkOrderTask) => {
+      setDialogError("")
+      setAssignDialog({ mode: "task", task })
+    },
+    onOpenExecDialog: (task: WorkOrderTask, targets: ExecutionTargetItem[]) => {
+      setDialogError("")
+      setExecDialog({ task, targets })
+    },
+    onInlineRecord: handleExecutionSubmit,
+    onCancelTask: (task: WorkOrderTask) => void startTaskCancel(task),
+    onOpenPrint: () => setPrintOpen(true),
+  }
+
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-5">
       <PageHeader
         title={`${order.number} · ${order.title}`}
         icon={Layers}
@@ -488,6 +696,9 @@ export function MountOrderDetailPage() {
             <Badge variant={orderStateVariant(order.state)}>
               {mountStates[order.state] ?? order.state}
             </Badge>
+            {isReservedInSubmitted && (
+              <Badge variant="secondary">第 1 步已预占资源</Badge>
+            )}
             <Badge variant="outline">
               {order.tasks.length} 个任务 · {totalWaves} 波次
             </Badge>
@@ -495,385 +706,278 @@ export function MountOrderDetailPage() {
         }
         description={
           order.notes
-            ? `${order.notes} · 版本 v${order.version}`
-            : `版本 v${order.version} · 创建于 ${formatDateTime(order.created_at)}`
+            ? `${order.notes} · 流程：${order.workflow_snapshot?.name || "标准审批流"} · v${order.version}`
+            : `流程：${order.workflow_snapshot?.name || "标准审批流"} · 版本 v${order.version}${order.reservation_expires_at ? ` · 预占有效至 ${formatDateTime(order.reservation_expires_at)}` : ""}`
         }
         actions={headerActions}
       />
 
-      {/* Order status & reason metadata strip */}
-      <div className="grid grid-cols-12 gap-3 rounded-lg border bg-card p-4 text-xs">
-        <div className="col-span-6 space-y-1 md:col-span-3">
-          <div className="text-muted-foreground">审批流程模板</div>
-          <div className="font-medium text-foreground">
-            {order.workflow_snapshot?.name || "默认标准审批流"}
-          </div>
-        </div>
-        <div className="col-span-6 space-y-1 md:col-span-3">
-          <div className="text-muted-foreground">预占有效期</div>
-          <div className="font-medium text-foreground">
-            {order.reservation_expires_at
-              ? formatDateTime(order.reservation_expires_at)
-              : "未生效"}
-          </div>
-        </div>
-        <div className="col-span-6 space-y-1 md:col-span-3">
-          <div className="text-muted-foreground">开始执行时间</div>
-          <div className="font-medium text-foreground">
-            {order.started_at ? formatDateTime(order.started_at) : "—"}
-          </div>
-        </div>
-        <div className="col-span-6 space-y-1 md:col-span-3">
-          <div className="text-muted-foreground">完成/归档时间</div>
-          <div className="font-medium text-foreground">
-            {order.completed_at ? formatDateTime(order.completed_at) : "—"}
-          </div>
-        </div>
-        {(order.rejected_reason || order.returned_reason || order.cancel_reason) && (
-          <div className="col-span-12 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-destructive">
-            {order.rejected_reason && <div>驳回原因：{order.rejected_reason}</div>}
-            {order.returned_reason && <div>退回原因：{order.returned_reason}</div>}
-            {order.cancel_reason && <div>撤销原因：{order.cancel_reason}</div>}
-          </div>
-        )}
-      </div>
+      <WorkOrderProgressStepper order={order} />
 
-      {!editable && order.preview && order.preview.issues.length > 0 && (
-        <div className="space-y-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200">
-          <div className="flex items-center gap-1.5 font-medium">
-            <ShieldAlert className="size-4 shrink-0" />
-            工单检查提醒（{order.preview.issues.length} 项）
-          </div>
-          <ul className="list-disc space-y-0.5 pl-5">
-            {order.preview.issues.map((issue, idx) => (
-              <li key={idx}>{issue.message}</li>
-            ))}
-          </ul>
-        </div>
+      {(order.rejected_reason || order.returned_reason || order.cancel_reason) && (
+        <Alert variant="destructive">
+          <AlertCircle />
+          <AlertTitle>工单退回 / 终止说明</AlertTitle>
+          <AlertDescription className="flex flex-col gap-0.5 text-xs">
+            {order.rejected_reason && <span>驳回原因：{order.rejected_reason}</span>}
+            {order.returned_reason && <span>退回重检原因：{order.returned_reason}</span>}
+            {order.cancel_reason && <span>撤销原因：{order.cancel_reason}</span>}
+          </AlertDescription>
+        </Alert>
       )}
 
-      {(bannerError || bannerIssues.length > 0) && (
-        <div
-          role="alert"
-          className="space-y-1 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive"
-        >
-          {bannerError && <div className="font-medium">{bannerError}</div>}
-          {bannerIssues.length > 0 && (
-            <ul className="list-disc space-y-0.5 pl-5 text-xs">
-              {bannerIssues.map((issue, idx) => (
+      {!editable &&
+        order.state !== "completed" &&
+        order.state !== "canceled" &&
+        order.preview &&
+        order.preview.issues.length > 0 && (
+          <Alert className="border-warning/40 bg-warning/5">
+          <ShieldAlert className="text-warning" />
+          <AlertTitle>工单检查提醒（{order.preview.issues.length} 项）</AlertTitle>
+          <AlertDescription>
+            <ul className="list-disc pl-4 text-xs">
+              {order.preview.issues.map((issue, idx) => (
                 <li key={idx}>{issue.message}</li>
               ))}
             </ul>
-          )}
-        </div>
+          </AlertDescription>
+        </Alert>
       )}
 
-      <Tabs value={tab} onValueChange={setTab}>
-        <TabsList>
-          <TabsTrigger value="tasks">
-            任务波次（{order.tasks.length}）
-          </TabsTrigger>
-          <TabsTrigger value="approvals">
-            审批步骤（{order.approval_steps.length}）
-          </TabsTrigger>
-          <TabsTrigger value="facts">现场记录</TabsTrigger>
-          <TabsTrigger value="actions">操作审计</TabsTrigger>
-        </TabsList>
+      {(bannerError || bannerIssues.length > 0) && (
+        <Alert variant="destructive">
+          <AlertCircle />
+          {bannerError && <AlertTitle>{bannerError}</AlertTitle>}
+          {bannerIssues.length > 0 && (
+            <AlertDescription>
+              <ul className="list-disc pl-4 text-xs">
+                {bannerIssues.map((issue, idx) => (
+                  <li key={idx}>{issue.message}</li>
+                ))}
+              </ul>
+            </AlertDescription>
+          )}
+        </Alert>
+      )}
 
-        <TabsContent value="tasks" className="mt-4 space-y-6">
-          {editable ? (
-            <MountDraftEditor
-              original={order}
-              initialDeviceContext={order.device_context}
-              canSubmit={canSubmit}
-              canChange={canChange}
-              onSaved={(saved: MountOrder) => {
-                if (saved.id !== order.id) {
-                  navigate(`/work-orders/${saved.id}`, { replace: true })
-                } else {
-                  void refreshAll()
-                }
-              }}
-              onReload={() => void refreshAll()}
-            />
-          ) : (
-            <div className="space-y-6">
-              {waveGroups.map((group) => (
-                <section key={group.stage} className="space-y-3">
-                  <div className="flex items-center gap-2 border-b pb-2">
-                    <Badge variant="outline" className="font-mono">
-                      第 {group.stage} 波次
-                    </Badge>
-                    <span className="text-xs text-muted-foreground">
-                      共 {group.tasks.length} 个子任务
-                    </span>
+      {editable ? (
+        <MountDraftEditor
+          original={order}
+          initialDeviceContext={order.device_context}
+          canSubmit={canSubmit}
+          canChange={canChange}
+          onSaved={(saved: MountOrder) => {
+            if (saved.id !== order.id) {
+              navigate(`/work-orders/${saved.id}`, { replace: true })
+            } else {
+              void refreshAll()
+            }
+          }}
+          onReload={() => void refreshAll()}
+        />
+      ) : (
+        <div className="flex flex-col gap-4">
+          <PerspectiveSwitcher
+            value={activePerspective}
+            recommended={recommendedPerspective}
+            onChange={(view) => {
+              setPerspectiveOverride({ forState: order.state, view })
+              setTab("tasks")
+            }}
+          />
+
+          <Tabs value={tab} onValueChange={setTab} className="gap-4">
+            <TabsList className="h-auto! w-full flex-wrap justify-start sm:h-8! sm:w-fit sm:flex-nowrap">
+              <TabsTrigger value="tasks" className="flex-none px-2 py-1 text-xs sm:flex-1 sm:py-0.5 sm:text-sm">
+                {activePerspective === "executor"
+                  ? `现场施工单 (${order.tasks.length})`
+                  : activePerspective === "approver"
+                    ? `变更评估单 (${order.tasks.length})`
+                    : `任务波次总览 (${order.tasks.length})`}
+              </TabsTrigger>
+              <TabsTrigger value="approvals" className="flex-none px-2 py-1 text-xs sm:flex-1 sm:py-0.5 sm:text-sm">
+                审批步骤 ({order.approval_steps.length})
+              </TabsTrigger>
+              <TabsTrigger value="facts" className="flex-none px-2 py-1 text-xs sm:flex-1 sm:py-0.5 sm:text-sm">
+                现场记录
+              </TabsTrigger>
+              <TabsTrigger value="actions" className="flex-none px-2 py-1 text-xs sm:flex-1 sm:py-0.5 sm:text-sm">
+                操作审计
+              </TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="tasks">
+              {activePerspective === "executor" && (
+                <ExecutorRunbookView {...sharedPerspectiveProps} />
+              )}
+              {activePerspective === "approver" && (
+                <ApproverReviewView {...sharedPerspectiveProps} />
+              )}
+              {activePerspective === "overview" && (
+                <CreatorAcceptanceOverview {...sharedPerspectiveProps} />
+              )}
+            </TabsContent>
+
+            <TabsContent value="approvals">
+              <div className="grid grid-cols-12 gap-4 md:gap-6">
+                {order.workflow_snapshot && (
+                  <div className="col-span-12 lg:col-span-5">
+                    <WorkflowFlowPreview
+                      approvalMode={order.workflow_snapshot.approval_mode}
+                      steps={order.workflow_snapshot.approval_steps}
+                      liveSteps={order.approval_steps}
+                      defaultTasks={order.workflow_snapshot.default_tasks}
+                      taskTypes={order.workflow_snapshot.task_types}
+                      acceptorRoles={order.workflow_snapshot.acceptor_roles}
+                      autoExecute={order.workflow_snapshot.auto_execute}
+                      autoAccept={order.workflow_snapshot.auto_accept}
+                      roleNameMap={userRoleNameMap}
+                      reservedAt={order.reserved_at}
+                    />
                   </div>
-
-                  <div className="space-y-4">
-                    {group.tasks.map((task) => {
-                      const plugin = taskPluginRegistry[task.task_type]
-                      const Icon = plugin?.icon ?? Layers
-                      const taskPreview = previewByTask.get(task.id)
-                      const targets = buildExecutionTargets(task, order.device_context)
-                      const isCanceled = task.state === "canceled"
-                      const isLocked = Boolean(taskPreview?.wave_locked)
-                      const canRecordTask =
-                        order.state === "executing" &&
-                        !isCanceled &&
-                        !isLocked &&
-                        canExecute &&
-                        targets.length > 0
-                      const canCancelThisTask =
-                        (order.state === "approved" || order.state === "executing") &&
-                        !isCanceled &&
-                        taskPreview?.can_cancel !== false &&
-                        canCancel
-
-                      return (
-                        <article
-                          key={task.id}
-                          className="space-y-3 rounded-lg border bg-card p-4"
-                        >
-                          <div className="flex flex-wrap items-start justify-between gap-2 border-b pb-3">
-                            <div className="space-y-1">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <Badge variant="secondary" className="gap-1">
-                                  <Icon className="size-3.5" />
-                                  {plugin?.label ?? task.task_type}
-                                </Badge>
-                                <h2 className="text-sm font-semibold text-foreground">
-                                  {task.title}
-                                </h2>
-                                <Badge variant={taskStateVariant(task.state)}>
-                                  {taskStates[task.state] ?? task.state}
-                                </Badge>
-                                {taskPreview?.cross_zone_moved && (
-                                  <Badge
-                                    variant="outline"
-                                    className="gap-1 border-amber-500/40 text-amber-700 dark:text-amber-300"
-                                  >
-                                    <AlertTriangle className="size-3" />
-                                    跨区迁移
-                                  </Badge>
-                                )}
-                                {isLocked && !isCanceled && (
-                                  <Badge variant="outline" className="gap-1">
-                                    <Clock className="size-3" />
-                                    等待前置波次
-                                  </Badge>
-                                )}
-                                {!isCanceled && taskPreview?.can_cancel === false && (
-                                  <Badge variant="outline">不可局部撤销</Badge>
-                                )}
-                              </div>
-                              {task.cancel_reason && (
-                                <p className="text-xs text-destructive">
-                                  任务撤销原因：{task.cancel_reason}
-                                </p>
-                              )}
-                            </div>
-
-                            <div className="flex flex-wrap items-center gap-2">
-                              {canRecordTask && (
-                                <Button
-                                  type="button"
-                                  size="xs"
-                                  variant="outline"
-                                  disabled={busy}
-                                  onClick={() => {
-                                    setDialogError("")
-                                    setExecDialog({ task, targets })
-                                  }}
-                                >
-                                  批量登记
-                                </Button>
-                              )}
-                              {canCancelThisTask && (
-                                <Button
-                                  type="button"
-                                  size="xs"
-                                  variant="destructive"
-                                  disabled={busy}
-                                  onClick={() => void startTaskCancel(task)}
-                                >
-                                  撤销此任务
-                                </Button>
-                              )}
-                            </div>
-                          </div>
-
-                          {taskPreview?.summary_lines &&
-                            taskPreview.summary_lines.length > 0 && (
-                              <ul className="space-y-1 rounded-md bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-                                {taskPreview.summary_lines.map((line, i) => (
-                                  <li key={i}>{line}</li>
-                                ))}
-                              </ul>
-                            )}
-
-                          {targets.length > 0 ? (
-                            <div className="divide-y rounded-md border">
-                              {targets.map((target) => {
-                                const latest = factsBySubject.get(
-                                  `${task.id}:${target.subjectKey}`,
-                                )
-                                return (
-                                  <div
-                                    key={target.subjectKey}
-                                    className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
-                                  >
-                                    <div className="min-w-0 space-y-0.5">
-                                      <div className="font-medium text-foreground">
-                                        {target.title}
-                                      </div>
-                                      <div className="text-muted-foreground">
-                                        {describeTaskItem(
-                                          task,
-                                          target.subjectKey,
-                                          order.device_context,
-                                        )}
-                                        {target.rackPath &&
-                                        target.startUnit &&
-                                        target.heightU
-                                          ? ` · ${target.rackPath} ${mountUnitRange(
-                                              target.startUnit,
-                                              target.heightU,
-                                            )}`
-                                          : ""}
-                                      </div>
+                )}
+                <div
+                  className={
+                    order.workflow_snapshot ? "col-span-12 lg:col-span-7" : "col-span-12"
+                  }
+                >
+                  {order.approval_steps.length === 0 ? (
+                    <Card>
+                      <CardContent>
+                        <Empty className="border">
+                          <EmptyHeader>
+                            <EmptyTitle>暂无审批步骤</EmptyTitle>
+                            <EmptyDescription>
+                              {order.workflow_snapshot?.approval_mode === "none"
+                                ? "当前工单使用免审批直通流程，无需人工审批节点。"
+                                : "暂无审批节点记录（通常在提交审批后生成）。"}
+                            </EmptyDescription>
+                          </EmptyHeader>
+                        </Empty>
+                      </CardContent>
+                    </Card>
+                  ) : (
+                    <Card>
+                      <CardContent className="flex flex-col divide-y px-0">
+                        {order.approval_steps.map((step) => {
+                          const decisions = step.decisions ?? []
+                          const approvedRoles = new Set(
+                            decisions
+                              .filter((d) => d.decision === "approved" && d.role_code)
+                              .map((d) => d.role_code!),
+                          )
+                          return (
+                            <div
+                              key={step.id}
+                              className="flex flex-col gap-2.5 px-4 py-3.5 text-sm"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-col gap-0.5">
+                                  <div className="font-medium">
+                                    步骤 {step.step_order} · {step.step_name}
+                                  </div>
+                                  <div className="text-xs text-muted-foreground">
+                                    模式：
+                                    {step.mode === "all"
+                                      ? "会签 (All)"
+                                      : step.mode === "any"
+                                        ? "或签 (Any)"
+                                        : "单签 (Single)"}
+                                    {step.approver_roles.length > 0
+                                      ? ` · 审批角色：${step.approver_roles.join(", ")}`
+                                      : ""}
+                                    {step.mode === "all" && step.approver_roles.length > 0
+                                      ? ` · 已签 ${approvedRoles.size}/${step.approver_roles.length}`
+                                      : ""}
+                                  </div>
+                                  {step.comment && (
+                                    <div className="text-xs text-muted-foreground">
+                                      意见：{step.comment}
                                     </div>
-                                    <div className="flex flex-wrap items-center gap-2">
-                                      {latest ? (
+                                  )}
+                                </div>
+                                <div className="flex items-center gap-2 text-xs">
+                                  <Badge
+                                    variant={
+                                      step.state === "approved"
+                                        ? "default"
+                                        : step.state === "rejected"
+                                          ? "destructive"
+                                          : "outline"
+                                    }
+                                  >
+                                    {approvalStatusLabel(step)}
+                                  </Badge>
+                                  {step.acted_at && (
+                                    <span className="text-muted-foreground tabular-nums">
+                                      {formatDateTime(step.acted_at)}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+
+                              {decisions.length > 0 && (
+                                <div className="flex flex-col gap-1.5 rounded-lg border bg-surface/60 p-2.5 text-xs">
+                                  {decisions.map((d) => (
+                                    <div
+                                      key={d.id}
+                                      className="flex flex-wrap items-center justify-between gap-2"
+                                    >
+                                      <div className="flex flex-wrap items-center gap-1.5">
                                         <Badge
                                           variant={
-                                            latest.outcome === "restored"
-                                              ? "outline"
-                                              : "secondary"
+                                            d.decision === "approved"
+                                              ? "secondary"
+                                              : "destructive"
                                           }
                                         >
-                                          {mountOutcomes[latest.outcome] ??
-                                            latest.outcome}{" "}
-                                          · {formatDateTime(latest.effective_at)}
+                                          {d.decision === "approved" ? "同意" : "驳回"}
                                         </Badge>
-                                      ) : (
-                                        <span className="text-muted-foreground">
-                                          未登记现场结果
+                                        <span className="font-medium text-foreground">
+                                          {d.actor_name || d.actor_id}
                                         </span>
-                                      )}
-                                      {canRecordTask && (
-                                        <Button
-                                          type="button"
-                                          size="xs"
-                                          variant="outline"
-                                          disabled={busy}
-                                          onClick={() => {
-                                            setDialogError("")
-                                            setExecDialog({
-                                              task,
-                                              targets: [target],
-                                            })
-                                          }}
-                                        >
-                                          登记结果
-                                        </Button>
-                                      )}
+                                        {d.role_code && (
+                                          <Badge variant="outline">
+                                            {userRoleNameMap[d.role_code] || d.role_code}
+                                          </Badge>
+                                        )}
+                                        {d.comment && (
+                                          <span className="text-muted-foreground">
+                                            · {d.comment}
+                                          </span>
+                                        )}
+                                      </div>
+                                      <span className="text-muted-foreground tabular-nums">
+                                        {formatDateTime(d.created_at)}
+                                      </span>
                                     </div>
-                                  </div>
-                                )
-                              })}
+                                  ))}
+                                </div>
+                              )}
                             </div>
-                          ) : (
-                            <p className="text-xs text-muted-foreground">
-                              此任务暂无目标条目
-                            </p>
-                          )}
-
-                          {taskPreview?.issues && taskPreview.issues.length > 0 && (
-                            <ul className="list-disc space-y-0.5 rounded-md border border-destructive/40 bg-destructive/5 py-2 pl-6 pr-3 text-xs text-destructive">
-                              {taskPreview.issues.map((issue, idx) => (
-                                <li key={idx}>{issue.message}</li>
-                              ))}
-                            </ul>
-                          )}
-                        </article>
-                      )
-                    })}
-                  </div>
-                </section>
-              ))}
-            </div>
-          )}
-        </TabsContent>
-
-        <TabsContent value="approvals" className="mt-4">
-          {order.approval_steps.length === 0 ? (
-            <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
-              暂无审批节点记录（通常在提交审批后生成）。
-            </div>
-          ) : (
-            <div className="divide-y rounded-lg border bg-card">
-              {order.approval_steps.map((step) => (
-                <div
-                  key={step.id}
-                  className="flex flex-wrap items-center justify-between gap-2 p-4 text-sm"
-                >
-                  <div className="space-y-0.5">
-                    <div className="font-medium">
-                      步骤 {step.step_order} · {step.step_name}
-                    </div>
-                    <div className="text-xs text-muted-foreground">
-                      模式：
-                      {step.mode === "all"
-                        ? "会签 (All)"
-                        : step.mode === "any"
-                          ? "或签 (Any)"
-                          : "单签 (Single)"}
-                      {step.approver_roles.length > 0
-                        ? ` · 审批角色：${step.approver_roles.join(", ")}`
-                        : ""}
-                    </div>
-                    {step.comment && (
-                      <div className="text-xs text-muted-foreground">
-                        意见：{step.comment}
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2 text-xs">
-                    <Badge
-                      variant={
-                        step.state === "approved"
-                          ? "default"
-                          : step.state === "rejected"
-                            ? "destructive"
-                            : "outline"
-                      }
-                    >
-                      {approvalStatusLabel(step)}
-                    </Badge>
-                    {step.acted_at && (
-                      <span className="text-muted-foreground">
-                        {formatDateTime(step.acted_at)}
-                      </span>
-                    )}
-                  </div>
+                          )
+                        })}
+                      </CardContent>
+                    </Card>
+                  )}
                 </div>
-              ))}
-            </div>
-          )}
-        </TabsContent>
+              </div>
+            </TabsContent>
 
-        <TabsContent value="facts" className="mt-4">
-          <MountFieldHistory
-            order={order.id}
-            tasks={order.tasks}
-            deviceContext={order.device_context}
-          />
-        </TabsContent>
+            <TabsContent value="facts">
+              <MountFieldHistory
+                order={order.id}
+                tasks={order.tasks}
+                deviceContext={order.device_context}
+              />
+            </TabsContent>
 
-        <TabsContent value="actions" className="mt-4">
-          <MountActionHistory order={order.id} />
-        </TabsContent>
-      </Tabs>
+            <TabsContent value="actions">
+              <MountActionHistory order={order.id} />
+            </TabsContent>
+          </Tabs>
+        </div>
+      )}
 
       {formDialog && (
         <MountActionDialog
@@ -881,6 +985,7 @@ export function MountOrderDetailPage() {
           taskTitle={formDialog.taskTitle}
           currentExpiry={order.reservation_expires_at}
           count={order.tasks.filter((t) => t.state !== "canceled").length}
+          roleOptions={formDialog.action === "approve" ? approveRoleOptions : undefined}
           busy={busy}
           errorMessage={dialogError}
           onClose={() => {
@@ -910,6 +1015,28 @@ export function MountOrderDetailPage() {
           onSubmit={handleExecutionSubmit}
         />
       )}
+
+      {assignDialog && (
+        <TaskAssignDialog
+          mode={assignDialog.mode}
+          task={assignDialog.task}
+          busy={busy}
+          errorMessage={dialogError}
+          onClose={() => {
+            setDialogError("")
+            setAssignDialog(null)
+          }}
+          onSubmit={handleAssignSubmit}
+        />
+      )}
+
+      <WorkOrderPrintDialog
+        open={printOpen}
+        order={order}
+        waveGroups={waveGroups}
+        factsBySubject={factsBySubject}
+        onClose={() => setPrintOpen(false)}
+      />
 
       <div className="text-xs text-muted-foreground">
         需要参考服务器台账？前往{" "}

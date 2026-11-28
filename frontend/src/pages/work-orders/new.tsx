@@ -22,7 +22,9 @@ export default function NewMountOrderPage() {
   const allowChanges = can("work-orders:change")
   const rawType = params.get("task_type") as WorkOrderTaskType | null
   const defaultType: WorkOrderTaskType =
-    rawType && rawType in taskPluginRegistry && (allowChanges || !taskPluginRegistry[rawType].requiresChange)
+    rawType &&
+    rawType in taskPluginRegistry &&
+    (allowChanges || !taskPluginRegistry[rawType].requiresChange)
       ? rawType
       : "device.mount"
 
@@ -32,14 +34,14 @@ export default function NewMountOrderPage() {
   const backTo = state.returnTo || "/work-orders"
 
   return (
-    <div className="min-w-0 space-y-4">
+    <div className="flex min-w-0 flex-col gap-5">
       <PageHeader
         title="新建设备工单"
-        description="在同一工单内按波次组合上架、迁柜、改 IP、配置变更、更新维保、下线及人工检查任务"
+        description="按波次组合上架、迁柜、改 IP、硬件配置、更新维保、下线与人工检查任务，支持多维筛选快速定位服务器。"
         icon={ClipboardList}
         actions={
           <Button size="sm" variant="outline" onClick={() => navigate(backTo)}>
-            <ArrowLeft />
+            <ArrowLeft data-icon="inline-start" />
             返回
           </Button>
         }

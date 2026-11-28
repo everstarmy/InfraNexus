@@ -47,6 +47,9 @@ var migrations = []migration{
 	{version: "20261122_v19_mount_work_orders", apply: migrateMountWorkOrders},
 	{version: "20261123_v20_device_work_orders", apply: migrateDeviceWorkOrders},
 	{version: "20261124_v21_work_order_platform", apply: migrateWorkOrderPlatform},
+	{version: "20261125_v22_work_order_workflows", apply: migrateWorkOrderWorkflows},
+	{version: "20261125_v23_work_order_dispatch", apply: migrateWorkOrderDispatch},
+	{version: "20261125_v24_work_order_notifications_and_auto_exec", apply: migrateWorkOrderNotifications},
 }
 
 var legacyIndexes = []legacyIndex{

@@ -57,12 +57,15 @@ func TestServerWorkOrdersUpdateCurrentLedger(t *testing.T) {
 	approveAndStart := func(o domain.MountOrder) domain.MountOrder {
 		t.Helper()
 		o = f.transition(t, o, "approve", f.approver, domain.WorkOrderCommand{})
-		return f.transition(t, o, "start", f.token, domain.WorkOrderCommand{})
+		if o.State != domain.MountExecuting {
+			t.Fatalf("expected approve to enter executing immediately, got %s", o.State)
+		}
+		return o
 	}
 	complete := func(o domain.MountOrder) {
 		t.Helper()
 		o = f.transition(t, o, "submit-acceptance", f.token, domain.WorkOrderCommand{})
-		o = f.transition(t, o, "accept", f.token, domain.WorkOrderCommand{})
+		o = f.transition(t, o, "accept", f.acceptor, domain.WorkOrderCommand{})
 		if o.State != domain.MountCompleted || f.count(t, "ast_ticket_device_claim", "order_id", o.ID) != 0 {
 			t.Fatalf("work order not completed or still holding device claims: %s", o.State)
 		}
@@ -138,6 +141,11 @@ func TestServerWorkOrdersUpdateCurrentLedger(t *testing.T) {
 	if installed.Total != 16 {
 		t.Fatalf("initial current configuration has %d DIMMs", installed.Total)
 	}
+	catalogBefore := receivingOK[domain.WorkPartCatalog](t, f.app, "GET",
+		"/work-orders/options/parts/"+devices[0].String()+"?mode=catalog", f.token, nil)
+	if len(catalogBefore.InstalledParts) != 16 || len(catalogBefore.CompatibleModels) != 1 || catalogBefore.CompatibleModels[0].AvailableStock != 0 {
+		t.Fatalf("unexpected initial part catalog: installed=%d compat=%+v", len(catalogBefore.InstalledParts), catalogBefore.CompatibleModels)
+	}
 	part := installed.Items[0]
 	config := createTaskOrder("拆除内存", domain.WorkOrderTaskInput{
 		TaskType: domain.TaskDeviceConfiguration, StageOrder: 1, Sequence: 1, Title: "拆下内存",
@@ -151,6 +159,12 @@ func TestServerWorkOrdersUpdateCurrentLedger(t *testing.T) {
 	current = list("management_ip=10.41.0.20", 1)[0]
 	if len(current.Hardware) != 1 || current.Hardware[0].Quantity != 15 || current.ConfigurationVersion != 2 {
 		t.Fatalf("removed DIMM still appears in current configuration: %+v", current.Hardware)
+	}
+	catalogAfterRemove := receivingOK[domain.WorkPartCatalog](t, f.app, "GET",
+		"/work-orders/options/parts/"+devices[0].String()+"?mode=catalog", f.token, nil)
+	if len(catalogAfterRemove.InstalledParts) != 15 || len(catalogAfterRemove.CompatibleModels) != 1 || catalogAfterRemove.CompatibleModels[0].AvailableStock != 1 {
+		t.Fatalf("expected removed part to increase compatible warehouse stock by +1: installed=%d compat=%+v",
+			len(catalogAfterRemove.InstalledParts), catalogAfterRemove.CompatibleModels)
 	}
 	original := receivingOK[struct {
 		Hardware []domain.HardwareGroup `json:"hardware"`
@@ -175,6 +189,12 @@ func TestServerWorkOrdersUpdateCurrentLedger(t *testing.T) {
 		len(current.Hardware) != 1 || current.Hardware[0].Quantity != 16 {
 		t.Fatalf("reinstalled part missing from current configuration: %+v", current.Hardware)
 	}
+	catalogAfterInstall := receivingOK[domain.WorkPartCatalog](t, f.app, "GET",
+		"/work-orders/options/parts/"+devices[0].String()+"?mode=catalog", f.token, nil)
+	if len(catalogAfterInstall.InstalledParts) != 16 || catalogAfterInstall.CompatibleModels[0].AvailableStock != 0 {
+		t.Fatalf("expected reinstalled part to deduct compatible warehouse stock back to 0: installed=%d compat=%+v",
+			len(catalogAfterInstall.InstalledParts), catalogAfterInstall.CompatibleModels)
+	}
 
 	warranty := createTaskOrder("批量维保续约", domain.WorkOrderTaskInput{
 		TaskType: domain.TaskDeviceWarranty, StageOrder: 1, Sequence: 1, Title: "更新 36 月维保",
@@ -184,7 +204,13 @@ func TestServerWorkOrdersUpdateCurrentLedger(t *testing.T) {
 		},
 	})
 	warranty = f.transition(t, warranty, "submit", f.token, domain.WorkOrderCommand{})
-	complete(record(approveAndStart(warranty), 0, "verified", false, devices...))
+	warranty = approveAndStart(warranty)
+	if warranty.Tasks[0].ExecutionMode != domain.ExecutionModeAuto ||
+		warranty.Tasks[0].State != domain.TaskCompleted ||
+		warranty.Tasks[0].AutoExecStatus != "succeeded" {
+		t.Fatalf("expected warranty task to auto-execute cleanly, got %+v", warranty.Tasks[0])
+	}
+	complete(warranty)
 	for _, row := range list("warranty_months=36&warranty_state=active", 2) {
 		if row.Warranty.Months != 36 || row.Warranty.StartDate == nil || row.Warranty.EndDate == nil {
 			t.Fatalf("warranty term was not applied: %+v", row.Warranty)
@@ -265,7 +291,6 @@ func TestMultiTaskWorkOrderAndPartialCancel(t *testing.T) {
 	})
 	m = f.transition(t, m, "submit", f.token, domain.WorkOrderCommand{})
 	m = f.transition(t, m, "approve", f.approver, domain.WorkOrderCommand{})
-	m = f.transition(t, m, "start", f.token, domain.WorkOrderCommand{})
 	now := time.Now().UTC()
 	d0, d1 := f.devices[0].ID, f.devices[1].ID
 	m = f.transition(t, m, "execution", f.token, domain.WorkOrderCommand{Facts: []domain.WorkOrderFactInput{
@@ -273,7 +298,7 @@ func TestMultiTaskWorkOrderAndPartialCancel(t *testing.T) {
 		{TaskID: m.Tasks[0].ID, DeviceID: &d1, SubjectKey: d1.String(), Outcome: "installed", NetworkVerified: true, EffectiveAt: now, Evidence: "ok"},
 	}})
 	m = f.transition(t, m, "submit-acceptance", f.token, domain.WorkOrderCommand{})
-	f.transition(t, m, "accept", f.token, domain.WorkOrderCommand{})
+	f.transition(t, m, "accept", f.acceptor, domain.WorkOrderCommand{})
 
 	// 1. Multi-task cross-zone Wave 1 Relocate (dev 0 -> Rack B U1) + Wave 2 IP (Zone B) + Wave 3 Manual + Wave 1 Relocate (dev 1 overlapping Rack A U5 -> U6).
 	multi := receivingOK[domain.MountOrder](t, f.app, "POST", "/work-orders", f.token, domain.WorkOrderCommand{
@@ -304,7 +329,6 @@ func TestMultiTaskWorkOrderAndPartialCancel(t *testing.T) {
 	})
 	multi = f.transition(t, multi, "submit", f.token, domain.WorkOrderCommand{})
 	multi = f.transition(t, multi, "approve", f.approver, domain.WorkOrderCommand{})
-	multi = f.transition(t, multi, "start", f.token, domain.WorkOrderCommand{})
 
 	// Wave gating: attempting Wave 2 IP before Wave 1 finishes must return 409!
 	expectCode(t, receivingRequest(t, f.app, "POST", mountPath(multi)+"/execution", f.token, uuid.NewString(),
@@ -327,7 +351,7 @@ func TestMultiTaskWorkOrderAndPartialCancel(t *testing.T) {
 		TaskID: det.Tasks[3].ID, SubjectKey: "cmdb_sync", Outcome: "completed", EffectiveAt: now, Evidence: "CMDB 已同步",
 	}}})
 	multi = f.transition(t, multi, "submit-acceptance", f.token, domain.WorkOrderCommand{})
-	multi = f.transition(t, multi, "accept", f.token, domain.WorkOrderCommand{})
+	multi = f.transition(t, multi, "accept", f.acceptor, domain.WorkOrderCommand{})
 	if multi.State != domain.MountCompleted {
 		t.Fatalf("expected multi-task order completed, got %s", multi.State)
 	}

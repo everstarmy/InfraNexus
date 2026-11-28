@@ -10,6 +10,16 @@ import (
 	"infranexus/internal/domain"
 )
 
+func assetDeviceLabel(device *domain.AssetDevice) string {
+	if device == nil {
+		return ""
+	}
+	if device.SerialNumber != "" {
+		return "SN: " + device.SerialNumber
+	}
+	return device.AssetCode
+}
+
 func checkWorkParts(
 	ctx context.Context,
 	r domain.ReceivingRepositories,
@@ -17,8 +27,9 @@ func checkWorkParts(
 	parts []domain.WorkPartChange,
 	destination bool,
 ) (map[uuid.UUID]domain.PartAllocation, error) {
+	devLabel := assetDeviceLabel(device)
 	if len(parts) == 0 {
-		return nil, workOrderParamError(device.AssetCode + " 尚未安排组件调整")
+		return nil, workOrderParamError(devLabel + " 尚未安排组件调整")
 	}
 	q := assetQ("device_id", device.ID)
 	q.Filters = append(q.Filters, domain.AssetFilter{Field: "ended_recorded_at"})
@@ -40,7 +51,7 @@ func checkWorkParts(
 		}
 		a, ok := byPart[change.PartID]
 		if !ok || !destination {
-			return nil, workOrderStateError(device.AssetCode + " 拆除的组件须在本机且指定回库位置")
+			return nil, workOrderStateError(devLabel + " 拆除的组件须在本机且指定回库位置")
 		}
 		if a.SlotKey != nil {
 			delete(slots, *a.SlotKey)
@@ -66,7 +77,7 @@ func checkWorkParts(
 		}
 		if change.SlotKey != "" {
 			if slots[change.SlotKey] {
-				return nil, workOrderStateError(device.AssetCode + " 的槽位 " + change.SlotKey + " 已占用")
+				return nil, workOrderStateError(devLabel + " 的槽位 " + change.SlotKey + " 已占用")
 			}
 			slots[change.SlotKey] = true
 		}
@@ -116,7 +127,7 @@ func applyWorkParts(
 		return err
 	}
 	if dp != nil && (device.Version != dp.DeviceVersion || device.ConfigurationVersion != dp.ConfigurationVersion) {
-		return workOrderStateError(device.AssetCode + " 的状态或配置已变化，请重新保存计划")
+		return workOrderStateError(assetDeviceLabel(device) + " 的状态或配置已变化，请重新保存计划")
 	}
 	byPart, err := checkWorkParts(ctx, r, device, parts, location != nil)
 	if err != nil {

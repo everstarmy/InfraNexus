@@ -39,7 +39,8 @@ func NewFiberApp(app *AppContainer) (*fiber.App, error) {
 		TrustProxyConfig:   fiber.TrustProxyConfig{Proxies: app.Config.Security.TrustedProxies},
 	})
 	fiberApp.Server().HeaderReceived = func(header *fasthttp.RequestHeader) fasthttp.RequestConfig {
-		if strings.HasPrefix(string(header.RequestURI()), "/api/v1/sse/notifications") {
+		uri := string(header.RequestURI())
+		if strings.HasPrefix(uri, "/api/v1/sse/notifications") || strings.HasPrefix(uri, "/api/v1/notifications/stream") {
 			// SSE connections are deliberately rotated after two minutes. The
 			// client resumes from Last-Event-ID, while a stalled socket is bounded.
 			return fasthttp.RequestConfig{WriteTimeout: handler.SSEConnectionMaxLifetime}
@@ -117,13 +118,14 @@ func NewFiberApp(app *AppContainer) (*fiber.App, error) {
 	managedWrites := repository.NewManagedUnitOfWork(app.DB)
 	locationNodes := repository.NewLocationNodeRepository(app.DB)
 	securityZoneRepo := repository.NewManagedRepository[domain.SecurityZone](app.DB, "datacenter_id")
+	notifSvc := service.NewNotificationService(repository.NewNotificationRepository(app.DB))
 
 	sqlDB, err := app.DB.DB()
 	if err != nil {
 		return nil, err
 	}
 	registerRoutes(fiberApp, routeDeps{
-		mounts:    assembleMountWorkOrders(app, managedWrites),
+		mounts:    assembleMountWorkOrders(app, managedWrites, notifSvc),
 		receiving: service.NewReceivingService(repository.NewReceivingUnitOfWork(app.DB)),
 		health:    handler.NewHealthHandler(service.NewHealthService(repository.NewHealthRepository(sqlDB, app.Redis, app.Config.App.Env == "production"))),
 		cfg:       app.Config,
@@ -140,6 +142,7 @@ func NewFiberApp(app *AppContainer) (*fiber.App, error) {
 		roles:            handler.NewRoleHandler(roleSvc),
 		permissions:      handler.NewPermissionHandler(permSvc),
 		sse:              handler.NewSSEHandler(eventStore, authSvc, authzSvc, app.Logger, app.lifecycleContext()),
+		notifications:    handler.NewNotificationHandler(notifSvc, app.Logger, app.lifecycleContext()),
 		departments:      handler.NewDepartmentHandler(deptSvc),
 		options:          handler.NewOptionsHandler(roleSvc, deptSvc),
 		ldap:             handler.NewLDAPHandler(ldapSvc),

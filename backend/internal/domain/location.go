@@ -42,21 +42,27 @@ func (TemporaryLocation) TableName() string { return "dc_temporary_location" }
 
 type RackUnitAllocation struct {
 	BaseEntity
-	OrderID   *uuid.UUID `gorm:"type:uuid" json:"order_id,omitempty"`
-	TaskID    *uuid.UUID `gorm:"type:uuid" json:"task_id,omitempty"`
-	RackID    uuid.UUID  `gorm:"type:uuid;not null;uniqueIndex:uidx_rack_unit,priority:1" json:"rack_id"`
-	Unit      int        `gorm:"not null;uniqueIndex:uidx_rack_unit,priority:2;check:unit > 0" json:"unit"`
-	SubjectID uuid.UUID  `gorm:"type:uuid;not null" json:"subject_id"`
-	State     string     `gorm:"size:16;not null;check:state IN ('reserved','in_use')" json:"state"`
+	OrderID     *uuid.UUID `gorm:"type:uuid" json:"order_id,omitempty"`
+	TaskID      *uuid.UUID `gorm:"type:uuid" json:"task_id,omitempty"`
+	RackID      uuid.UUID  `gorm:"type:uuid;not null;uniqueIndex:uidx_rack_unit,priority:1" json:"rack_id"`
+	Unit        int        `gorm:"not null;uniqueIndex:uidx_rack_unit,priority:2;check:unit > 0" json:"unit"`
+	SubjectID   uuid.UUID  `gorm:"type:uuid;not null" json:"subject_id"`
+	State       string     `gorm:"size:16;not null;check:state IN ('reserved','in_use')" json:"state"`
+	AssetCode   string     `gorm:"column:asset_code;->" json:"asset_code,omitempty"`
+	DeviceLabel string     `gorm:"column:device_label;->" json:"device_label,omitempty"`
+	OrderNumber string     `gorm:"column:order_number;->" json:"order_number,omitempty"`
 }
 
 func (RackUnitAllocation) TableName() string { return "dc_rack_unit_allocation" }
 
 type RackUnit struct {
-	Available bool       `json:"available"`
-	Unit      int        `json:"unit"`
-	State     string     `json:"state"`
-	SubjectID *uuid.UUID `json:"subject_id,omitempty"`
+	Available   bool       `json:"available"`
+	Unit        int        `json:"unit"`
+	State       string     `json:"state"`
+	SubjectID   *uuid.UUID `json:"subject_id,omitempty"`
+	AssetCode   string     `json:"asset_code,omitempty"`
+	DeviceLabel string     `json:"device_label,omitempty"`
+	OrderNumber string     `json:"order_number,omitempty"`
 }
 
 type RackUnitView struct {

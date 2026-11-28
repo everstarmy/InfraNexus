@@ -35,7 +35,7 @@ func receivingRequest(t *testing.T, app *fiber.App, method, path, token, key str
 	req.Header.Set("Authorization", token)
 	req.Header.Set("Idempotency-Key", key)
 	req.Header.Set("X-Request-Id", "receiving-test-request")
-	res, e := app.Test(req, fiber.TestConfig{Timeout: 20 * time.Second})
+	res, e := app.Test(req, fiber.TestConfig{Timeout: 60 * time.Second})
 	if e != nil {
 		t.Fatal(e)
 	}

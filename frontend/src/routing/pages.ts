@@ -32,6 +32,7 @@ export const routePages = {
   "/arrival-orders": preloadable(() => import("@/pages/arrival-orders/index")),
   "/receipts": preloadable(() => import("@/pages/receipts/index")),
   "/work-orders": preloadable(() => import("@/pages/work-orders/index")),
+  "/work-orders/workflows": preloadable(() => import("@/pages/work-orders/workflows")),
   "/assets/devices": deviceAssets,
   "/assets/servers": deviceAssets,
   "/assets/storage": deviceAssets,
@@ -40,6 +41,16 @@ export const routePages = {
 }
 
 export const detailRoutePages = [
+  {
+    path: "work-orders/workflows/new",
+    permission: "work-orders:workflow:manage",
+    ...preloadable(() => import("@/pages/work-orders/workflow-editor")),
+  },
+  {
+    path: "work-orders/workflows/:id",
+    permission: "work-orders:workflow:read",
+    ...preloadable(() => import("@/pages/work-orders/workflow-editor")),
+  },
   {
     path: "work-orders/new",
     permission: "work-orders:plan",

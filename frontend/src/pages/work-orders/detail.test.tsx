@@ -6,7 +6,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { ConfirmProvider } from "@/components/common/confirm-dialog"
 import { notify } from "@/lib/notify"
-import type { Envelope } from "@/services/types"
+import type { Envelope, RoleRef } from "@/services/types"
 import {
   mountsService,
   type MountFact,
@@ -15,11 +15,14 @@ import {
 import MountOrderDetailPage from "./detail"
 
 const grantedPermissions = new Set<string>()
+let mockAuthUser: { id: string; roles?: RoleRef[]; is_admin?: boolean } = {
+  id: "operator-1",
+}
 
 vi.mock("@/stores/auth-context", () => ({
   useAuth: () => ({
     can: (code: string) => grantedPermissions.has(code),
-    user: { id: "operator-1" },
+    user: mockAuthUser,
   }),
 }))
 
@@ -64,6 +67,20 @@ async function waitFor(ready: () => boolean) {
     await act(() => new Promise((resolve) => setTimeout(resolve, 10)))
   }
   expect(ready()).toBe(true)
+}
+
+async function selectOption(trigger: HTMLElement | null | undefined, labelSnippet: string) {
+  expect(trigger).toBeTruthy()
+  await click(trigger)
+  await waitFor(() =>
+    [...document.querySelectorAll<HTMLElement>('[role="option"]')].some((el) =>
+      el.textContent?.includes(labelSnippet),
+    ),
+  )
+  const opt = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((el) =>
+    el.textContent?.includes(labelSnippet),
+  )
+  await click(opt)
 }
 
 function makeOrderDetail(overrides?: Partial<MountOrderDetail>): MountOrderDetail {
@@ -219,6 +236,7 @@ beforeEach(() => {
   vi.restoreAllMocks()
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
   grantedPermissions.clear()
+  mockAuthUser = { id: "operator-1" }
   vi.mocked(notify.success).mockClear()
   vi.mocked(notify.error).mockClear()
   vi.spyOn(mountsService, "history").mockResolvedValue(
@@ -399,4 +417,495 @@ it("支持通过二次确认与原因弹窗对可撤销子任务执行局部撤�
     expect.any(String),
   )
   expect(notify.success).toHaveBeenCalledWith("子任务已撤销")
+})
+
+it("展示第 1 步预占标签与第 2 步多角色会签进度，并提交选定 role_code", async () => {
+  grantedPermissions.add("work-orders:approve")
+  mockAuthUser = {
+    id: "ops-user-1",
+    roles: [
+      { id: "r1", code: "role-ops", name: "运维主管" },
+      { id: "r2", code: "role-sec", name: "安全审校" },
+    ],
+  }
+  const at = "2026-11-25T10:00:00Z"
+  const order = makeOrderDetail({
+    state: "submitted",
+    submitted_by: "planner-99",
+    reserved_at: at,
+    reservation_expires_at: "2026-11-26T10:00:00Z",
+    workflow_snapshot: {
+      id: "wf-2",
+      code: "two-step-all",
+      name: "两级会签审批流",
+      description: "",
+      task_types: ["device.relocate", "device.management_ip"],
+      approval_mode: "all",
+      approval_steps: [
+        { step_order: 1, step_name: "资源初审", mode: "single", approver_roles: ["mount-approver"] },
+        { step_order: 2, step_name: "运维安全会签", mode: "all", approver_roles: ["role-ops", "role-sec"] },
+      ],
+      auto_execute: true,
+      auto_accept: false,
+      is_builtin: false,
+      is_enabled: true,
+      created_at: at,
+      updated_at: at,
+    },
+    approval_steps: [
+      {
+        id: "step-1",
+        order_id: "order-1",
+        step_order: 1,
+        step_name: "资源初审",
+        mode: "single",
+        approver_roles: ["mount-approver"],
+        state: "approved",
+        acted_by: "approver-1",
+        acted_by_name: "李初审",
+        acted_at: at,
+        comment: "同意预占",
+        created_at: at,
+        decisions: [
+          {
+            id: "dec-1",
+            order_id: "order-1",
+            step_id: "step-1",
+            step_order: 1,
+            actor_id: "approver-1",
+            actor_name: "李初审",
+            role_code: "mount-approver",
+            decision: "approved",
+            comment: "同意预占",
+            created_at: at,
+          },
+        ],
+      },
+      {
+        id: "step-2",
+        order_id: "order-1",
+        step_order: 2,
+        step_name: "运维安全会签",
+        mode: "all",
+        approver_roles: ["role-ops", "role-sec"],
+        state: "pending",
+        created_at: at,
+        decisions: [
+          {
+            id: "dec-2",
+            order_id: "order-1",
+            step_id: "step-2",
+            step_order: 2,
+            actor_id: "sec-user-1",
+            actor_name: "王安全",
+            role_code: "role-sec",
+            decision: "approved",
+            comment: "安全策略已复核",
+            created_at: at,
+          },
+        ],
+      },
+    ],
+  })
+
+  vi.spyOn(mountsService, "detail").mockResolvedValue(ok(order))
+  const actSpy = vi.spyOn(mountsService, "act").mockResolvedValue(ok(order))
+
+  renderDetail()
+  await waitFor(() => container!.textContent?.includes("第 1 步已预占资源") ?? false)
+  expect(buttonByText("延长预占", container!)).toBeTruthy()
+  expect(buttonByText("批准通过", container!)).toBeTruthy()
+
+  // Switch to approvals tab to inspect live preview & cosign progress.
+  const approvalsTab = [...container!.querySelectorAll("button")].find((b) =>
+    b.textContent?.includes("审批步骤"),
+  )
+  await click(approvalsTab)
+  await waitFor(() => container!.textContent?.includes("已签 1/2") ?? false)
+  expect(container!.textContent).toContain("王安全")
+  expect(container!.textContent).toContain("安全策略已复核")
+
+  // Approve and verify selected unsatisfied role_code is submitted.
+  await click(buttonByText("批准通过", container!))
+  await waitFor(() => Boolean(document.querySelector('[role="dialog"]')))
+  const dialog = document.querySelector('[role="dialog"]')!
+  const roleTrigger = dialog.querySelector<HTMLElement>('[aria-label="代表审批角色"]')!
+  expect(roleTrigger.textContent).toContain("运维主管 (role-ops)")
+  await click(roleTrigger)
+  await waitFor(() => document.querySelectorAll('[role="option"]').length === 1)
+  const roleOptionsText = [...document.querySelectorAll<HTMLElement>('[role="option"]')].map(
+    (o) => o.textContent?.trim(),
+  )
+  expect(roleOptionsText).toEqual(["运维主管 (role-ops)"])
+  await click(document.querySelector<HTMLElement>('[role="option"]'))
+  await click(buttonByText("批准并预占", dialog))
+
+  await waitFor(() => actSpy.mock.calls.length === 1)
+  expect(actSpy).toHaveBeenCalledWith(
+    "order-1",
+    "approve",
+    expect.objectContaining({
+      expected_version: 7,
+      role_code: "role-ops",
+    }),
+    expect.any(String),
+  )
+})
+
+it("支持待认领任务认领、锁定非执行人、快捷派单及执行人不可自验保护", async () => {
+  grantedPermissions.add("work-orders:execute")
+  grantedPermissions.add("work-orders:plan")
+  grantedPermissions.add("work-orders:accept")
+  mockAuthUser = {
+    id: "exec-1",
+    roles: [{ id: "r-ops", code: "dc-ops", name: "机房现场" }],
+  }
+
+  vi.spyOn(mountsService, "executors").mockResolvedValue(
+    ok({
+      items: [
+        { id: "exec-1", username: "ops1", nickname: "张三", email: "o1@ex.com", roles: ["dc-ops"] },
+        { id: "exec-2", username: "ops2", nickname: "李四", email: "o2@ex.com", roles: ["dc-ops"] },
+      ],
+      page: 1,
+      page_size: 200,
+      total: 2,
+    }),
+  )
+
+  const base = makeOrderDetail()
+  let order = makeOrderDetail({
+    state: "executing",
+    preview: {
+      ...base.preview,
+      tasks: base.preview.tasks.map((tp) => ({ ...tp, wave_locked: false })),
+    },
+    tasks: [
+      { ...base.tasks[0], assignee_id: null, executor_roles: ["dc-ops"] },
+      {
+        ...base.tasks[1],
+        assignee_id: "exec-9",
+        assignee_name: "王五",
+        executor_roles: ["net-ops"],
+      },
+    ],
+  })
+  vi.spyOn(mountsService, "detail").mockImplementation(async () => ok(order))
+  const claimSpy = vi
+    .spyOn(mountsService, "claimTask")
+    .mockImplementation(async () => {
+      order = {
+        ...order,
+        version: order.version + 1,
+        tasks: [
+          { ...order.tasks[0], assignee_id: "exec-1", assignee_name: "张三" },
+          order.tasks[1],
+        ],
+      }
+      return ok(order)
+    })
+  const assignSpy = vi.spyOn(mountsService, "act").mockResolvedValue(ok(order))
+
+  renderDetail()
+  await waitFor(() => Boolean(buttonByText("认领任务", container!)))
+  expect(container!.textContent).toContain("执行人：王五")
+  expect(container!.textContent).toContain("已指派给 王五")
+  expect(buttonByText("快捷派单", container!)).toBeTruthy()
+
+  // Claim Wave 1 unassigned task
+  await click(buttonByText("认领任务", container!))
+  await waitFor(() => claimSpy.mock.calls.length === 1)
+  expect(claimSpy).toHaveBeenCalledWith(
+    "order-1",
+    "task-1",
+    { expected_version: 7 },
+    expect.any(String),
+  )
+
+  // Batch dispatch via header button
+  await click(buttonByText("快捷派单", container!))
+  await waitFor(() => Boolean(document.querySelector('[role="dialog"]')))
+  const dialog = document.querySelector('[role="dialog"]')!
+  const assignTrigger = dialog.querySelector<HTMLElement>('[aria-label="执行人"]')!
+  await selectOption(assignTrigger, "李四 (ops2)")
+  await click(buttonByText("确认派单", dialog))
+  await waitFor(() => assignSpy.mock.calls.length === 1)
+  expect(assignSpy).toHaveBeenCalledWith(
+    "order-1",
+    "assign",
+    expect.objectContaining({ assignee_id: "exec-2" }),
+    expect.any(String),
+  )
+
+  // Anti-self-acceptance hint in acceptance_pending
+  order = makeOrderDetail({
+    state: "acceptance_pending",
+    acceptance_submitted_by: "exec-1",
+  })
+  await act(async () => {
+    await root!.unmount()
+    root = null
+    container?.remove()
+  })
+  renderDetail()
+  await waitFor(() => container!.textContent?.includes("执行人不可自验") ?? false)
+  expect(buttonByText("验收并归档", container!)).toBeUndefined()
+})
+
+it("展示四步流程进度条、丰富执行上下文及自动执行任务状态", async () => {
+  grantedPermissions.add("work-orders:execute")
+  mockAuthUser = { id: "ops-user-1" }
+
+  const at = "2026-11-25T10:00:00Z"
+  const order = makeOrderDetail({
+    state: "executing",
+    creator_name: "陈发起",
+    approved_by_name: "李确认",
+    approved_at: at,
+    rack_context: {
+      "rack-b": {
+        id: "rack-b",
+        name: "B01",
+        path: "中心 / 二期机房 / B01",
+        height_u: 42,
+        free_units: 30,
+        security_zone_id: "zone-b",
+        security_zone_name: "核心生产区",
+        active: true,
+      },
+    },
+    subnet_context: {
+      "sub-1": {
+        id: "sub-1",
+        network_scope_id: "scope-1",
+        cidr: "10.20.0.0/24",
+        name: "核心管理网",
+        gateway: "10.20.0.1",
+        vlan_id: 120,
+        usage_type: "bmc",
+        is_allocatable: true,
+        security_zone_id: "zone-b",
+        status: 1,
+        version: 1,
+        created_at: at,
+        updated_at: at,
+      },
+    },
+    tasks: [
+      {
+        id: "task-auto-1",
+        order_id: "order-1",
+        task_type: "device.warranty",
+        stage_order: 1,
+        sequence: 1,
+        title: "Wave 1 维保自动续期",
+        state: "completed",
+        execution_mode: "auto",
+        auto_exec_status: "succeeded",
+        payload: {
+          warranty: { months: 36, provider: "原厂维保" },
+          items: [{ device_id: "dev-1" }],
+        },
+        created_at: at,
+        updated_at: at,
+      },
+      {
+        ...makeOrderDetail().tasks[0],
+        state: "ready",
+        execution_mode: "manual",
+      },
+      {
+        ...makeOrderDetail().tasks[1],
+        state: "ready",
+        execution_mode: "manual",
+      },
+    ],
+    preview: {
+      ready: true,
+      issues: [],
+      tasks: [
+        {
+          task_id: "task-auto-1",
+          task_type: "device.warranty",
+          stage_order: 1,
+          sequence: 1,
+          title: "Wave 1 维保自动续期",
+          state: "completed",
+          item_count: 1,
+          ready: true,
+          issues: [],
+          summary_lines: [],
+          wave_locked: false,
+          can_cancel: false,
+        },
+        ...makeOrderDetail().preview.tasks.map((tp) => ({ ...tp, wave_locked: false })),
+      ],
+    },
+  })
+
+  vi.spyOn(mountsService, "detail").mockResolvedValue(ok(order))
+  renderDetail()
+
+  await waitFor(() => container!.textContent?.includes("1. 工单创建人") ?? false)
+  expect(container!.textContent).toContain("陈发起")
+  expect(container!.textContent).toContain("2. 允许执行确认人")
+  expect(container!.textContent).toContain("李确认")
+  expect(container!.textContent).toContain("系统自动执行")
+  expect(container!.textContent).toContain("自动执行完成")
+  expect(container!.textContent).toContain("中心 / 二期机房 / B01")
+  expect(container!.textContent).toContain("核心管理网 (10.20.0.0/24 · VLAN 120)")
+})
+
+it("支持三视角切换、以设备型号和SN替代DEV编码及裸UUID，并支持执行人逐条行内完成报工", async () => {
+  grantedPermissions.add("work-orders:execute")
+  mockAuthUser = { id: "exec-field-1" }
+
+  const at = "2026-11-26T09:00:00Z"
+  let order = makeOrderDetail({
+    state: "executing",
+    warehouse_context: { "wh-uuid-001": "一号核心备件库" },
+    device_context: {
+      "dev-1": {
+        id: "dev-1",
+        asset_code: "DEV-20269999",
+        serial_number: "SN-R760-88A",
+        manufacturer_name: "Dell",
+        model_name: "PowerEdge R760",
+        height_u: 2,
+        lifecycle_state: "in_service",
+        rack_id: "rack-a",
+        rack_path: "中心 / 机房 / A01",
+        start_unit: 11,
+        version: 1,
+      },
+    },
+    tasks: [
+      {
+        id: "task-off-1",
+        order_id: "order-1",
+        task_type: "device.offboard",
+        stage_order: 1,
+        sequence: 1,
+        title: "Wave 1 退网下线回库",
+        state: "ready",
+        execution_mode: "manual",
+        payload: {
+          destination: { warehouse_id: "wh-uuid-001", bin_id: null },
+          items: [{ device_id: "dev-1" }],
+        },
+        created_at: at,
+        updated_at: at,
+      },
+    ],
+    preview: {
+      ready: true,
+      issues: [],
+      tasks: [
+        {
+          task_id: "task-off-1",
+          task_type: "device.offboard",
+          stage_order: 1,
+          sequence: 1,
+          title: "Wave 1 退网下线回库",
+          state: "ready",
+          item_count: 1,
+          ready: true,
+          issues: [],
+          summary_lines: ["Dell PowerEdge R760 (SN: SN-R760-88A): 退网下线并回库"],
+          wave_locked: false,
+          can_cancel: true,
+        },
+      ],
+    },
+  })
+
+  vi.spyOn(mountsService, "detail").mockImplementation(async () => ok(order))
+  const actSpy = vi.spyOn(mountsService, "act").mockImplementation(async (_id, _action, input) => {
+    const f = input.facts?.[0]
+    if (f) {
+      order = {
+        ...order,
+        version: order.version + 1,
+        latest_facts: [
+          {
+            id: "fact-inline-1",
+            order_id: order.id,
+            task_id: f.task_id,
+            device_id: f.device_id ?? null,
+            subject_key: f.subject_key,
+            outcome: f.outcome,
+            evidence: f.evidence,
+            network_verified: f.network_verified,
+            effective_at: f.effective_at,
+            recorded_by: "exec-field-1",
+            recorded_at: at,
+            is_latest: true,
+          },
+        ],
+      }
+    }
+    return ok(order)
+  })
+
+  renderDetail()
+
+  await waitFor(() => container!.textContent?.includes("Dell PowerEdge R760") ?? false)
+  expect(container!.textContent).toContain("SN: SN-R760-88A")
+  expect(container!.textContent).toContain("一号核心备件库")
+  expect(container!.textContent).not.toContain("DEV-20269999")
+  expect(container!.textContent).not.toContain("wh-uuid-001")
+
+  // Inline one-by-one completion without opening modal dialog
+  const inlineBtn = [...container!.querySelectorAll("button")].find((b) =>
+    b.textContent?.includes("完成此项"),
+  )
+  await click(inlineBtn)
+  await waitFor(() => Boolean(buttonByText("确认提交此项", container!)))
+  await click(buttonByText("确认提交此项", container!))
+
+  await waitFor(() => actSpy.mock.calls.length === 1)
+  expect(actSpy).toHaveBeenCalledWith(
+    "order-1",
+    "execution",
+    expect.objectContaining({
+      facts: [
+        expect.objectContaining({
+          task_id: "task-off-1",
+          device_id: "dev-1",
+          outcome: "powered_off",
+        }),
+      ],
+    }),
+    expect.any(String),
+  )
+
+  // Switch to Approver perspective and verify Before -> After comparison
+  const approverPerspectiveBtn = [...container!.querySelectorAll("button")].find((b) =>
+    b.textContent?.includes("审核人视角"),
+  )
+  await click(approverPerspectiveBtn)
+  await waitFor(() => container!.textContent?.includes("涉及目标设备") ?? false)
+  expect(container!.textContent).toContain("退网下线并回库至「一号核心备件库」")
+})
+
+it("现场登记弹窗通过 TanStack Form + Zod 拦截空核验说明与未勾选确认", async () => {
+  grantedPermissions.add("work-orders:execute")
+  const order = makeOrderDetail()
+  vi.spyOn(mountsService, "detail").mockResolvedValue(ok(order))
+  const actSpy = vi.spyOn(mountsService, "act").mockResolvedValue(ok(order))
+
+  renderDetail()
+  await waitFor(() => container!.textContent?.includes("Wave 1 主机搬迁") ?? false)
+
+  const recordBtn = [...container!.querySelectorAll("button")].find(
+    (b) => b.textContent?.trim() === "登记结果",
+  )
+  await click(recordBtn)
+  await waitFor(() => Boolean(document.querySelector('[role="dialog"]')))
+  const dialog = document.querySelector('[role="dialog"]')!
+
+  await click(buttonByText("保存现场结果", dialog))
+  await waitFor(() => dialog.textContent?.includes("请填写现场核验说明") ?? false)
+  expect(dialog.textContent).toContain("请先勾选确认现场核对结果真实有效")
+  expect(actSpy).not.toHaveBeenCalled()
 })

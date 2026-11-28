@@ -29,6 +29,11 @@ type TaskHandler interface {
 	Apply(ctx context.Context, repo domain.MountRepository, env *ProjectionEnv, order *domain.MountOrder, task domain.WorkOrderTask, action *domain.MountAction, latest map[string]domain.MountExecutionFact, proj *OrderProjection, now time.Time) error
 }
 
+// AutoTaskExecutor is implemented by task handlers that support unattended auto execution.
+type AutoTaskExecutor interface {
+	AutoExecute(ctx context.Context, repo domain.MountRepository, env *ProjectionEnv, order *domain.MountOrder, task domain.WorkOrderTask, actionID uuid.UUID, actor uuid.UUID, existing map[string]domain.MountExecutionFact, now time.Time) ([]domain.MountExecutionFact, error)
+}
+
 type TaskRegistry struct {
 	handlers map[string]TaskHandler
 	order    []string
@@ -82,6 +87,41 @@ func workOrderStateError(message string) error {
 	return &domain.ReceivingError{Reason: "STATE_CONFLICT", Message: message}
 }
 
+var emptyUUIDZeroKeys = map[string]bool{
+	"device_id":    true,
+	"rack_id":      true,
+	"subnet_id":    true,
+	"warehouse_id": true,
+	"part_id":      true,
+}
+
+func sanitizeEmptyUUIDStrings(node any) any {
+	switch typed := node.(type) {
+	case map[string]any:
+		for k, v := range typed {
+			if s, ok := v.(string); ok && strings.TrimSpace(s) == "" {
+				if k == "bin_id" {
+					typed[k] = nil
+					continue
+				}
+				if emptyUUIDZeroKeys[k] {
+					typed[k] = uuid.Nil.String()
+					continue
+				}
+			}
+			typed[k] = sanitizeEmptyUUIDStrings(v)
+		}
+		return typed
+	case []any:
+		for i, item := range typed {
+			typed[i] = sanitizeEmptyUUIDStrings(item)
+		}
+		return typed
+	default:
+		return node
+	}
+}
+
 func marshalTaskPayload[T any](raw any) (T, datatypes.JSON, error) {
 	var zero T
 	var bytes []byte
@@ -99,6 +139,12 @@ func marshalTaskPayload[T any](raw any) (T, datatypes.JSON, error) {
 	}
 	if len(bytes) == 0 {
 		return zero, nil, workOrderParamError("任务载荷不能为空")
+	}
+	var generic any
+	if err := json.Unmarshal(bytes, &generic); err == nil {
+		if sanitized, err := json.Marshal(sanitizeEmptyUUIDStrings(generic)); err == nil {
+			bytes = sanitized
+		}
 	}
 	var parsed T
 	if err := json.Unmarshal(bytes, &parsed); err != nil {

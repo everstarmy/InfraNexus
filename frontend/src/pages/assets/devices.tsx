@@ -39,6 +39,7 @@ import {
   type Table,
 } from "@/components/data-table"
 import { ManufacturerPicker, SupplierPicker } from "@/components/common/company-picker"
+import { StorageLocationCascader } from "@/components/common/location-cascader"
 import { PageHeader } from "@/components/common/page-header"
 import { ReceivingHistorySheet } from "@/components/receiving/receiving-history-sheet"
 import { AssetStatusBadge, STATE_BADGE_MAP } from "@/components/receiving/receiving-meta"
@@ -57,7 +58,6 @@ import { cn } from "@/lib/utils"
 import { deviceAssetViews } from "@/routing/device-asset-views"
 import { assetsService, type AssetDeviceDTO } from "@/services/assets"
 import { mountOrderLimit, workOrderKinds } from "@/services/work-orders"
-import { warehousesService } from "@/services/locations"
 import { useAuth } from "@/stores/auth-context"
 import { DeviceModelPicker } from "./device-model-picker"
 import { HardwareCell } from "./hardware-cell"
@@ -496,13 +496,6 @@ export default function DeviceAssetsPage() {
     serverParams,
     setSearchParams,
   ])
-
-  const warehousesQuery = useQuery({
-    queryKey: queryKeys.warehouses({ page: 1, page_size: 100 }),
-    queryFn: ({ signal }) => warehousesService.list({ page: 1, page_size: 100 }, signal),
-    enabled: canRead && !isServer,
-    staleTime: 60 * 1000,
-  })
 
   const queryParams = useMemo(
     () => ({
@@ -1204,22 +1197,23 @@ export default function DeviceAssetsPage() {
                 </>
               ) : (
                 <>
-                  <NativeSelect
-                    aria-label="按所在库房筛选"
-                    className="w-34"
-                    value={warehouseFilter}
-                    onChange={(e) => {
-                      setWarehouseFilter(e.target.value)
+                  <StorageLocationCascader
+                    warehouseOnly
+                    includeDisabled
+                    allowClear
+                    ariaLabel="按所在库房筛选"
+                    placeholder="全部库房"
+                    className="w-44"
+                    value={
+                      warehouseFilter !== "all"
+                        ? { warehouse_id: warehouseFilter, bin_id: null }
+                        : null
+                    }
+                    onChange={(next) => {
+                      setWarehouseFilter(next?.warehouse_id ?? "all")
                       resetPage()
                     }}
-                  >
-                    <NativeSelectOption value="all">全部库房</NativeSelectOption>
-                    {(warehousesQuery.data?.data.items ?? []).map((w) => (
-                      <NativeSelectOption key={w.id} value={w.id}>
-                        {w.name}
-                      </NativeSelectOption>
-                    ))}
-                  </NativeSelect>
+                  />
                   <Input
                     className="h-8 w-38 text-xs"
                     placeholder="输入验收单号筛选…"

@@ -108,6 +108,7 @@ type WorkPartOption struct {
 	SerialNumber        *string    `json:"serial_number,omitempty"`
 	PartModelRevisionID uuid.UUID  `json:"part_model_revision_id"`
 	ModelName           string     `json:"model_name"`
+	ManufacturerName    string     `json:"manufacturer_name,omitempty"`
 	Kind                string     `json:"kind"`
 	Spec                AssetSpec  `json:"spec"`
 	Placement           string     `json:"placement"` // stored | installed
@@ -115,6 +116,22 @@ type WorkPartOption struct {
 	SlotKey             *string    `json:"slot_key,omitempty"`
 	CustodyPath         string     `json:"custody_path,omitempty"`
 	ClaimedByOrderID    *uuid.UUID `json:"claimed_by_order_id,omitempty"`
+}
+
+type CompatiblePartModelOption struct {
+	PartModelRevisionID uuid.UUID        `json:"part_model_revision_id"`
+	ModelName           string           `json:"model_name"`
+	ManufacturerName    string           `json:"manufacturer_name,omitempty"`
+	Kind                string           `json:"kind"`
+	Spec                AssetSpec        `json:"spec"`
+	AvailableStock      int              `json:"available_stock"`
+	StockParts          []WorkPartOption `json:"stock_parts"`
+}
+
+type WorkPartCatalog struct {
+	DeviceID         uuid.UUID                   `json:"device_id"`
+	InstalledParts   []WorkPartOption            `json:"installed_parts"`
+	CompatibleModels []CompatiblePartModelOption `json:"compatible_models"`
 }
 
 type WorkPartClaim struct {
@@ -147,24 +164,71 @@ type WorkDeviceIP struct {
 }
 
 type TaskTypeDescriptor struct {
-	TaskType            string   `json:"task_type"`
-	Name                string   `json:"name"`
-	Category            string   `json:"category"`
-	Description         string   `json:"description"`
-	RequiresReservation bool     `json:"requires_reservation"`
-	AllowedDeviceStates []string `json:"allowed_device_states"`
-	SupportedOutcomes   []string `json:"supported_outcomes"`
-	DefaultStageOrder   int      `json:"default_stage_order"`
-	SupportsDeviceReuse bool     `json:"supports_device_reuse"`
+	TaskType             string   `json:"task_type"`
+	Name                 string   `json:"name"`
+	Category             string   `json:"category"`
+	Description          string   `json:"description"`
+	RequiresReservation  bool     `json:"requires_reservation"`
+	SupportsAutoExecute  bool     `json:"supports_auto_execute"`
+	DefaultExecutionMode string   `json:"default_execution_mode"`
+	AllowedDeviceStates  []string `json:"allowed_device_states"`
+	SupportedOutcomes    []string `json:"supported_outcomes"`
+	DefaultStageOrder    int      `json:"default_stage_order"`
+	SupportsDeviceReuse  bool     `json:"supports_device_reuse"`
+}
+
+type WorkOrderExecutorOption struct {
+	ID       uuid.UUID `json:"id"`
+	Username string    `json:"username"`
+	Nickname string    `json:"nickname"`
+	Email    string    `json:"email"`
+	Roles    []string  `json:"roles"`
+}
+
+type WorkOrderTaskAssignmentInput struct {
+	TaskID        uuid.UUID  `json:"task_id"`
+	AssigneeID    *uuid.UUID `json:"assignee_id,omitempty"`
+	ExecutorRoles *[]string  `json:"executor_roles,omitempty"`
+}
+
+type WorkOrderViewer struct {
+	ActorID    uuid.UUID
+	ActorRoles []string
+	IsAdmin    bool
+	CanApprove bool
+	CanExecute bool
+	CanAccept  bool
+}
+
+type WorkDeviceFilter struct {
+	TaskType       string
+	RackID         *uuid.UUID
+	WarehouseID    *uuid.UUID
+	SecurityZoneID *uuid.UUID
+}
+
+type WorkOrderListFilter struct {
+	State      string
+	TaskType   string
+	Scope      string
+	ActorID    uuid.UUID
+	ActorRoles []string
+	IsAdmin    bool
+	CanApprove bool
+	CanExecute bool
+	CanAccept  bool
 }
 
 type WorkOrderTaskInput struct {
-	ID         *uuid.UUID `json:"id,omitempty"`
-	TaskType   string     `json:"task_type"`
-	StageOrder int        `json:"stage_order"`
-	Sequence   int        `json:"sequence"`
-	Title      string     `json:"title"`
-	Payload    any        `json:"payload"`
+	ID            *uuid.UUID `json:"id,omitempty"`
+	TaskType      string     `json:"task_type"`
+	StageOrder    int        `json:"stage_order"`
+	Sequence      int        `json:"sequence"`
+	Title         string     `json:"title"`
+	ExecutionMode string     `json:"execution_mode,omitempty"`
+	ExecutorRoles []string   `json:"executor_roles,omitempty"`
+	AssigneeID    *uuid.UUID `json:"assignee_id,omitempty"`
+	Payload       any        `json:"payload"`
 }
 
 type WorkOrderFactInput struct {
@@ -179,12 +243,22 @@ type WorkOrderFactInput struct {
 }
 
 type WorkOrderCommand struct {
-	ExpectedVersion    int64                `json:"expected_version"`
-	WorkflowTemplateID *uuid.UUID           `json:"workflow_template_id,omitempty"`
-	Title              string               `json:"title"`
-	Notes              string               `json:"notes"`
-	Reason             string               `json:"reason"`
-	Tasks              []WorkOrderTaskInput `json:"tasks,omitempty"`
-	Facts              []WorkOrderFactInput `json:"facts,omitempty"`
-	CanChange          bool                 `json:"-"`
+	ExpectedVersion    int64                          `json:"expected_version"`
+	WorkflowTemplateID *uuid.UUID                     `json:"workflow_template_id,omitempty"`
+	Title              string                         `json:"title"`
+	Notes              string                         `json:"notes"`
+	Reason             string                         `json:"reason"`
+	Tasks              []WorkOrderTaskInput           `json:"tasks,omitempty"`
+	Facts              []WorkOrderFactInput           `json:"facts,omitempty"`
+	RoleCode           string                         `json:"role_code,omitempty"`
+	AssigneeID         *uuid.UUID                     `json:"assignee_id,omitempty"`
+	ClearAssignee      bool                           `json:"clear_assignee,omitempty"`
+	Assignments        []WorkOrderTaskAssignmentInput `json:"assignments,omitempty"`
+	CanChange          bool                           `json:"-"`
+	CanPlan            bool                           `json:"-"`
+	CanApprove         bool                           `json:"-"`
+	CanExecute         bool                           `json:"-"`
+	CanAccept          bool                           `json:"-"`
+	ActorRoles         []string                       `json:"-"`
+	IsAdmin            bool                           `json:"-"`
 }

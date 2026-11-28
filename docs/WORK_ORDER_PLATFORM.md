@@ -24,12 +24,51 @@
 
 - **工单状态机**：
   - `draft`（草稿，可自由增删改 `tasks[]`；若预占到期且尚未开始执行，到期扫描器自动释放预占并退回 `draft`）
-  - `submitted`（待审批，可撤回、批准或驳回）
-  - `approved`（已批准并完成资源预占；若存在需预占任务则生成 `reservation_expires_at`；可延期、开始执行、局部取消任务或整单撤销）
+  - `submitted`（待审批，可撤回、批准或驳回；多级审批模式下 **第 1 步审批通过即锁定资源预占**，`reserved_at` 生效并支持续期）
+  - `approved`（全部审批步骤通过且持有有效资源预占；若配置 `auto_execute=true` 则自动立即流转至 `executing` 并解锁 Wave 1）
   - `executing`（现场执行中；按波次 `stage_order` 门控执行登记，支持未启动/已恢复任务的局部取消；验收退回时从 `acceptance_pending` 回到 `executing` 并记录 `returned_reason`）
-  - `acceptance_pending`（待验收；所有未取消任务完成必要执行登记后可提交验收，支持验收通过或退回执行）
+  - `acceptance_pending`（待验收；所有未取消任务完成必要执行登记后可提交验收；若配置 `auto_accept=true` 则在 `submit-acceptance` 内直接原子完成归档）
   - `completed`（验收归档；原子应用最终资源/资产变更、写入机位/IP 履历及 `ast_lifecycle_outbox`）
-  - `rejected`（审批驳回） / `canceled`（整单撤销）
+  - `rejected`（审批驳回；若已持有第 1 步预占则同步释放） / `canceled`（整单撤销）
+
+### 2.4 可配置审批流、会签路由与自动流转（Phase 2）
+
+工单提交时会把所选流程模板冻结写入 `ast_ticket.workflow_snapshot`，确保模板后续修改不影响在途工单：
+
+1. **四种审批模式（`approval_mode`）**：
+   - `none`（免审批直通）：`Submit` 时直接校验全量投影并立即锁定资源预占；若 `auto_execute=true` 直接进入 `executing`。
+   - `single`（单签）：每个步骤任意 1 名具备 `work-orders:approve`（且匹配步骤角色，或留空不限角色）的审批人签核即完成该步。
+   - `any`（或签）：步骤配置角色列表，任意 1 个匹配角色成员通过即完成该步。
+   - `all`（会签）：步骤配置的每个角色均需至少 1 名**不同审批人**分别签署通过（通过 `ast_ticket_approval_decision` 追踪 `(step_id, actor_id)` 防重复投票）。
+2. **第 1 步急切预占（Step-1 Eager Reservation）与释放语义**：
+   - 多级流程下第 1 步通过时即写入 U 位/IP/设备/配件预占并设置 `reserved_at` 与 `reservation_expires_at`，工单继续保持 `submitted` 等待第 2..N 步审批；`Renew` 同时支持 `submitted`（`reserved_at IS NOT NULL`）与 `approved`。
+   - 后续第 2..N 步遭遇 `Reject`、发起人 `Withdraw` 或预占超时 `Expire`，引擎均负责原子释放 `ast_ticket` 已锁定的第 1 步资源预占并清空 `reserved_at`。
+3. **RBAC 与防自审安全护栏**：
+   - **禁止自审**：任何账号（包括超级管理员）均不可批准或驳回自己提交（`submitted_by == actor`）的工单。
+   - **管理员兜底覆盖**：超级管理员可在多角色会签中代表 1 个尚未满足的角色推进签核（每次调用至多覆盖 1 个角色，仍受“不可自审”与“不可同步骤重复签核”限制）。
+4. **模板白名单与蓝图**：
+   - 模板可配置 `task_types` 白名单约束可用任务插件，并配置 `default_tasks` 波次蓝图（新建或切换模板时自动套用 / 确认替换）；内置 `default-standard` 受保护只读，支持 `?clone=:id` 复制创建；已被工单引用的模板禁止删除（`409`），可停用隐藏。
+
+### 2.5 快速派单、角色池认领与防自验（Phase 3）
+
+- **子任务级执行人路由与批量派单**：`ast_ticket_task` 支持 `executor_roles`（角色池）与 `assignee_id`（具体执行人）。可在草稿直接指派、在流程模板 `default_tasks` 预设默认执行角色，也可在 `submitted`/`approved`/`executing` 期间通过 `POST /assign` 一键整单派单或单任务指派/转派/释放回池。
+- **全周期灵活认领与免重复操作**：未指派具体人时，匹配 `executor_roles`（或未限定角色）且具备执行权限的成员可并发安全调用 `POST /tasks/:taskID/claim` 抢单认领；也可直接调用 `POST /execution` 登记现场结果，首次登记自动将该任务归属本人。已指派具体人的任务严格锁定仅执行人本人（或管理员）可登记。
+- **验收角色路由与防自验**：流程模板支持可选 `acceptor_roles`，且手工验收 `Accept` 禁止参与现场执行（`ast_execution_fact.recorded_by`）或提交验收（`acceptance_submitted_by`）的账号自验（如需单人直通归档，应在模板开启 `auto_accept`）。
+- **待办视图（`scope`）**：列表页提供 `全部工单`、`待我审批`、`待我执行`、`待我验收`、`我发起的` 五类实时待办视图。
+
+### 2.6 四角色工作流、可见性隔离、自动/人工任务执行与通知中心一键批准（Phase 4）
+
+- **清晰的四步角色闭环**：`1. 工单创建人 → 2. 允许执行确认人 → 3. 工单执行人 → 4. 验收人`。审批人确认通过（`POST /work-orders/:id/approve`）及免审批直通提交后直接流转至 `executing` 并解锁 Wave 1（保留 `/start` 仅作历史 `approved` 工单兼容并移除自批准互锁限制）。
+- **非超管严格可见性隔离**：除超级管理员外，普通用户仅可在列表（`GET /work-orders`）及详情/预览/历史/现场事实接口查看以下两类工单：
+  1. 本人创建或历史参与过的工单（发起/审批/启停/提交验收/验收/驳回/撤销/子任务指派/现场事实登记）；
+  2. 当前处于本人待办处理窗口的工单（待审批步骤角色、待执行或可认领任务、待验收角色且未参与现场执行）。越权访问未参与工单返回 `403`。
+- **人工执行 vs. 系统自动执行（`execution_mode`）**：
+  - 子任务新增 `execution_mode`（`manual | auto`）、`auto_exec_status` 与 `auto_exec_error`，核心支持 `AutoTaskExecutor` 接口。
+  - 纯台账变更类任务（`device.warranty`）默认 `auto`，波次解锁时自动完成事实核验并连续解锁下游波次；若自动执行异常则保留失败诊断并降级为 `ready` 允许人工接管。物理操作类任务（上架/迁柜/管理IP/硬件变更/下线/人工检查）强制为 `manual`。
+- **详细执行人作业卡与上下文返回**：`GET /work-orders/:id` 新增 `creator_name`、`submitted_by_name`、`approved_by_name`、`completed_by_name`、`rack_context`、`subnet_context`、`part_context`，前端详情页展示设备资产编码/SN/型号/当前位置/在用 IP 及逐任务目标操作明细。
+- **持久化站内通知系统与通知中心一键批准（`sys_notification`）**：
+  - 新增 `GET /api/v1/notifications`、`PATCH /api/v1/notifications/:id/read`、`POST /api/v1/notifications/read-all` 及通用用户实时流 `GET /api/v1/notifications/stream`（全员已登录账号均可访问，无需 LDAP 权限）。
+  - 提交审批生成 `work_order.approval_required`（`action_required=true, action_state='pending'`），审批人可在顶部通知铃铛点击 **「一键批准」** 直接推进工单，系统自动将对应通知标记为 `resolved` 并向发起人与执行人推送后续通知。
 
 ### 2.2 任务插件注册表（`TaskRegistry` & `TaskHandler`）
 
@@ -103,14 +142,14 @@
 
 ---
 
-## 4. 数据库表结构（v21 Clean Greenfield Schema）
+## 4. 数据库表结构（v21 + v22 Clean Greenfield Schema）
 
-v21 迁移（`20261124_v21_work_order_platform`）基于未发布系统规范重置早期 `v19`/`v20` 试验表，建立完整多任务工单模型（所有主键均为 UUIDv4/v7，JSON 字段使用 `jsonb`）：
+v21 迁移（`20261124_v21_work_order_platform`）建立核心多任务工单模型，v22 迁移（`20261125_v22_work_order_workflows`）补充流程模板蓝图与会签投票事实能力（所有主键均为 UUIDv4/v7，JSON 字段使用 `jsonb`）：
 
-1. **`ast_workflow_template`**：流程模板定义表（内置默认标准审批流程及扩展模板编码、允许任务类型、审批模式 `single` / `any` / `all`、审批节点 JSONB、自动执行/验收标记，Phase 2 CRUD 复用）。
-2. **`ast_ticket`**：工单主信封（`number`, `order_kind`, `title`, `notes`, `workflow_template_id`, `workflow_snapshot`, `state`, 可空 `reservation_expires_at`, 审批/执行/验收/退回/撤销操作人与原因, `version`）。
+1. **`ast_workflow_template`**：流程模板定义表（内置 `default-standard` 及自定义流程编码、`task_types` 白名单、`approval_mode` IN `('none','single','any','all')`、`approval_steps`、`default_tasks` 预设蓝图、`auto_execute`、`auto_accept`、`is_builtin`、`is_enabled`、`version`）。
+2. **`ast_ticket`**：工单主信封（`number`, `order_kind`, `title`, `notes`, `workflow_template_id`, `workflow_snapshot`, `state`, `reserved_at`, 可空 `reservation_expires_at`, 审批/执行/验收/退回/撤销操作人与原因, `version`；`ix_ast_ticket_expiry` 覆盖 `submitted` 与 `approved`）。
 3. **`ast_ticket_task`**：工单任务明细（`id`, `order_id`, `task_type`, `stage_order`, `sequence`, `title`, `payload` jsonb, `state` IN `('pending','ready','executing','completed','canceled')`, 启停/取消元信息）。
-4. **`ast_ticket_approval_step`**：多级审批实例表（Phase 1 创建默认单步审签记录，Phase 2 直接支持 0..N 级会签/或签）。
+4. **`ast_ticket_approval_step` & `ast_ticket_approval_decision`**：多级审批步骤实例表与单步角色签核记录表（按 `(step_id, actor_id)` 唯一约束保证会签独立性与防重复投票）。
 5. **`ast_ticket_device_claim` & `ast_ticket_task_device_claim`**：工单级独占设备声明表（`UNIQUE (device_id)` 保障并发批准原子互斥）及任务级设备引用计数表（`UNIQUE (task_id, device_id)` 支持局部取消精确解绑）。
 6. **`ast_ticket_part_claim`**：任务级在库配件预占声明表（包含 `order_id`, `task_id`, `device_id`, `part_id`, `operation`）。
 7. **`dc_rack_unit_allocation`**：机柜 U 位分配表（`task_id` 关联工单任务，同柜 U 位冲突保护及 `device.relocate` 同柜叠槽先删后升支持）。
@@ -127,20 +166,23 @@ v21 迁移（`20261124_v21_work_order_platform`）基于未发布系统规范重
 
 ### 5.1 核心接口列表
 
-- **插件与流程元数据**：
+- **插件与流程元数据及模板管理**：
   - `GET /api/v1/work-orders/task-types`：返回全部已注册 `TaskHandler` 元数据描述。
-  - `GET /api/v1/work-orders/workflows`：返回可用流程模板列表。
+  - `GET /api/v1/work-orders/workflows`：返回当前已启用的流程模板列表（工单新建/编辑页下拉使用）。
+  - `GET /api/v1/work-orders/workflow-templates`、`GET /api/v1/work-orders/workflow-templates/:id`、`POST /api/v1/work-orders/workflow-templates`、`PUT /api/v1/work-orders/workflow-templates/:id`、`PATCH /api/v1/work-orders/workflow-templates/:id/status`、`DELETE /api/v1/work-orders/workflow-templates/:id`：流程模板分页列表（含 `order_count`）、详情、创建、乐观锁更新、启停切换及安全删除（内置模板与被引用模板均受保护）。
 - **选项辅助检索**：
   - `GET /api/v1/work-orders/options/devices?task_type=...&q=...`：按 `task_type` 自动过滤候选设备池（如 `device.mount` 返回在库设备，`device.relocate` / `device.management_ip` / `device.offboard` 返回包含当前机柜、起始 U 位、高度、安全区的在服设备）。
+  - `GET /api/v1/work-orders/options/executors?roles=...&search=...`：按执行权限及可选角色过滤候选执行人。
   - `GET /api/v1/work-orders/options/racks`、`GET /api/v1/work-orders/options/racks/:id/units`、`GET /api/v1/work-orders/options/subnets`、`GET /api/v1/work-orders/options/parts`、`GET /api/v1/work-orders/options/parts/:id`。
 - **工单 CRUD 与多任务编排**：
-  - `GET /api/v1/work-orders`：分页列表，支持 `state` 与 `task_type` 筛选（汇总返回每张工单关联的 `tasks` 概要与波次数）。
-  - `POST /api/v1/work-orders` / `PUT /api/v1/work-orders/:id`：统一接收 `{ title, description, workflow_template_id, tasks: [{ id?, task_type, stage_order, sequence, title, payload }] }`。
+  - `GET /api/v1/work-orders`：分页列表，支持 `state`、`task_type` 与 `scope`（`all|my_approval|my_execution|my_acceptance|my_created`）筛选（汇总返回每张工单关联的 `tasks` 概要、执行人与波次数）。
+  - `POST /api/v1/work-orders` / `PUT /api/v1/work-orders/:id`：统一接收 `{ title, description, workflow_template_id, tasks: [{ id?, task_type, stage_order, sequence, title, executor_roles?, assignee_id?, payload }] }`。
   - `GET /api/v1/work-orders/:id`：返回信封、Ordered Tasks、Workflow Snapshot、Approval Steps 及资源状态。
   - `GET /api/v1/work-orders/:id/preview`：基于 `OrderProjection` 返回全单及逐任务资源冲突检查报告。
 - **生命周期流转与局部控制**：
   - `POST /api/v1/work-orders/:id/submit`、`POST /api/v1/work-orders/:id/withdraw`
   - `POST /api/v1/work-orders/:id/approve`、`POST /api/v1/work-orders/:id/reject`、`POST /api/v1/work-orders/:id/renew`
+  - `POST /api/v1/work-orders/:id/assign`（批量派单 / 单任务指派 / 转派 / 释放回池）、`POST /api/v1/work-orders/:id/tasks/:taskID/claim`（角色池原子认领）
   - `POST /api/v1/work-orders/:id/start`
   - `GET /api/v1/work-orders/:id/execution`、`POST /api/v1/work-orders/:id/execution`（按 `task_id` + `subject_key` 登记事实）
   - `POST /api/v1/work-orders/:id/tasks/:taskID/cancel`（任务级局部撤销及级联清理）
@@ -151,17 +193,15 @@ v21 迁移（`20261124_v21_work_order_platform`）基于未发布系统规范重
 
 ### 5.2 RBAC 权限种子边界
 
-遵循角色按钮级授权规范：
-- Phase 1 保留现有 `work-orders:change`、`work-orders:read`、`work-orders:plan`、`work-orders:submit`、`work-orders:approve`、`work-orders:execute`、`work-orders:accept`、`work-orders:cancel`，并将新端点 `task-types` / `workflows` 归入读取/规划权限，将 `tasks/:taskID/cancel` 归入 `work-orders:cancel`。
-- Phase 2 预留流程模板管理权限种子（`work-orders:workflow:read` / `work-orders:workflow:manage`），暂不在 Phase 1 对外开放模板增删改端点。
+- Phase 1 & Phase 2 权限集合包括 `work-orders:change`、`work-orders:read`、`work-orders:plan`、`work-orders:submit`、`work-orders:approve`、`work-orders:execute`、`work-orders:accept`、`work-orders:cancel` 以及流程模板管理权限 `work-orders:workflow:read` / `work-orders:workflow:manage`；`task-types` 与 `workflows` 归入 `work-orders:read`，`tasks/:taskID/cancel` 归入 `work-orders:cancel`。
 
 ---
 
-## 6. 分期实施边界（Phase 1 vs. Phase 2）
+## 6. 分期实施边界与交付状态（Phase 1 - Phase 4）
 
-| 维度 | Phase 1（当前交付） | Phase 2（后续演进） |
-| --- | --- | --- |
-| **任务模型** | 统一多任务工单模型 + 7 类内置 `TaskHandler` + `OrderProjection` 波次/叠加规则 | 直接扩展新 `TaskHandler` 插件即可，零引擎/表结构改动 |
-| **流程模板** | 落库 `ast_workflow_template` 与默认内置审批流快照、`ast_ticket_approval_step` 表结构及只读查询端点 | 流程模板独立 CRUD 管理页、自定义任务范围白名单与模板启停控制 |
-| **审批路由** | 默认单步审批签核（兼容后续步骤扩展接口） | 0..N 级自定义审批流（支持 `or` 或签、`all` 会签、跳过审批直接执行、自动验收） |
-| **前端工作台** | 插件化多任务工作台 `/work-orders/new` 与详情页 `/work-orders/:id`、设备台账快捷组合入口 | 可视化流程设计器与模板管理界面 |
+| 维度 | Phase 1（已交付） | Phase 2（已交付） | Phase 3（已交付） | Phase 4（当前交付） |
+| --- | --- | --- | --- | --- |
+| **任务模型** | 统一多任务工单模型 + 7 类内置 `TaskHandler` + `OrderProjection` | 复用并受流程模板 `task_types` 白名单与 `default_tasks` 波次蓝图约束 | 子任务支持 `executor_roles` 角色池与 `assignee_id` 派单锁定 | 子任务 `manual`/`auto` 执行模式与 `AutoTaskExecutor` 自动波次推进，空 UUID 载荷清洗 |
+| **流程模板** | `ast_workflow_template` 与默认内置审批流快照 | 完整 CRUD、乐观锁、`order_count` 保护、复制新建与启停 (`/work-orders/workflows`) | 预设蓝图默认执行角色 + 模板可选验收角色 `acceptor_roles` | 四步直通确认执行（批准即进入 `executing`），内置模板默认 `auto_execute=true` |
+| **审批与执行路由** | 默认单步审批签核 | `none`/`single`/`any`/`all` 会签/或签、第 1 步急切预占、`auto_execute`/`auto_accept` | 批量快捷派单、并发安全认领、执行锁定与未指派自动归属、防执行人自验 | 非超管严格可见性隔离 + `sys_notification` 持久化通知 + 通知中心一键批准 |
+| **前端工作台** | `/work-orders/new` 与 `/work-orders/:id` | 可视化流程设计器、实时拓扑预览与会签进度视图 | 列表「我的待办」5 视图、快捷派单弹窗、认领/转派与锁定提示 | 四步进度条、丰富设备/目标执行作业卡、顶部通知铃铛实时推送与一键批准 |

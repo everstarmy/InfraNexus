@@ -38,6 +38,8 @@ type ProjectedIP struct {
 type DeviceProjection struct {
 	DeviceID             uuid.UUID
 	AssetCode            string
+	SerialNumber         string
+	ManufacturerName     string
 	ModelName            string
 	HeightU              int
 	LifecycleState       string
@@ -64,6 +66,26 @@ type DeviceProjection struct {
 	IPStages          []int
 	ConfigStages      []int
 	WarrantyStages    []int
+}
+
+func (dp *DeviceProjection) DisplayLabel() string {
+	if dp == nil {
+		return ""
+	}
+	model := dp.ModelName
+	if dp.ManufacturerName != "" && model != "" {
+		model = dp.ManufacturerName + " " + model
+	}
+	if model != "" && dp.SerialNumber != "" {
+		return fmt.Sprintf("%s (SN: %s)", model, dp.SerialNumber)
+	}
+	if dp.SerialNumber != "" {
+		return "SN: " + dp.SerialNumber
+	}
+	if model != "" {
+		return model
+	}
+	return dp.AssetCode
 }
 
 type ProjectionIssue struct {
@@ -134,6 +156,8 @@ func NewOrderProjection(orderID uuid.UUID, env *ProjectionEnv) *OrderProjection 
 		dp := &DeviceProjection{
 			DeviceID:             id,
 			AssetCode:            dev.AssetCode,
+			SerialNumber:         dev.SerialNumber,
+			ManufacturerName:     dev.ManufacturerName,
 			ModelName:            dev.ModelName,
 			HeightU:              dev.HeightU,
 			LifecycleState:       dev.LifecycleState,
@@ -258,7 +282,7 @@ func EvaluateProjection(
 		if dp.CrossZoneRelocate && len(dp.PendingOldZoneIPs) > 0 {
 			devID := dp.DeviceID
 			taskID := dp.RelocateTaskID
-			msg := fmt.Sprintf("%s 跨安全区迁移必须包含后续波次的「修改管理地址」任务以替换或释放旧区管理 IP", dp.AssetCode)
+			msg := fmt.Sprintf("%s 跨安全区迁移必须包含后续波次的「修改管理地址」任务以替换或释放旧区管理 IP", dp.DisplayLabel())
 			issue := domain.MountIssue{
 				TaskID: &taskID, TaskType: domain.TaskDeviceRelocate, DeviceID: &devID,
 				Field: "cross_zone", Code: "CROSS_ZONE_REQUIRES_IP_CHANGE", Message: msg,

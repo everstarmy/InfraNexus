@@ -22,12 +22,16 @@ export function PageHeader({
             <Icon className="size-4.5" />
           </div>
         )}
-        <div className="min-w-0 space-y-0.5">
+        <div className="min-w-0 flex-1 space-y-0.5">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-lg font-semibold tracking-tight text-foreground md:text-xl">{title}</h1>
+            <h1 className="min-w-0 text-lg font-semibold tracking-tight text-foreground break-words [overflow-wrap:anywhere] md:text-xl">
+              {title}
+            </h1>
             {badge}
           </div>
-          {description && <p className="text-xs text-muted-foreground">{description}</p>}
+          {description && (
+            <p className="text-xs text-muted-foreground break-words">{description}</p>
+          )}
         </div>
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

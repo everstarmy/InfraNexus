@@ -9,6 +9,8 @@ export const mountQueries = {
   all: ["work-orders"] as const,
   taskTypes: () => ["work-orders", "task-types"] as const,
   workflows: () => ["work-orders", "workflows"] as const,
+  workflowTemplates: (params: unknown) => ["work-orders", "workflow-templates", "list", params] as const,
+  workflowTemplate: (id: string) => ["work-orders", "workflow-templates", "detail", id] as const,
   list: (params: unknown) => ["work-orders", "list", params] as const,
   detail: (id: string) => ["work-orders", "detail", id] as const,
   preview: (id: string) => ["work-orders", "preview", id] as const,
@@ -23,7 +25,12 @@ export const mountQueries = {
 
 type Command =
   | { id?: string; action: "create" | "update"; input: WorkOrderCommand }
-  | { id: string; action: "cancel-task"; taskId: string; input: WorkOrderCommand }
+  | {
+      id: string
+      action: "cancel-task" | "claim-task"
+      taskId: string
+      input: WorkOrderCommand
+    }
   | {
       id: string
       action:
@@ -32,6 +39,7 @@ type Command =
         | "approve"
         | "reject"
         | "renew"
+        | "assign"
         | "start"
         | "execution"
         | "submit-acceptance"
@@ -61,6 +69,8 @@ export function useMountCommand() {
           return (await mountsService.update(cmd.id, cmd.input, key)).data
         if (cmd.action === "cancel-task")
           return (await mountsService.cancelTask(cmd.id, cmd.taskId, cmd.input, key)).data
+        if (cmd.action === "claim-task")
+          return (await mountsService.claimTask(cmd.id, cmd.taskId, cmd.input, key)).data
         return (await mountsService.act(cmd.id, cmd.action, cmd.input, key)).data
       } catch (error) {
         const status = getErrorStatus(error)

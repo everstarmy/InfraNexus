@@ -1,16 +1,20 @@
 import { useState } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
+  ArrowRight,
   Bell,
   BellOff,
   CheckCheck,
+  CheckCircle2,
   Moon,
   Sun,
   Trash2,
   Volume2,
   VolumeX,
 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useAuth } from "@/stores/auth-context";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -44,12 +48,16 @@ const toneDot: Record<NotificationTone, string> = {
 
 export function Header({ onLogout }: { onLogout: () => void }) {
   const location = useLocation();
+  const navigate = useNavigate();
+  const { can } = useAuth();
   const {
     items,
     unread,
     status,
+    approvingId,
     markRead,
     markAllRead,
+    approveFromNotification,
     clear,
     desktopPermission,
     requestDesktopNotifications,
@@ -58,6 +66,7 @@ export function Header({ onLogout }: { onLogout: () => void }) {
     toggleNotificationSound,
     retry,
   } = useNotifications();
+  const canApproveWorkOrder = can("work-orders:approve");
   const [isDark, setIsDark] = useState(() =>
     document.documentElement.classList.contains("dark"),
   );
@@ -149,7 +158,7 @@ export function Header({ onLogout }: { onLogout: () => void }) {
                 ? "正在连接或重连实时通道"
                 : "实时通道未连接"}
           </span>
-          <PopoverContent align="end" className="w-88 p-0">
+          <PopoverContent align="end" className="w-96 max-w-[calc(100vw-2rem)] p-0">
             <div className="flex items-center justify-between border-b px-4 py-3">
               <div>
                 <h4 className="text-sm font-semibold">通知中心</h4>
@@ -272,11 +281,61 @@ export function Header({ onLogout }: { onLogout: () => void }) {
                           toneDot[n.tone],
                         )}
                       />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium">{n.title}</p>
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="text-sm font-medium">{n.title}</p>
+                          {n.actionRequired && n.actionState === "pending" && (
+                            <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
+                              待处理
+                            </Badge>
+                          )}
+                          {n.actionRequired && n.actionState === "resolved" && (
+                            <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
+                              已处理
+                            </Badge>
+                          )}
+                        </div>
                         <p className="text-xs text-muted-foreground">
                           {n.description}
                         </p>
+                        {(n.actionUrl ||
+                          (n.eventType === "work_order.approval_required" &&
+                            n.actionRequired &&
+                            n.actionState !== "resolved" &&
+                            canApproveWorkOrder)) && (
+                          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                            {n.eventType === "work_order.approval_required" &&
+                              n.actionRequired &&
+                              n.actionState !== "resolved" &&
+                              canApproveWorkOrder && (
+                                <Button
+                                  type="button"
+                                  size="xs"
+                                  disabled={approvingId === n.id}
+                                  onClick={() => void approveFromNotification(n)}
+                                >
+                                  <CheckCircle2 className="size-3" />
+                                  {approvingId === n.id ? "批准中…" : "一键批准"}
+                                </Button>
+                              )}
+                            {n.actionUrl && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="xs"
+                                onClick={() => {
+                                  if (!n.read) markRead(n.id);
+                                  navigate(n.actionUrl!);
+                                }}
+                              >
+                                {n.actionRequired && n.actionState !== "resolved"
+                                  ? "前往处理"
+                                  : "查看工单"}
+                                <ArrowRight className="size-3" />
+                              </Button>
+                            )}
+                          </div>
+                        )}
                         {n.taskId && n.progress !== undefined && (
                           <div
                             role="progressbar"

@@ -16,7 +16,13 @@ func rackUnitView(id uuid.UUID, height, status int, occupied []domain.RackUnitAl
 	for u := height; u > 0; u-- {
 		unit := domain.RackUnit{Unit: u, State: "free", Available: status == domain.StatusEnabled}
 		if row, ok := byUnit[u]; ok {
-			unit.State, unit.SubjectID, unit.Available = row.State, &row.SubjectID, false
+			subj := row.SubjectID
+			unit.State = row.State
+			unit.SubjectID = &subj
+			unit.Available = false
+			unit.AssetCode = row.AssetCode
+			unit.DeviceLabel = row.DeviceLabel
+			unit.OrderNumber = row.OrderNumber
 		}
 		out.Units = append(out.Units, unit)
 	}

@@ -9,6 +9,7 @@ import {
   createActionsColumn,
   type ColumnDef,
 } from "@/components/data-table"
+import { StorageLocationCascader } from "@/components/common/location-cascader"
 import { PageHeader } from "@/components/common/page-header"
 import { AssetStatusBadge } from "@/components/receiving/receiving-meta"
 import { ReceivingHistorySheet } from "@/components/receiving/receiving-history-sheet"
@@ -19,7 +20,6 @@ import { useDebouncedValue } from "@/hooks/use-debounced-value"
 import { formatDateTime } from "@/lib/format"
 import { queryKeys } from "@/lib/query-keys"
 import { assetsService, type AssetPartDetailDTO } from "@/services/assets"
-import { warehousesService } from "@/services/locations"
 import type { PlacementKind } from "@/services/receipts"
 import { componentModelsService } from "@/services/receiving-models"
 import { useAuth } from "@/stores/auth-context"
@@ -53,13 +53,6 @@ export default function ComponentAssetsPage() {
     queryKey: queryKeys.componentModels({ page: 1, page_size: 100 }),
     queryFn: ({ signal }) => componentModelsService.list({ page: 1, page_size: 100 }, signal),
     enabled: canRead && can("model-management:component-models:read"),
-    staleTime: 60 * 1000,
-  })
-
-  const warehousesQuery = useQuery({
-    queryKey: queryKeys.warehouses({ page: 1, page_size: 100 }),
-    queryFn: ({ signal }) => warehousesService.list({ page: 1, page_size: 100 }, signal),
-    enabled: canRead,
     staleTime: 60 * 1000,
   })
 
@@ -307,21 +300,23 @@ export default function ComponentAssetsPage() {
                 </NativeSelect>
               )}
 
-              <NativeSelect
-                aria-label="按所在库房筛选"
-                value={warehouseFilter}
-                onChange={(e) => {
-                  setWarehouseFilter(e.target.value)
+              <StorageLocationCascader
+                warehouseOnly
+                includeDisabled
+                allowClear
+                ariaLabel="按所在库房筛选"
+                placeholder="全部库房"
+                className="w-44"
+                value={
+                  warehouseFilter !== "all"
+                    ? { warehouse_id: warehouseFilter, bin_id: null }
+                    : null
+                }
+                onChange={(next) => {
+                  setWarehouseFilter(next?.warehouse_id ?? "all")
                   setPagination((p) => ({ ...p, pageIndex: 0 }))
                 }}
-              >
-                <NativeSelectOption value="all">全部库房</NativeSelectOption>
-                {(warehousesQuery.data?.data.items ?? []).map((w) => (
-                  <NativeSelectOption key={w.id} value={w.id}>
-                    {w.name}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+              />
 
               <Input
                 className="w-40"

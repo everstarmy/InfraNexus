@@ -5,6 +5,7 @@ import {
   ClipboardCheck,
   ClipboardList,
   Cpu,
+  GitBranch,
   HardDrive,
   KeyRound,
   LayoutDashboard,
@@ -134,6 +135,22 @@ export const navGroups: NavGroup[] = [
         icon: ClipboardList,
         permission: "work-orders:read",
         description: "批量办理设备上架、配置与管理地址变更、维保及下线",
+        children: [
+          {
+            title: "工单列表",
+            url: "/work-orders",
+            icon: ClipboardList,
+            permission: "work-orders:read",
+            description: "多任务跨波次编排、审批执行与现场台账核验",
+          },
+          {
+            title: "流程模板",
+            url: "/work-orders/workflows",
+            icon: GitBranch,
+            permission: "work-orders:workflow:read",
+            description: "配置 0..N 级审批流、自动流转开关与预置任务蓝图",
+          },
+        ],
       },
       {
         title: "实物资产",

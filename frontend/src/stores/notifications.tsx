@@ -1,7 +1,14 @@
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/stores/auth-context";
+import { getErrorMessage } from "@/lib/api-error";
 import { notify } from "@/lib/notify";
+import {
+  notificationsService,
+  type NotificationDTO,
+  type NotificationStreamEvent,
+} from "@/services/notifications";
+import { mountsService } from "@/services/work-orders";
 
 export type NotificationTone = "info" | "success" | "warning" | "error";
 
@@ -12,6 +19,15 @@ export interface AppNotification {
   tone: NotificationTone;
   time: number;
   read: boolean;
+  source?: "persistent" | "ldap";
+  category?: string;
+  eventType?: string;
+  resourceType?: string;
+  resourceId?: string | null;
+  actionUrl?: string;
+  actionRequired?: boolean;
+  actionState?: string;
+  payload?: Record<string, unknown>;
   taskId?: string;
   progress?: number;
 }
@@ -22,6 +38,7 @@ interface NotificationsContextType {
   items: AppNotification[];
   unread: number;
   status: StreamStatus;
+  approvingId: string | null;
   desktopPermission: NotificationPermission | "unsupported";
   soundEnabled: boolean;
   soundReady: boolean;
@@ -29,6 +46,7 @@ interface NotificationsContextType {
   toggleNotificationSound: () => Promise<void>;
   markRead: (id: string) => void;
   markAllRead: () => void;
+  approveFromNotification: (notification: AppNotification) => Promise<boolean>;
   clear: () => void;
   retry: () => void;
 }
@@ -55,16 +73,52 @@ interface SyncEvent {
   message_code?: string;
 }
 
+function toneForEvent(eventType: string): NotificationTone {
+  if (eventType === "work_order.rejected" || eventType === "work_order.returned") {
+    return "warning";
+  }
+  if (
+    eventType === "work_order.approved" ||
+    eventType === "work_order.completed"
+  ) {
+    return "success";
+  }
+  return "info";
+}
+
+function dtoToAppNotification(dto: NotificationDTO): AppNotification {
+  const parsedTime = Date.parse(dto.created_at);
+  return {
+    id: dto.id,
+    title: dto.title,
+    description: dto.body || dto.title,
+    tone: toneForEvent(dto.event_type),
+    time: Number.isNaN(parsedTime) ? Date.now() : parsedTime,
+    read: Boolean(dto.read_at),
+    source: "persistent",
+    category: dto.category,
+    eventType: dto.event_type,
+    resourceType: dto.resource_type,
+    resourceId: dto.resource_id,
+    actionUrl: dto.action_url,
+    actionRequired: dto.action_required,
+    actionState: dto.action_state,
+    payload: dto.payload,
+  };
+}
+
 export function NotificationsProvider({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const { user } = useAuth();
+  const { user, can } = useAuth();
   const userId = user?.id ?? null;
+  const canStreamLDAP = Boolean(userId && can("api:GET:/api/v1/ldap/sync-logs"));
   const queryClient = useQueryClient();
   const [items, setItems] = React.useState<AppNotification[]>([]);
   const [status, setStatus] = React.useState<StreamStatus>("offline");
+  const [approvingId, setApprovingId] = React.useState<string | null>(null);
   const [desktopPermission, setDesktopPermission] = React.useState<
     NotificationPermission | "unsupported"
   >(() =>
@@ -188,7 +242,7 @@ export function NotificationsProvider({
         [
           { ...n, id: crypto.randomUUID(), time: Date.now(), read: false },
           ...prev,
-        ].slice(0, 30),
+        ].slice(0, 50),
       );
     },
     [announce],
@@ -205,7 +259,8 @@ export function NotificationsProvider({
     const isCurrentIdentity = () =>
       identityRef.current === ownerId &&
       identityGenerationRef.current === ownerGeneration;
-    let source: EventSource | null = null;
+    let ldapSource: EventSource | null = null;
+    let notifSource: EventSource | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     let retryAttempt = 0;
     let lastEventId = "";
@@ -215,6 +270,7 @@ export function NotificationsProvider({
     const seenIDs = new Set<string>();
     const seenIDOrder: string[] = [];
     const lastProgressUpdate = new Map<string, number>();
+    const abortCtrl = new AbortController();
 
     const invalidateWorkspace = () => {
       for (const queryKey of [
@@ -248,6 +304,89 @@ export function NotificationsProvider({
       return true;
     };
 
+    // 1. Hydrate persistent notifications for all authenticated users.
+    void notificationsService
+      .list({ page: 1, page_size: 30 }, abortCtrl.signal)
+      .then((res) => {
+        if (!isCurrentIdentity() || disposed) return;
+        const hydrated = (res.data?.items ?? []).map(dtoToAppNotification);
+        setItems((prev) => {
+          const transient = prev.filter((item) => item.source !== "persistent");
+          const seen = new Set(hydrated.map((h) => h.id));
+          return [...hydrated, ...transient.filter((t) => !seen.has(t.id))].slice(0, 50);
+        });
+      })
+      .catch(() => {
+        // Initial load failures fall back silently to live stream updates.
+      });
+
+    // 2. Connect universal persistent notifications stream.
+    const connectNotifStream = () => {
+      if (!isCurrentIdentity() || disposed) return;
+      const streamUrl = new URL(
+        notificationsService.streamUrl,
+        window.location.href,
+      );
+      const ns = new EventSource(streamUrl.toString(), {
+        withCredentials: true,
+      });
+      notifSource = ns;
+      ns.addEventListener("connected", () => {
+        if (!isCurrentIdentity() || notifSource !== ns) return;
+        if (!canStreamLDAP) setStatus("online");
+      });
+      ns.addEventListener("notification.created", (event) => {
+        if (!isCurrentIdentity() || notifSource !== ns) return;
+        try {
+          const ev = JSON.parse(
+            (event as MessageEvent).data,
+          ) as NotificationStreamEvent;
+          if (!ev.notification) return;
+          const mapped = dtoToAppNotification(ev.notification);
+          announce(mapped);
+          setItems((prev) => {
+            const withoutDup = prev.filter((it) => it.id !== mapped.id);
+            return [mapped, ...withoutDup].slice(0, 50);
+          });
+          notify.info(mapped.title, mapped.description);
+          void queryClient.invalidateQueries({ queryKey: ["work-orders"] });
+        } catch {
+          // Ignore malformed event payloads.
+        }
+      });
+      ns.addEventListener("notification.resolved", (event) => {
+        if (!isCurrentIdentity() || notifSource !== ns) return;
+        try {
+          const ev = JSON.parse(
+            (event as MessageEvent).data,
+          ) as NotificationStreamEvent;
+          if (!ev.resource_id) return;
+          setItems((prev) =>
+            prev.map((it) =>
+              it.resourceType === (ev.resource_type || "work_order") &&
+              it.resourceId === ev.resource_id &&
+              it.actionRequired
+                ? { ...it, actionState: "resolved", read: true }
+                : it,
+            ),
+          );
+          void queryClient.invalidateQueries({ queryKey: ["work-orders"] });
+        } catch {
+          // Ignore malformed event payloads.
+        }
+      });
+      ns.addEventListener("auth.expired", () => {
+        ns.close();
+        if (!canStreamLDAP) setStatus("offline");
+      });
+      ns.onerror = () => {
+        if (!canStreamLDAP && isCurrentIdentity() && notifSource === ns) {
+          setStatus("connecting");
+        }
+      };
+    };
+    connectNotifStream();
+
     setStatus("connecting");
     const parse = (event: MessageEvent) => {
       try {
@@ -257,29 +396,30 @@ export function NotificationsProvider({
       }
     };
 
-    const connect = () => {
-      if (!isCurrentIdentity() || disposed) return;
+    const connectLDAP = () => {
+      if (!canStreamLDAP || !isCurrentIdentity() || disposed) return;
       const url = new URL(STREAM_URL, window.location.href);
       if (lastEventId) url.searchParams.set("lastEventId", lastEventId);
       const activeSource = new EventSource(url.toString(), {
         withCredentials: true,
       });
-      source = activeSource;
+      ldapSource = activeSource;
       activeSource.addEventListener("connected", (event) => {
-        if (!isCurrentIdentity() || source !== activeSource) return;
+        if (!isCurrentIdentity() || ldapSource !== activeSource) return;
         const cursor = (event as MessageEvent).lastEventId;
         if (/^\d+-\d+$/.test(cursor)) lastEventId = cursor;
         if (stableTimer) clearTimeout(stableTimer);
         stableTimer = setTimeout(() => {
           if (
             isCurrentIdentity() &&
-            source === activeSource &&
+            ldapSource === activeSource &&
             activeSource.readyState === EventSource.OPEN
           )
             retryAttempt = 0;
         }, 30_000);
         if (connectionDropped) {
           push({
+            source: "ldap",
             title: "实时通道已恢复",
             description: "后台事件连接已恢复，工作台正在保持实时更新。",
             tone: "success",
@@ -289,19 +429,20 @@ export function NotificationsProvider({
         setStatus("online");
       });
       activeSource.addEventListener("snapshot.required", (event) => {
-        if (!isCurrentIdentity() || source !== activeSource) return;
+        if (!isCurrentIdentity() || ldapSource !== activeSource) return;
         if (!parse(event as MessageEvent) || !acceptEvent(event, true)) return;
         invalidateWorkspace();
         push({
+          source: "ldap",
           title: "实时数据已重新校准",
           description: "连接期间有事件未送达，已刷新工作台数据。",
           tone: "info",
         });
       });
       activeSource.addEventListener("auth.expired", () => {
-        if (!isCurrentIdentity() || source !== activeSource) return;
+        if (!isCurrentIdentity() || ldapSource !== activeSource) return;
         activeSource.close();
-        source = null;
+        ldapSource = null;
         if (retryTimer) clearTimeout(retryTimer);
         retryTimer = undefined;
         if (stableTimer) clearTimeout(stableTimer);
@@ -309,10 +450,11 @@ export function NotificationsProvider({
         setStatus("offline");
       });
       activeSource.addEventListener("ldap.sync.started", (event) => {
-        if (!isCurrentIdentity() || source !== activeSource) return;
+        if (!isCurrentIdentity() || ldapSource !== activeSource) return;
         const data = parse(event as MessageEvent);
         if (!data || !acceptEvent(event)) return;
         push({
+          source: "ldap",
           title: "目录同步已开始",
           description: `${data.mode === "incremental" ? "增量" : "全量"}同步（${data.trigger === "schedule" ? "定时触发" : "手动触发"}），正在读取目录并生成计划…`,
           tone: "info",
@@ -320,7 +462,7 @@ export function NotificationsProvider({
         });
       });
       activeSource.addEventListener("ldap.sync.progress", (event) => {
-        if (!isCurrentIdentity() || source !== activeSource) return;
+        if (!isCurrentIdentity() || ldapSource !== activeSource) return;
         const data = parse(event as MessageEvent);
         if (!data?.task_id || !acceptEvent(event)) return;
         const now = Date.now();
@@ -360,7 +502,7 @@ export function NotificationsProvider({
         void queryClient.invalidateQueries({ queryKey: ["ldap"] });
       });
       activeSource.addEventListener("ldap.sync.finished", (event) => {
-        if (!isCurrentIdentity() || source !== activeSource) return;
+        if (!isCurrentIdentity() || ldapSource !== activeSource) return;
         const data = parse(event as MessageEvent);
         if (!data || !acceptEvent(event)) return;
         const summary = `新增 ${data.created ?? 0} · 更新 ${data.updated ?? 0} · 停用 ${data.disabled ?? 0} · 失败 ${data.failed ?? 0}`;
@@ -380,6 +522,7 @@ export function NotificationsProvider({
           AppNotification,
           "id" | "time" | "read"
         > = {
+          source: "ldap",
           title,
           description,
           tone,
@@ -400,7 +543,7 @@ export function NotificationsProvider({
                 read: false,
               },
               ...prev,
-            ].slice(0, 30);
+            ].slice(0, 50);
           return prev.map((item) =>
             data.task_id && item.taskId === data.task_id
               ? {
@@ -418,16 +561,16 @@ export function NotificationsProvider({
         invalidateWorkspace();
       });
       activeSource.onopen = () => {
-        if (isCurrentIdentity() && source === activeSource)
+        if (isCurrentIdentity() && ldapSource === activeSource)
           setStatus("connecting");
       };
       activeSource.onerror = () => {
-        if (!isCurrentIdentity() || source !== activeSource) return;
+        if (!isCurrentIdentity() || ldapSource !== activeSource) return;
         if (stableTimer) clearTimeout(stableTimer);
         stableTimer = undefined;
         connectionDropped = true;
         activeSource.close();
-        if (source === activeSource) source = null;
+        if (ldapSource === activeSource) ldapSource = null;
         if (retryTimer) clearTimeout(retryTimer);
         if (retryAttempt >= 8) {
           setStatus("offline");
@@ -440,7 +583,7 @@ export function NotificationsProvider({
         retryAttempt += 1;
         retryTimer = setTimeout(() => {
           retryTimer = undefined;
-          connect();
+          connectLDAP();
         }, delay);
       };
     };
@@ -451,23 +594,99 @@ export function NotificationsProvider({
       retryTimer = undefined;
       if (stableTimer) clearTimeout(stableTimer);
       stableTimer = undefined;
-      source?.close();
-      source = null;
-      retryAttempt = 0;
-      connectionDropped = true;
-      setStatus("connecting");
-      connect();
+      notifSource?.close();
+      notifSource = null;
+      connectNotifStream();
+      ldapSource?.close();
+      ldapSource = null;
+      if (canStreamLDAP) {
+        retryAttempt = 0;
+        connectionDropped = true;
+        setStatus("connecting");
+        connectLDAP();
+      }
     };
     retryNowRef.current = retryNow;
-    connect();
+    if (canStreamLDAP) {
+      connectLDAP();
+    }
     return () => {
       disposed = true;
+      abortCtrl.abort();
       if (retryTimer) clearTimeout(retryTimer);
       if (stableTimer) clearTimeout(stableTimer);
       if (retryNowRef.current === retryNow) retryNowRef.current = null;
-      source?.close();
+      ldapSource?.close();
+      notifSource?.close();
     };
-  }, [userId, push, announce, queryClient]);
+  }, [userId, canStreamLDAP, push, announce, queryClient]);
+
+  const markRead = React.useCallback((id: string) => {
+    setItems((prev) =>
+      prev.map((item) => {
+        if (item.id === id) {
+          if (item.source === "persistent" && !item.read) {
+            void notificationsService.markRead(id).catch(() => {});
+          }
+          return { ...item, read: true };
+        }
+        return item;
+      }),
+    );
+  }, []);
+
+  const markAllRead = React.useCallback(() => {
+    setItems((prev) => {
+      if (prev.some((n) => n.source === "persistent" && !n.read)) {
+        void notificationsService.markAllRead().catch(() => {});
+      }
+      return prev.map((n) => ({ ...n, read: true }));
+    });
+  }, []);
+
+  const approveFromNotification = React.useCallback(
+    async (notification: AppNotification): Promise<boolean> => {
+      const orderId =
+        (typeof notification.payload?.order_id === "string" &&
+          notification.payload.order_id) ||
+        notification.resourceId;
+      if (!orderId) return false;
+      const versionVal = notification.payload?.order_version;
+      const expectedVersion =
+        typeof versionVal === "number" && versionVal > 0
+          ? versionVal
+          : undefined;
+      setApprovingId(notification.id);
+      try {
+        await mountsService.act(orderId, "approve", {
+          ...(expectedVersion ? { expected_version: expectedVersion } : {}),
+          reason: "通知中心一键批准",
+        });
+        if (notification.source === "persistent" && !notification.read) {
+          void notificationsService.markRead(notification.id).catch(() => {});
+        }
+        setItems((prev) =>
+          prev.map((item) =>
+            item.id === notification.id ||
+            (item.resourceType === "work_order" &&
+              item.resourceId === orderId &&
+              item.actionRequired)
+              ? { ...item, actionState: "resolved", read: true }
+              : item,
+          ),
+        );
+        notify.success("已一键批准并进入执行");
+        void queryClient.invalidateQueries({ queryKey: ["work-orders"] });
+        return true;
+      } catch (cause) {
+        notify.error(getErrorMessage(cause, "一键批准失败"));
+        return false;
+      } finally {
+        setApprovingId((cur) => (cur === notification.id ? null : cur));
+      }
+    },
+    [queryClient],
+  );
 
   const retry = React.useCallback(() => retryNowRef.current?.(), []);
 
@@ -476,28 +695,30 @@ export function NotificationsProvider({
       items,
       unread: items.filter((n) => !n.read).length,
       status,
+      approvingId,
       desktopPermission,
       soundEnabled,
       soundReady,
       requestDesktopNotifications,
       toggleNotificationSound,
-      markRead: (id) =>
-        setItems((prev) =>
-          prev.map((item) => (item.id === id ? { ...item, read: true } : item)),
-        ),
-      markAllRead: () =>
-        setItems((prev) => prev.map((n) => ({ ...n, read: true }))),
+      markRead,
+      markAllRead,
+      approveFromNotification,
       clear: () => setItems([]),
       retry,
     }),
     [
       items,
       status,
+      approvingId,
       desktopPermission,
       soundEnabled,
       soundReady,
       requestDesktopNotifications,
       toggleNotificationSound,
+      markRead,
+      markAllRead,
+      approveFromNotification,
       retry,
     ],
   );

@@ -7,6 +7,9 @@ export interface RackUnit {
   unit: number
   state: string
   subject_id?: string | null
+  asset_code?: string
+  device_label?: string
+  order_number?: string
 }
 
 export interface RackUnitView {

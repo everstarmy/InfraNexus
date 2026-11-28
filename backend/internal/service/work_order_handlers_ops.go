@@ -18,15 +18,17 @@ type configurationTaskHandler struct{}
 
 func (configurationTaskHandler) Descriptor() domain.TaskTypeDescriptor {
 	return domain.TaskTypeDescriptor{
-		TaskType:            domain.TaskDeviceConfiguration,
-		Name:                "硬件配置变更",
-		Category:            "device_hardware",
-		Description:         "对在库、待上架预占或已上架在服服务器执行硬件组件安装与拆除并留存配置履历",
-		RequiresReservation: true,
-		AllowedDeviceStates: []string{domain.DeviceInStock, domain.DeviceInService},
-		SupportedOutcomes:   []string{"verified", "restored"},
-		DefaultStageOrder:   2,
-		SupportsDeviceReuse: true,
+		TaskType:             domain.TaskDeviceConfiguration,
+		Name:                 "硬件配置变更",
+		Category:             "device_hardware",
+		Description:          "对在库、待上架预占或已上架在服服务器执行硬件组件安装与拆除并留存配置履历",
+		RequiresReservation:  true,
+		SupportsAutoExecute:  false,
+		DefaultExecutionMode: domain.ExecutionModeManual,
+		AllowedDeviceStates:  []string{domain.DeviceInStock, domain.DeviceInService},
+		SupportedOutcomes:    []string{"verified", "restored"},
+		DefaultStageOrder:    2,
+		SupportsDeviceReuse:  true,
 	}
 }
 
@@ -126,15 +128,16 @@ func (configurationTaskHandler) ValidateAndProject(task domain.WorkOrderTask, en
 			add(&devID, "device_id", "DEVICE_NOT_FOUND", "设备不存在: "+devID.String(), false)
 			continue
 		}
+		label := dp.DisplayLabel()
 		if dp.HasMount && task.StageOrder < dp.MountStage {
-			add(&devID, "stage_order", "WAVE_ORDER_VIOLATION", dp.AssetCode+" 的配置变更波次不能早于上架波次", false)
+			add(&devID, "stage_order", "WAVE_ORDER_VIOLATION", label+" 的配置变更波次不能早于上架波次", false)
 		}
 		if claim, claimed := env.DeviceClaims[devID]; claimed && claim.OrderID != env.OrderID {
-			add(&devID, "device_id", "DEVICE_CLAIMED", dp.AssetCode+" 已被其他在途工单占用", true)
+			add(&devID, "device_id", "DEVICE_CLAIMED", label+" 已被其他在途工单占用", true)
 		}
 		selfPreMount := reserved && dp.LifecycleState == domain.DevicePreMount && env.DeviceClaims[devID].OrderID == env.OrderID
 		if dp.LifecycleState != domain.DeviceInStock && dp.LifecycleState != domain.DeviceInService && !selfPreMount {
-			add(&devID, "lifecycle_state", "INVALID_LIFECYCLE", dp.AssetCode+" 当前生命周期状态不支持配置变更", false)
+			add(&devID, "lifecycle_state", "INVALID_LIFECYCLE", label+" 当前生命周期状态不支持配置变更", false)
 		}
 
 		slots := proj.InstalledSlots[devID]
@@ -175,7 +178,7 @@ func (configurationTaskHandler) ValidateAndProject(task domain.WorkOrderTask, en
 				}
 				if ch.SlotKey != "" {
 					if slots[ch.SlotKey] {
-						add(&devID, "parts", "SLOT_OCCUPIED", dp.AssetCode+" 的槽位 "+ch.SlotKey+" 已占用", false)
+						add(&devID, "parts", "SLOT_OCCUPIED", label+" 的槽位 "+ch.SlotKey+" 已占用", false)
 					}
 					slots[ch.SlotKey] = true
 				}
@@ -183,7 +186,7 @@ func (configurationTaskHandler) ValidateAndProject(task domain.WorkOrderTask, en
 			proj.ReservedParts[ch.PartID] = task.ID
 		}
 		dp.ConfigStages = append(dp.ConfigStages, task.StageOrder)
-		summary = append(summary, fmt.Sprintf("%s: %d 项组件变更", dp.AssetCode, len(item.Parts)))
+		summary = append(summary, fmt.Sprintf("%s: %d 项组件变更", label, len(item.Parts)))
 	}
 	return domain.WorkOrderTaskPreview{
 		TaskID: task.ID, TaskType: task.TaskType, StageOrder: task.StageOrder, Sequence: task.Sequence,
@@ -311,15 +314,17 @@ type warrantyTaskHandler struct{}
 
 func (warrantyTaskHandler) Descriptor() domain.TaskTypeDescriptor {
 	return domain.TaskTypeDescriptor{
-		TaskType:            domain.TaskDeviceWarranty,
-		Name:                "批量更新维保",
-		Category:            "device_service",
-		Description:         "批量调整服务器维保周期、起止日期及服务商信息",
-		RequiresReservation: false,
-		AllowedDeviceStates: []string{domain.DeviceInStock, domain.DeviceInService},
-		SupportedOutcomes:   []string{"verified", "restored"},
-		DefaultStageOrder:   2,
-		SupportsDeviceReuse: true,
+		TaskType:             domain.TaskDeviceWarranty,
+		Name:                 "批量更新维保",
+		Category:             "device_service",
+		Description:          "批量调整服务器维保周期、起止日期及服务商信息",
+		RequiresReservation:  false,
+		SupportsAutoExecute:  true,
+		DefaultExecutionMode: domain.ExecutionModeAuto,
+		AllowedDeviceStates:  []string{domain.DeviceInStock, domain.DeviceInService},
+		SupportedOutcomes:    []string{"verified", "restored"},
+		DefaultStageOrder:    2,
+		SupportsDeviceReuse:  true,
 	}
 }
 
@@ -393,18 +398,19 @@ func (warrantyTaskHandler) ValidateAndProject(task domain.WorkOrderTask, env *Pr
 			add(&devID, "device_id", "DEVICE_NOT_FOUND", "设备不存在: "+devID.String(), false)
 			continue
 		}
+		label := dp.DisplayLabel()
 		if dp.HasMount && task.StageOrder < dp.MountStage {
-			add(&devID, "stage_order", "WAVE_ORDER_VIOLATION", dp.AssetCode+" 的维保调整波次不能早于上架波次", false)
+			add(&devID, "stage_order", "WAVE_ORDER_VIOLATION", label+" 的维保调整波次不能早于上架波次", false)
 		}
 		if claim, claimed := env.DeviceClaims[devID]; claimed && claim.OrderID != env.OrderID {
-			add(&devID, "device_id", "DEVICE_CLAIMED", dp.AssetCode+" 已被其他在途工单占用", true)
+			add(&devID, "device_id", "DEVICE_CLAIMED", label+" 已被其他在途工单占用", true)
 		}
 		selfPreMount := reserved && dp.LifecycleState == domain.DevicePreMount && env.DeviceClaims[devID].OrderID == env.OrderID
 		if dp.LifecycleState != domain.DeviceInStock && dp.LifecycleState != domain.DeviceInService && !selfPreMount {
-			add(&devID, "lifecycle_state", "INVALID_LIFECYCLE", dp.AssetCode+" 当前生命周期状态不支持更新维保", false)
+			add(&devID, "lifecycle_state", "INVALID_LIFECYCLE", label+" 当前生命周期状态不支持更新维保", false)
 		}
 		dp.WarrantyStages = append(dp.WarrantyStages, task.StageOrder)
-		summary = append(summary, dp.AssetCode+" → 维保更新")
+		summary = append(summary, label+" → 维保更新")
 	}
 	return domain.WorkOrderTaskPreview{
 		TaskID: task.ID, TaskType: task.TaskType, StageOrder: task.StageOrder, Sequence: task.Sequence,
@@ -492,6 +498,31 @@ func (warrantyTaskHandler) Release(ctx context.Context, repo domain.MountReposit
 	return repo.ReleaseTaskClaims(ctx, order.ID, task.ID)
 }
 
+func (warrantyTaskHandler) AutoExecute(_ context.Context, _ domain.MountRepository, _ *ProjectionEnv, _ *domain.MountOrder, task domain.WorkOrderTask, actionID uuid.UUID, actor uuid.UUID, _ map[string]domain.MountExecutionFact, now time.Time) ([]domain.MountExecutionFact, error) {
+	payload, _, err := marshalTaskPayload[domain.WarrantyTaskPayload](task.Payload)
+	if err != nil {
+		return nil, err
+	}
+	facts := make([]domain.MountExecutionFact, 0, len(payload.Items))
+	for _, item := range payload.Items {
+		did := item.DeviceID
+		facts = append(facts, domain.MountExecutionFact{
+			OrderID:         task.OrderID,
+			TaskID:          task.ID,
+			DeviceID:        &did,
+			SubjectKey:      did.String(),
+			Outcome:         "verified",
+			Evidence:        "系统自动执行：维保变更方案已核验并生成归档事实",
+			NetworkVerified: false,
+			EffectiveAt:     now,
+			RecordedBy:      actor,
+			RecordedAt:      now,
+			Payload:         datatypes.JSON([]byte("{}")),
+		})
+	}
+	return facts, nil
+}
+
 func (warrantyTaskHandler) Apply(ctx context.Context, repo domain.MountRepository, env *ProjectionEnv, order *domain.MountOrder, task domain.WorkOrderTask, action *domain.MountAction, _ map[string]domain.MountExecutionFact, proj *OrderProjection, now time.Time) error {
 	payload, _, err := marshalTaskPayload[domain.WarrantyTaskPayload](task.Payload)
 	if err != nil {
@@ -528,15 +559,17 @@ type offboardTaskHandler struct{}
 
 func (offboardTaskHandler) Descriptor() domain.TaskTypeDescriptor {
 	return domain.TaskTypeDescriptor{
-		TaskType:            domain.TaskDeviceOffboard,
-		Name:                "设备下线",
-		Category:            "device_lifecycle",
-		Description:         "按断电->释放IP->拆机出柜->回库验收入序执行在服设备下线退网",
-		RequiresReservation: false,
-		AllowedDeviceStates: []string{domain.DeviceInService},
-		SupportedOutcomes:   []string{"powered_off", "ips_released", "dismounted", "stored"},
-		DefaultStageOrder:   1,
-		SupportsDeviceReuse: true,
+		TaskType:             domain.TaskDeviceOffboard,
+		Name:                 "设备下线",
+		Category:             "device_lifecycle",
+		Description:          "按断电->释放IP->拆机出柜->回库验收入序执行在服设备下线退网",
+		RequiresReservation:  false,
+		SupportsAutoExecute:  false,
+		DefaultExecutionMode: domain.ExecutionModeManual,
+		AllowedDeviceStates:  []string{domain.DeviceInService},
+		SupportedOutcomes:    []string{"powered_off", "ips_released", "dismounted", "stored"},
+		DefaultStageOrder:    1,
+		SupportsDeviceReuse:  true,
 	}
 }
 
@@ -608,20 +641,21 @@ func (offboardTaskHandler) ValidateAndProject(task domain.WorkOrderTask, env *Pr
 			add(&devID, "device_id", "DEVICE_NOT_FOUND", "设备不存在: "+devID.String(), false)
 			continue
 		}
+		label := dp.DisplayLabel()
 		if dp.HasOffboard {
-			add(&devID, "device_id", "DUPLICATE_OFFBOARD", dp.AssetCode+" 在同一工单中不能安排多次下线", false)
+			add(&devID, "device_id", "DUPLICATE_OFFBOARD", label+" 在同一工单中不能安排多次下线", false)
 		}
 		if dp.HasMount {
-			add(&devID, "device_id", "INCOMPATIBLE_TASKS", dp.AssetCode+" 不能在同一工单同时上架与下线", false)
+			add(&devID, "device_id", "INCOMPATIBLE_TASKS", label+" 不能在同一工单同时上架与下线", false)
 		}
 		if dp.HasRelocate || len(dp.IPStages) > 0 {
-			add(&devID, "device_id", "INCOMPATIBLE_TASKS", dp.AssetCode+" 不能将下线与迁柜或改管理地址合并到同一工单", false)
+			add(&devID, "device_id", "INCOMPATIBLE_TASKS", label+" 不能将下线与迁柜或改管理地址合并到同一工单", false)
 		}
 		if claim, claimed := env.DeviceClaims[devID]; claimed && claim.OrderID != env.OrderID {
-			add(&devID, "device_id", "DEVICE_CLAIMED", dp.AssetCode+" 已被其他在途工单占用", true)
+			add(&devID, "device_id", "DEVICE_CLAIMED", label+" 已被其他在途工单占用", true)
 		}
 		if dp.LifecycleState != domain.DeviceInService {
-			add(&devID, "lifecycle_state", "INVALID_LIFECYCLE", dp.AssetCode+" 仅在服设备支持下线", false)
+			add(&devID, "lifecycle_state", "INVALID_LIFECYCLE", label+" 仅在服设备支持下线", false)
 		}
 		dp.HasOffboard = true
 		dp.OffboardStage = task.StageOrder
@@ -629,7 +663,7 @@ func (offboardTaskHandler) ValidateAndProject(task domain.WorkOrderTask, env *Pr
 		dp.RackID = nil
 		dp.StartUnit = nil
 		dp.ActiveIPs = nil
-		summary = append(summary, dp.AssetCode+" → 下线回库")
+		summary = append(summary, label+" → 下线回库")
 	}
 	return domain.WorkOrderTaskPreview{
 		TaskID: task.ID, TaskType: task.TaskType, StageOrder: task.StageOrder, Sequence: task.Sequence,
@@ -825,15 +859,17 @@ type manualTaskHandler struct{}
 
 func (manualTaskHandler) Descriptor() domain.TaskTypeDescriptor {
 	return domain.TaskTypeDescriptor{
-		TaskType:            domain.TaskGenericManual,
-		Name:                "通用人工检查",
-		Category:            "manual_checklist",
-		Description:         "不绑定特定设备资源，用于变更窗口通知、联调确认、合规放行等自定义检查清单",
-		RequiresReservation: false,
-		AllowedDeviceStates: []string{},
-		SupportedOutcomes:   []string{"completed", "skipped", "restored"},
-		DefaultStageOrder:   3,
-		SupportsDeviceReuse: false,
+		TaskType:             domain.TaskGenericManual,
+		Name:                 "通用人工检查",
+		Category:             "manual_checklist",
+		Description:          "不绑定特定设备资源，用于变更窗口通知、联调确认、合规放行等自定义检查清单",
+		RequiresReservation:  false,
+		SupportsAutoExecute:  false,
+		DefaultExecutionMode: domain.ExecutionModeManual,
+		AllowedDeviceStates:  []string{},
+		SupportedOutcomes:    []string{"completed", "skipped", "restored"},
+		DefaultStageOrder:    3,
+		SupportsDeviceReuse:  false,
 	}
 }
 

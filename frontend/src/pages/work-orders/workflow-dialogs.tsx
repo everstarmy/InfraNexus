@@ -1,4 +1,10 @@
-import { useId, useState, type FormEvent } from "react"
+import { useId, useMemo } from "react"
+import { useQuery } from "@tanstack/react-query"
+import { useStore } from "@tanstack/react-form"
+import { AlertCircle } from "lucide-react"
+import { z } from "zod"
+import { FormField, useAppForm } from "@/components/form"
+import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -9,18 +15,31 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { Field, FieldContent, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { formatDateTime } from "@/lib/format"
 import {
+  mountsService,
   mountOutcomes,
   type MountOutcome,
   type WorkOrderCommand,
+  type WorkOrderTask,
   type WorkOrderTaskType,
 } from "@/services/work-orders"
 import { mountLocalDateInput, mountUnitRange } from "./mount-planning"
+import { mountQueries } from "./mount-query"
+
+const UNASSIGNED_VALUE = "__unassigned__"
 
 export type MountFormAction =
   | "approve"
@@ -39,11 +58,17 @@ const formLabels: Record<MountFormAction, string> = {
   "cancel-task": "撤销子任务",
 }
 
+interface ActionFormValues {
+  roleCode: string
+  reason: string
+}
+
 export function MountActionDialog({
   action,
   taskTitle,
   currentExpiry,
   count,
+  roleOptions,
   busy,
   errorMessage,
   onClose,
@@ -53,14 +78,60 @@ export function MountActionDialog({
   taskTitle?: string
   currentExpiry?: string | null
   count: number
+  roleOptions?: { code: string; label?: string }[]
   busy: boolean
   errorMessage: string
   onClose: () => void
   onSubmit: (input: WorkOrderCommand) => Promise<boolean>
 }) {
   const inputId = useId()
-  const [reason, setReason] = useState("")
+  const roleSelectId = useId()
+  const showRoleSelect = action === "approve" && Boolean(roleOptions && roleOptions.length > 0)
   const requireReason = action !== "approve" && action !== "renew"
+
+  const schema = useMemo(
+    () =>
+      z.object({
+        roleCode: z.string(),
+        reason: requireReason
+          ? z.string().trim().min(1, "请填写原因说明").max(1024, "原因说明不能超过 1024 个字符")
+          : z.string().max(1024, "说明不能超过 1024 个字符"),
+      }),
+    [requireReason],
+  )
+
+  const defaultValues = useMemo<ActionFormValues>(
+    () => ({
+      roleCode: roleOptions?.[0]?.code ?? "",
+      reason: "",
+    }),
+    [roleOptions],
+  )
+
+  const { form, formRef, submit } = useAppForm<ActionFormValues>({
+    defaultValues,
+    schema,
+    resetKey: `${action}-${taskTitle ?? ""}`,
+    onSubmit: async (values) => {
+      const payload: WorkOrderCommand = {}
+      if (values.reason.trim()) payload.reason = values.reason.trim()
+      const effectiveRoleCode = values.roleCode || roleOptions?.[0]?.code || ""
+      if (showRoleSelect && effectiveRoleCode) payload.role_code = effectiveRoleCode
+      if (await onSubmit(payload)) {
+        onClose()
+      }
+    },
+  })
+
+  const roleItems = useMemo(
+    () =>
+      (roleOptions ?? []).map((opt) => ({
+        value: opt.code,
+        label: opt.label ? `${opt.label} (${opt.code})` : opt.code,
+      })),
+    [roleOptions],
+  )
+
   const description =
     action === "approve"
       ? `批准后将按工单中的 ${count} 个任务申请资源预占（默认保留 24 小时）。`
@@ -70,15 +141,7 @@ export function MountActionDialog({
           ? `确认撤销任务「${taskTitle ?? ""}」？同设备下游波次任务将联动撤销，并释放该任务名下资源预占。`
           : action === "cancel"
             ? "若任务已触碰设备现场操作，需先登记 restored 恢复后再撤销。"
-            : "请说明原因，将通知工单关联人员。"
-
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    if (requireReason && !reason.trim()) return
-    if (await onSubmit(reason.trim() ? { reason: reason.trim() } : {})) {
-      onClose()
-    }
-  }
+            : "请说明原因，系统将同步通知工单关联人员。"
 
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
@@ -87,33 +150,98 @@ export function MountActionDialog({
           <DialogTitle>{formLabels[action]}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
-        <form onSubmit={(event) => void submit(event)} className="space-y-3">
-          <div className="space-y-1.5">
-            <Label htmlFor={inputId}>{requireReason ? "原因（必填）" : "审批说明（选填）"}</Label>
-            <Textarea
-              id={inputId}
-              rows={3}
-              required={requireReason}
-              maxLength={1024}
-              value={reason}
-              disabled={busy}
-              onChange={(event) => setReason(event.target.value)}
-            />
-          </div>
-          {errorMessage && (
-            <p role="alert" className="text-sm text-destructive">
-              {errorMessage}
-            </p>
-          )}
+        <form
+          ref={formRef}
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault()
+            void submit()
+          }}
+          className="flex flex-col gap-4"
+        >
+          <FieldGroup>
+            {showRoleSelect && roleItems.length > 0 && (
+              <form.Field name="roleCode">
+                {(field) => (
+                  <FormField field={field} id={roleSelectId} label="代表审批角色" required>
+                    {(props) => (
+                      <Select
+                        value={field.state.value || roleItems[0]?.value || ""}
+                        items={roleItems}
+                        disabled={busy}
+                        onValueChange={(v) => field.handleChange(String(v ?? ""))}
+                      >
+                        <SelectTrigger
+                          id={props.id}
+                          aria-label="代表审批角色"
+                          className="w-full"
+                        >
+                          <SelectValue placeholder="请选择审批角色" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectGroup>
+                            {roleItems.map((opt) => (
+                              <SelectItem key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </SelectItem>
+                            ))}
+                          </SelectGroup>
+                        </SelectContent>
+                      </Select>
+                    )}
+                  </FormField>
+                )}
+              </form.Field>
+            )}
+
+            <form.Field name="reason">
+              {(field) => (
+                <FormField
+                  field={field}
+                  id={inputId}
+                  label={requireReason ? "原因说明" : "审批说明（选填）"}
+                  required={requireReason}
+                >
+                  {(props) => (
+                    <Textarea
+                      {...props}
+                      rows={3}
+                      maxLength={1024}
+                      value={field.state.value}
+                      disabled={busy}
+                      placeholder={
+                        requireReason ? "请填写具体原因" : "可补充审批意见或现场注意事项"
+                      }
+                      onBlur={field.handleBlur}
+                      onChange={(event) => field.handleChange(event.target.value)}
+                    />
+                  )}
+                </FormField>
+              )}
+            </form.Field>
+
+            {errorMessage && (
+              <Alert variant="destructive">
+                <AlertCircle />
+                <AlertDescription>{errorMessage}</AlertDescription>
+              </Alert>
+            )}
+          </FieldGroup>
+
           <DialogFooter>
             <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
               取消
             </Button>
             <Button
               type="submit"
-              variant={action === "cancel" || action === "cancel-task" || action === "reject" ? "destructive" : "default"}
-              disabled={busy || (requireReason && !reason.trim())}
+              variant={
+                action === "cancel" || action === "cancel-task" || action === "reject"
+                  ? "destructive"
+                  : "default"
+              }
+              disabled={busy}
             >
+              {busy && <Spinner data-icon="inline-start" />}
               {formLabels[action]}
             </Button>
           </DialogFooter>
@@ -133,6 +261,27 @@ export interface ExecutionTargetItem {
   heightU?: number
   needsNetwork?: boolean
   required?: boolean
+}
+
+const mountOutcomeSchema = z.enum([
+  "installed",
+  "relocated",
+  "verified",
+  "powered_off",
+  "ips_released",
+  "dismounted",
+  "stored",
+  "completed",
+  "skipped",
+  "restored",
+])
+
+interface ExecutionFormValues {
+  outcome: MountOutcome
+  at: string
+  evidence: string
+  verified: boolean
+  network: boolean
 }
 
 export function MountExecutionDialog({
@@ -155,49 +304,87 @@ export function MountExecutionDialog({
   onSubmit: (input: WorkOrderCommand) => Promise<boolean>
 }) {
   const groupId = useId()
-  const [outcome, setOutcome] = useState<MountOutcome>(outcomes[0])
-  const [at, setAt] = useState(() => mountLocalDateInput(new Date()))
-  const [evidence, setEvidence] = useState("")
-  const [verified, setVerified] = useState(false)
-  const [network, setNetwork] = useState(false)
-  const [error, setError] = useState("")
 
+  const defaultValues = useMemo<ExecutionFormValues>(
+    () => ({
+      outcome: outcomes[0],
+      at: mountLocalDateInput(new Date()),
+      evidence: "",
+      verified: false,
+      network: false,
+    }),
+    [outcomes],
+  )
+
+  const schema = useMemo(
+    () =>
+      z
+        .object({
+          outcome: mountOutcomeSchema,
+          at: z
+            .string()
+            .refine((v) => Number.isFinite(new Date(v).getTime()), "请填写有效的现场时间"),
+          evidence: z
+            .string()
+            .trim()
+            .min(1, "请填写现场核验说明")
+            .max(1024, "核验说明不能超过 1024 个字符"),
+          verified: z.boolean().refine((v) => v, "请先勾选确认现场核对结果真实有效"),
+          network: z.boolean(),
+        })
+        .superRefine((values, ctx) => {
+          const hasAnyNet =
+            targets.some((t) => t.needsNetwork) || values.outcome === "ips_released"
+          const needsNetCheck =
+            hasAnyNet &&
+            values.outcome !== "restored" &&
+            values.outcome !== "skipped" &&
+            (taskType === "device.mount" ||
+              taskType === "device.management_ip" ||
+              values.outcome === "ips_released")
+          if (needsNetCheck && !values.network) {
+            ctx.addIssue({
+              code: "custom",
+              path: ["network"],
+              message:
+                values.outcome === "ips_released"
+                  ? "请勾选确认已清理管理地址并可安全回收"
+                  : "请勾选确认已完成规划 IP 网络连通性测试",
+            })
+          }
+        }),
+    [targets, taskType],
+  )
+
+  const { form, formRef, submit } = useAppForm<ExecutionFormValues>({
+    defaultValues,
+    schema,
+    resetKey: `${taskId}-${targets.map((t) => t.subjectKey).join(",")}`,
+    onSubmit: async (values) => {
+      const effective_at = new Date(values.at).toISOString()
+      const ok = await onSubmit({
+        facts: targets.map((target) => ({
+          task_id: taskId,
+          device_id: target.deviceId ?? null,
+          subject_key: target.subjectKey,
+          outcome: values.outcome,
+          effective_at,
+          evidence: values.evidence.trim(),
+          network_verified: Boolean(
+            target.needsNetwork && values.network && values.outcome !== "restored",
+          ),
+        })),
+      })
+      if (ok) onClose()
+    },
+  })
+
+  const outcome = useStore(form.store, (s) => s.values.outcome)
   const hasAnyNetwork = targets.some((t) => t.needsNetwork) || outcome === "ips_released"
-  const requiresNetworkCheck =
-    hasAnyNetwork &&
-    outcome !== "restored" &&
-    outcome !== "skipped" &&
-    (taskType === "device.mount" ||
-      taskType === "device.management_ip" ||
-      outcome === "ips_released")
-
-  const ready =
-    Boolean(evidence.trim()) &&
-    verified &&
-    (!requiresNetworkCheck || network)
-
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    if (!ready) return
-    const time = new Date(at)
-    if (!Number.isFinite(time.getTime())) {
-      setError("请填写有效的现场时间")
-      return
-    }
-    const effective_at = time.toISOString()
-    const ok = await onSubmit({
-      facts: targets.map((target) => ({
-        task_id: taskId,
-        device_id: target.deviceId ?? null,
-        subject_key: target.subjectKey,
-        outcome,
-        effective_at,
-        evidence: evidence.trim(),
-        network_verified: Boolean(target.needsNetwork && network && outcome !== "restored"),
-      })),
-    })
-    if (ok) onClose()
-  }
+  const outcomeItems = useMemo(
+    () => outcomes.map((opt) => ({ value: opt, label: mountOutcomes[opt] ?? opt })),
+    [outcomes],
+  )
 
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
@@ -205,20 +392,24 @@ export function MountExecutionDialog({
         <DialogHeader>
           <DialogTitle>登记现场执行结果</DialogTitle>
           <DialogDescription>
-            本次操作将覆盖所选 {targets.length} 项记录结果。如尚未完成或需撤回可登记 restored。
+            本次操作将覆盖所选 {targets.length} 项记录结果；如未实施或需撤回可登记为已恢复原状。
           </DialogDescription>
         </DialogHeader>
-        <details className="space-y-2 rounded-lg border bg-muted/30 p-3" open={targets.length === 1}>
-          <summary className="cursor-pointer font-medium">
+
+        <details
+          className="flex flex-col gap-2 rounded-lg border bg-surface/60 p-3 text-xs"
+          open={targets.length === 1}
+        >
+          <summary className="cursor-pointer font-medium text-foreground">
             本次核验对象 · {targets.length} 项
           </summary>
-          <ul className="max-h-36 space-y-1 overflow-y-auto text-xs">
+          <ul className="mt-2 flex max-h-36 flex-col gap-1 overflow-y-auto">
             {targets.map((target) => (
               <li
                 key={target.subjectKey}
                 className="flex flex-wrap justify-between gap-x-2 break-words"
               >
-                <span className="font-medium">{target.title}</span>
+                <span className="font-medium text-foreground">{target.title}</span>
                 <span className="text-muted-foreground">
                   {target.rackPath && target.startUnit && target.heightU
                     ? `${target.rackPath} ${mountUnitRange(target.startUnit, target.heightU)}`
@@ -228,76 +419,346 @@ export function MountExecutionDialog({
             ))}
           </ul>
         </details>
-        <form onSubmit={(event) => void submit(event)} className="space-y-3">
-          <div className="space-y-1.5">
-            <Label htmlFor={groupId + "-outcome"}>执行结果</Label>
-            <NativeSelect
-              id={groupId + "-outcome"}
-              className="w-full"
-              value={outcome}
-              disabled={busy}
-              onChange={(event) => setOutcome(event.target.value as MountOutcome)}
-            >
-              {outcomes.map((opt) => (
-                <NativeSelectOption key={opt} value={opt}>
-                  {mountOutcomes[opt] ?? opt}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor={groupId + "-at"}>现场时间</Label>
-            <Input
-              id={groupId + "-at"}
-              type="datetime-local"
-              step={1}
-              value={at}
-              disabled={busy}
-              onChange={(event) => setAt(event.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor={groupId + "-evidence"}>现场核验说明（必填）</Label>
-            <Textarea
-              id={groupId + "-evidence"}
-              rows={3}
-              required
-              maxLength={1024}
-              value={evidence}
-              disabled={busy}
-              placeholder="填写核对内容、网口与线缆情况、或跳过/恢复原因"
-              onChange={(event) => setEvidence(event.target.value)}
-            />
-          </div>
-          <label className="flex items-start gap-2 text-xs">
-            <Checkbox checked={verified} onCheckedChange={(v) => setVerified(Boolean(v))} />
-            <span>
-              {outcome === "restored"
-                ? "已确认相关设备/现场恢复至变更前状态或尚未动手实施。"
-                : "已逐项在现场完成核对并确认结果真实有效。"}
-            </span>
-          </label>
-          {hasAnyNetwork && (
-            <label className="flex items-start gap-2 text-xs">
-              <Checkbox checked={network} onCheckedChange={(v) => setNetwork(Boolean(v))} />
-              <span>
-                {outcome === "ips_released"
-                  ? "已撤销现场管理地址配置并确认地址池可安全回收。"
-                  : "已逐台测试规划 IP 网络连通性与端口可达性。"}
-              </span>
-            </label>
-          )}
-          {(error || errorMessage) && (
-            <p role="alert" className="text-sm text-destructive">
-              {error || errorMessage}
-            </p>
-          )}
+
+        <form
+          ref={formRef}
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault()
+            void submit()
+          }}
+          className="flex flex-col gap-4"
+        >
+          <FieldGroup>
+            <form.Field name="outcome">
+              {(field) => (
+                <FormField field={field} id={`${groupId}-outcome`} label="执行结果" required>
+                  {(props) => (
+                    <Select
+                      value={field.state.value}
+                      items={outcomeItems}
+                      disabled={busy}
+                      onValueChange={(v) => {
+                        if (v) field.handleChange(v as MountOutcome)
+                      }}
+                    >
+                      <SelectTrigger id={props.id} aria-label="执行结果" className="w-full">
+                        <SelectValue placeholder="请选择执行结果" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {outcomeItems.map((opt) => (
+                            <SelectItem key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  )}
+                </FormField>
+              )}
+            </form.Field>
+
+            <form.Field name="at">
+              {(field) => (
+                <FormField field={field} id={`${groupId}-at`} label="现场时间" required>
+                  {(props) => (
+                    <Input
+                      {...props}
+                      type="datetime-local"
+                      step={1}
+                      value={field.state.value}
+                      disabled={busy}
+                      onBlur={field.handleBlur}
+                      onChange={(event) => field.handleChange(event.target.value)}
+                    />
+                  )}
+                </FormField>
+              )}
+            </form.Field>
+
+            <form.Field name="evidence">
+              {(field) => (
+                <FormField field={field} id={`${groupId}-evidence`} label="现场核验说明" required>
+                  {(props) => (
+                    <Textarea
+                      {...props}
+                      rows={3}
+                      maxLength={1024}
+                      value={field.state.value}
+                      disabled={busy}
+                      placeholder="填写核对内容、网口与线缆情况、或跳过/恢复原因"
+                      onBlur={field.handleBlur}
+                      onChange={(event) => field.handleChange(event.target.value)}
+                    />
+                  )}
+                </FormField>
+              )}
+            </form.Field>
+
+            <form.Field name="verified">
+              {(field) => {
+                const err =
+                  (field.state.meta.isTouched || field.form.state.submissionAttempts > 0) &&
+                  field.state.meta.errors[0]
+                const errMsg =
+                  typeof err === "string"
+                    ? err
+                    : (err as { message?: string } | undefined)?.message
+                return (
+                  <Field orientation="horizontal" data-invalid={Boolean(errMsg) || undefined}>
+                    <Checkbox
+                      id={`${groupId}-verified`}
+                      checked={field.state.value}
+                      aria-invalid={Boolean(errMsg) || undefined}
+                      onCheckedChange={(v) => field.handleChange(Boolean(v))}
+                    />
+                    <FieldContent>
+                      <FieldLabel
+                        htmlFor={`${groupId}-verified`}
+                        className="cursor-pointer text-xs font-normal"
+                      >
+                        {outcome === "restored"
+                          ? "已确认相关设备/现场恢复至变更前状态或尚未动手实施。"
+                          : "已逐项在现场完成核对并确认结果真实有效。"}
+                      </FieldLabel>
+                      {errMsg && <FieldError className="text-xs">{errMsg}</FieldError>}
+                    </FieldContent>
+                  </Field>
+                )
+              }}
+            </form.Field>
+
+            {hasAnyNetwork && (
+              <form.Field name="network">
+                {(field) => {
+                  const err =
+                    (field.state.meta.isTouched || field.form.state.submissionAttempts > 0) &&
+                    field.state.meta.errors[0]
+                  const errMsg =
+                    typeof err === "string"
+                      ? err
+                      : (err as { message?: string } | undefined)?.message
+                  return (
+                    <Field orientation="horizontal" data-invalid={Boolean(errMsg) || undefined}>
+                      <Checkbox
+                        id={`${groupId}-network`}
+                        checked={field.state.value}
+                        aria-invalid={Boolean(errMsg) || undefined}
+                        onCheckedChange={(v) => field.handleChange(Boolean(v))}
+                      />
+                      <FieldContent>
+                        <FieldLabel
+                          htmlFor={`${groupId}-network`}
+                          className="cursor-pointer text-xs font-normal"
+                        >
+                          {outcome === "ips_released"
+                            ? "已撤销现场管理地址配置并确认地址池可安全回收。"
+                            : "已逐台测试规划 IP 网络连通性与端口可达性。"}
+                        </FieldLabel>
+                        {errMsg && <FieldError className="text-xs">{errMsg}</FieldError>}
+                      </FieldContent>
+                    </Field>
+                  )
+                }}
+              </form.Field>
+            )}
+
+            {errorMessage && (
+              <Alert variant="destructive">
+                <AlertCircle />
+                <AlertDescription>{errorMessage}</AlertDescription>
+              </Alert>
+            )}
+          </FieldGroup>
+
           <DialogFooter>
             <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
               取消
             </Button>
-            <Button type="submit" disabled={busy || !ready}>
+            <Button type="submit" disabled={busy}>
+              {busy && <Spinner data-icon="inline-start" />}
               保存现场结果
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+interface AssignFormValues {
+  assigneeId: string
+  reason: string
+}
+
+const assignFormSchema = z.object({
+  assigneeId: z.string(),
+  reason: z.string().max(1024, "派单备注不能超过 1024 个字符"),
+})
+
+export function TaskAssignDialog({
+  mode,
+  task,
+  busy,
+  errorMessage,
+  onClose,
+  onSubmit,
+}: {
+  mode: "batch" | "task"
+  task?: WorkOrderTask
+  busy: boolean
+  errorMessage: string
+  onClose: () => void
+  onSubmit: (input: WorkOrderCommand) => Promise<boolean>
+}) {
+  const selectId = useId()
+  const reasonId = useId()
+  const roleFilter = task?.executor_roles?.length ? task.executor_roles.join(",") : undefined
+
+  const executorsQuery = useQuery({
+    queryKey: mountQueries.options("executors", roleFilter ?? "all"),
+    queryFn: ({ signal }) =>
+      mountsService.executors({ page: 1, page_size: 200, roles: roleFilter }, signal),
+    staleTime: 60 * 1000,
+  })
+  const executors = useMemo(
+    () => executorsQuery.data?.data.items ?? [],
+    [executorsQuery.data],
+  )
+
+  const executorItems = useMemo(
+    () => [
+      { value: UNASSIGNED_VALUE, label: "释放回待认领池（不指定具体人）" },
+      ...executors.map((u) => ({
+        value: u.id,
+        label: u.nickname ? `${u.nickname} (${u.username})` : u.username,
+      })),
+    ],
+    [executors],
+  )
+
+  const defaultValues = useMemo<AssignFormValues>(
+    () => ({
+      assigneeId: task?.assignee_id ?? UNASSIGNED_VALUE,
+      reason: "",
+    }),
+    [task?.assignee_id],
+  )
+
+  const { form, formRef, submit } = useAppForm<AssignFormValues>({
+    defaultValues,
+    schema: assignFormSchema,
+    resetKey: `${mode}-${task?.id ?? "batch"}`,
+    onSubmit: async (values) => {
+      const trimmedReason = values.reason.trim()
+      const payload: WorkOrderCommand = trimmedReason ? { reason: trimmedReason } : {}
+      const resolvedId = values.assigneeId === UNASSIGNED_VALUE ? "" : values.assigneeId
+      if (mode === "task" && task) {
+        payload.assignments = [{ task_id: task.id, assignee_id: resolvedId || null }]
+      } else if (resolvedId) {
+        payload.assignee_id = resolvedId
+      } else {
+        payload.clear_assignee = true
+      }
+      if (await onSubmit(payload)) {
+        onClose()
+      }
+    },
+  })
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>
+            {mode === "batch" ? "整单快捷派单" : `指派 / 转派任务：${task?.title ?? ""}`}
+          </DialogTitle>
+          <DialogDescription>
+            {mode === "batch"
+              ? "将当前工单全部活跃子任务批量指派给同一位执行人，或统一清空回待认领池。"
+              : "指定具体执行人后将锁定该任务仅由本人（或管理员）登记执行；清空后退回角色待认领池。"}
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          ref={formRef}
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault()
+            void submit()
+          }}
+          className="flex flex-col gap-4"
+        >
+          <FieldGroup>
+            {task?.executor_roles && task.executor_roles.length > 0 && (
+              <p className="text-xs text-muted-foreground">
+                当前任务限定执行角色：{task.executor_roles.join(" / ")}
+              </p>
+            )}
+
+            <form.Field name="assigneeId">
+              {(field) => (
+                <FormField field={field} id={selectId} label="执行人">
+                  {(props) => (
+                    <Select
+                      value={field.state.value}
+                      items={executorItems}
+                      disabled={busy}
+                      onValueChange={(v) => field.handleChange(String(v ?? UNASSIGNED_VALUE))}
+                    >
+                      <SelectTrigger id={props.id} aria-label="执行人" className="w-full">
+                        <SelectValue placeholder="请选择执行人" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {executorItems.map((opt) => (
+                            <SelectItem key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  )}
+                </FormField>
+              )}
+            </form.Field>
+
+            <form.Field name="reason">
+              {(field) => (
+                <FormField field={field} id={reasonId} label="派单备注（选填）">
+                  {(props) => (
+                    <Textarea
+                      {...props}
+                      rows={2}
+                      maxLength={1024}
+                      value={field.state.value}
+                      disabled={busy}
+                      placeholder="例如：由夜间现场班次负责实施"
+                      onBlur={field.handleBlur}
+                      onChange={(event) => field.handleChange(event.target.value)}
+                    />
+                  )}
+                </FormField>
+              )}
+            </form.Field>
+
+            {errorMessage && (
+              <Alert variant="destructive">
+                <AlertCircle />
+                <AlertDescription>{errorMessage}</AlertDescription>
+              </Alert>
+            )}
+          </FieldGroup>
+
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
+              取消
+            </Button>
+            <Button type="submit" disabled={busy}>
+              {busy && <Spinner data-icon="inline-start" />}
+              确认派单
             </Button>
           </DialogFooter>
         </form>

@@ -403,3 +403,29 @@
     overflow-y: auto;
   }
 }
+
+@page {
+  size: A4 portrait;
+  margin: 10mm;
+}
+
+@media print {
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  body.printing-work-order > *:not([data-work-order-print-root="true"]) {
+    display: none !important;
+  }
+
+  body.printing-work-order > [data-work-order-print-root="true"] {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    overflow: visible !important;
+  }
+}

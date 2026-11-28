@@ -479,3 +479,224 @@ func hasIssueCode(issues []domain.MountIssue, code string) bool {
 	}
 	return false
 }
+
+func TestResolveStepApprovalSemantics(t *testing.T) {
+	actorA := uuid.New()
+	actorB := uuid.New()
+	adminID := uuid.New()
+
+	// single mode with empty approver roles allows any eligible actor.
+	singleFree := domain.WorkOrderApprovalStep{Mode: "single"}
+	res, err := resolveStepApproval(singleFree, nil, actorA, nil, false, "")
+	if err != nil || !res.StepCompleted {
+		t.Fatalf("expected open single step completion, got res=%+v err=%v", res, err)
+	}
+
+	// any mode requires matching role, allows admin break-glass.
+	anyStep := domain.WorkOrderApprovalStep{
+		Mode:          "any",
+		ApproverRoles: datatypes.NewJSONSlice([]string{"role-ops", "role-net"}),
+	}
+	if _, err := resolveStepApproval(anyStep, nil, actorA, []string{"role-other"}, false, ""); err == nil || !strings.Contains(err.Error(), "未匹配") {
+		t.Fatalf("expected permission denial for non-matching role in any mode, got %v", err)
+	}
+	res, err = resolveStepApproval(anyStep, nil, actorA, []string{"role-net"}, false, "")
+	if err != nil || !res.StepCompleted || res.RoleCode != "role-net" {
+		t.Fatalf("expected any-mode completion by role-net, got res=%+v err=%v", res, err)
+	}
+	res, err = resolveStepApproval(anyStep, nil, adminID, nil, true, "")
+	if err != nil || !res.StepCompleted || res.RoleCode != "role-ops" {
+		t.Fatalf("expected admin break-glass in any mode, got res=%+v err=%v", res, err)
+	}
+
+	// all mode requires distinct actors covering each role, blocks duplicate votes & already-satisfied roles.
+	allStep := domain.WorkOrderApprovalStep{
+		Mode:          "all",
+		ApproverRoles: datatypes.NewJSONSlice([]string{"role-ops", "role-net"}),
+	}
+	res1, err := resolveStepApproval(allStep, nil, actorA, []string{"role-ops"}, false, "")
+	if err != nil || res1.StepCompleted || res1.RoleCode != "role-ops" {
+		t.Fatalf("expected first vote to stay incomplete, got res=%+v err=%v", res1, err)
+	}
+	existing := []domain.WorkOrderApprovalDecision{{
+		ActorID:  actorA,
+		RoleCode: "role-ops",
+		Decision: "approved",
+	}}
+	// Same actor cannot vote twice even if holding both roles.
+	if _, err := resolveStepApproval(allStep, existing, actorA, []string{"role-ops", "role-net"}, false, "role-net"); err == nil || !strings.Contains(err.Error(), "不能重复审批") {
+		t.Fatalf("expected duplicate actor vote rejection, got %v", err)
+	}
+	// Another user trying to sign already-satisfied role-ops fails.
+	if _, err := resolveStepApproval(allStep, existing, actorB, []string{"role-ops", "role-net"}, false, "role-ops"); err == nil || !strings.Contains(err.Error(), "已完成审批") {
+		t.Fatalf("expected already-satisfied role rejection, got %v", err)
+	}
+	// Another user signing remaining role-net completes step.
+	res2, err := resolveStepApproval(allStep, existing, actorB, []string{"role-net"}, false, "role-net")
+	if err != nil || !res2.StepCompleted || res2.RoleCode != "role-net" {
+		t.Fatalf("expected second vote to complete all step, got res=%+v err=%v", res2, err)
+	}
+	// Admin break-glass satisfies exactly 1 unsatisfied role at a time.
+	resAdmin, err := resolveStepApproval(allStep, nil, adminID, nil, true, "")
+	if err != nil || resAdmin.StepCompleted || resAdmin.RoleCode != "role-ops" {
+		t.Fatalf("expected admin break-glass to satisfy 1 role per call, got res=%+v err=%v", resAdmin, err)
+	}
+}
+
+func TestValidateWorkflowCommand(t *testing.T) {
+	svc := &workOrderService{registry: DefaultTaskRegistry()}
+	ctx := context.Background()
+
+	// Valid none workflow with default_tasks
+	norm, err := svc.validateWorkflowCommand(ctx, domain.WorkflowTemplateCommand{
+		Code:         "fast-manual",
+		Name:         "快速免审批人工检查",
+		TaskTypes:    []string{domain.TaskGenericManual, domain.TaskGenericManual},
+		ApprovalMode: "none",
+		DefaultTasks: []domain.WorkflowDefaultTask{{
+			TaskType:     domain.TaskGenericManual,
+			StageOrder:   1,
+			Title:        "现场核验",
+			Instructions: "按清单核验",
+			Items:        []domain.ManualChecklistItem{{Label: "标签完好", Required: true}},
+		}},
+		AutoExecute: true,
+		AutoAccept:  true,
+	}, true)
+	if err != nil {
+		t.Fatalf("valid none workflow failed validation: %v", err)
+	}
+	if len(norm.TaskTypes) != 1 || len(norm.ApprovalSteps) != 0 || len(norm.DefaultTasks) != 1 {
+		t.Fatalf("unexpected normalized workflow: %+v", norm)
+	}
+
+	cases := []struct {
+		name string
+		cmd  domain.WorkflowTemplateCommand
+		want string
+	}{
+		{
+			name: "invalid code",
+			cmd: domain.WorkflowTemplateCommand{
+				Code: "Bad Code!", Name: "x", TaskTypes: []string{domain.TaskDeviceMount}, ApprovalMode: "none",
+			},
+			want: "模板编码",
+		},
+		{
+			name: "empty task types",
+			cmd: domain.WorkflowTemplateCommand{
+				Code: "empty-tasks", Name: "x", TaskTypes: nil, ApprovalMode: "none",
+			},
+			want: "允许的任务类型",
+		},
+		{
+			name: "unknown task type",
+			cmd: domain.WorkflowTemplateCommand{
+				Code: "unknown-task", Name: "x", TaskTypes: []string{"device.unknown"}, ApprovalMode: "none",
+			},
+			want: "未注册的任务类型",
+		},
+		{
+			name: "all without approver roles",
+			cmd: domain.WorkflowTemplateCommand{
+				Code: "no-roles", Name: "x", TaskTypes: []string{domain.TaskDeviceMount}, ApprovalMode: "all",
+				ApprovalSteps: []domain.WorkflowStepDefinition{{StepOrder: 1, StepName: "会签", Mode: "all", ApproverRoles: nil}},
+			},
+			want: "至少须指定 1 个审批角色",
+		},
+		{
+			name: "default task outside task_types whitelist",
+			cmd: domain.WorkflowTemplateCommand{
+				Code: "bad-blueprint", Name: "x", TaskTypes: []string{domain.TaskDeviceMount}, ApprovalMode: "single",
+				ApprovalSteps: []domain.WorkflowStepDefinition{{StepOrder: 1, StepName: "初审", Mode: "single"}},
+				DefaultTasks:  []domain.WorkflowDefaultTask{{TaskType: domain.TaskDeviceRelocate, StageOrder: 1}},
+			},
+			want: "不在允许任务白名单",
+		},
+	}
+
+	for _, tc := range cases {
+		if _, err := svc.validateWorkflowCommand(ctx, tc.cmd, true); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Fatalf("%s: expected error containing %q, got %v", tc.name, tc.want, err)
+		}
+	}
+}
+
+func TestActorMatchesAnyRoleAndWorkflowRolesNormalization(t *testing.T) {
+	if !actorMatchesAnyRole([]string{"a"}, nil) {
+		t.Fatal("empty allowed role list should permit any actor")
+	}
+	if actorMatchesAnyRole([]string{"ops"}, []string{"net", "qa"}) {
+		t.Fatal("unexpected match for disjoint roles")
+	}
+	if !actorMatchesAnyRole([]string{" ops ", "net"}, []string{"qa", "ops"}) {
+		t.Fatal("expected trimmed match for ops")
+	}
+
+	svc := &workOrderService{registry: DefaultTaskRegistry()}
+	norm, err := svc.validateWorkflowCommand(context.Background(), domain.WorkflowTemplateCommand{
+		Code:          "dispatch-blueprint",
+		Name:          "派单蓝图模板",
+		TaskTypes:     []string{domain.TaskDeviceRelocate, domain.TaskDeviceManagementIP},
+		ApprovalMode:  "none",
+		AcceptorRoles: []string{" qa-lead ", "qa-lead", ""},
+		DefaultTasks: []domain.WorkflowDefaultTask{
+			{
+				TaskType:      domain.TaskDeviceRelocate,
+				StageOrder:    1,
+				Title:         "主机搬迁",
+				ExecutorRoles: []string{" dc-ops ", "dc-ops", ""},
+			},
+			{
+				TaskType:      domain.TaskDeviceManagementIP,
+				StageOrder:    2,
+				Title:         "切换管理IP",
+				ExecutorRoles: []string{"net-ops"},
+			},
+		},
+	}, true)
+	if err != nil {
+		t.Fatalf("valid dispatch blueprint failed: %v", err)
+	}
+	if len(norm.AcceptorRoles) != 1 || norm.AcceptorRoles[0] != "qa-lead" {
+		t.Fatalf("unexpected acceptor roles normalization: %+v", norm.AcceptorRoles)
+	}
+	if len(norm.DefaultTasks[0].ExecutorRoles) != 1 || norm.DefaultTasks[0].ExecutorRoles[0] != "dc-ops" {
+		t.Fatalf("unexpected default task executor roles normalization: %+v", norm.DefaultTasks[0].ExecutorRoles)
+	}
+}
+
+func TestSanitizeEmptyUUIDStringsAndAutoDescriptors(t *testing.T) {
+	reg := DefaultTaskRegistry()
+	war, ok := reg.Get(domain.TaskDeviceWarranty)
+	if !ok {
+		t.Fatal("missing warranty handler")
+	}
+	if !war.Descriptor().SupportsAutoExecute || war.Descriptor().DefaultExecutionMode != domain.ExecutionModeAuto {
+		t.Fatalf("expected warranty to default to auto execution, got %+v", war.Descriptor())
+	}
+	if _, ok := war.(AutoTaskExecutor); !ok {
+		t.Fatal("warranty handler must implement AutoTaskExecutor")
+	}
+	mountH, ok := reg.Get(domain.TaskDeviceMount)
+	if !ok || mountH.Descriptor().SupportsAutoExecute || mountH.Descriptor().DefaultExecutionMode != domain.ExecutionModeManual {
+		t.Fatalf("expected mount to default to manual execution, got %+v", mountH.Descriptor())
+	}
+
+	raw := map[string]any{
+		"items": []any{
+			map[string]any{
+				"device_id":  uuid.NewString(),
+				"rack_id":    "",
+				"start_unit": 1,
+			},
+		},
+	}
+	payload, _, err := marshalTaskPayload[domain.MountTaskPayload](raw)
+	if err != nil {
+		t.Fatalf("empty rack_id should unmarshal to zero UUID cleanly, got %v", err)
+	}
+	if len(payload.Items) != 1 || payload.Items[0].RackID != uuid.Nil {
+		t.Fatalf("unexpected unmarshaled mount payload: %+v", payload)
+	}
+}

@@ -40,7 +40,7 @@ func TestOpenAPICoversRoutes(t *testing.T) {
 		cfg: &config.Config{}, casbin: middleware.NewCasbin(middleware.CasbinConfig{}),
 		health: &handler.HealthHandler{}, setup: &handler.SetupHandler{}, auth: &handler.AuthHandler{},
 		users: &handler.UserHandler{}, roles: &handler.RoleHandler{}, permissions: &handler.PermissionHandler{},
-		sse: &handler.SSEHandler{}, departments: &handler.DepartmentHandler{}, options: &handler.OptionsHandler{},
+		sse: &handler.SSEHandler{}, notifications: &handler.NotificationHandler{}, departments: &handler.DepartmentHandler{}, options: &handler.OptionsHandler{},
 		ldap: &handler.LDAPHandler{}, dashboard: &handler.DashboardHandler{},
 	})
 	if _, err := discoverAPIRoutes(app); err != nil {

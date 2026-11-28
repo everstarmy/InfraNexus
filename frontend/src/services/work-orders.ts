@@ -1,4 +1,5 @@
 import { api } from "./api"
+import type { HardwareGroup } from "./assets"
 import type { RackUnitView } from "./locations"
 import type { SubnetDTO } from "./ipam"
 import type { Warranty as WarrantyTerms } from "./procurement"
@@ -59,6 +60,7 @@ export const mountStates: Record<MountState, string> = {
 }
 
 export type TaskState = "pending" | "ready" | "executing" | "completed" | "canceled"
+export type ExecutionMode = "manual" | "auto"
 
 export const taskStates: Record<TaskState, string> = {
   pending: "待前序波次",
@@ -195,7 +197,10 @@ export interface MountPlanItem {
   device_id: string
   asset_code: string
   serial_number: string
+  manufacturer_name?: string
   model_name: string
+  configuration_name?: string
+  hardware?: HardwareGroup[]
   source_location: string
   rack_id: string | null
   rack_path: string
@@ -213,6 +218,8 @@ export interface TaskTypeDescriptor {
   category: string
   description: string
   requires_reservation: boolean
+  supports_auto_execute?: boolean
+  default_execution_mode?: ExecutionMode
   allowed_device_states: string[]
   supported_outcomes: MountOutcome[]
   default_stage_order: number
@@ -226,21 +233,76 @@ export interface WorkflowStepDefinition {
   approver_roles: string[]
 }
 
+export interface WorkflowDefaultTask {
+  task_type: WorkOrderTaskType
+  stage_order: number
+  title: string
+  instructions?: string
+  items?: ManualChecklistItem[]
+  executor_roles?: string[]
+  execution_mode?: ExecutionMode
+}
+
 export interface WorkflowTemplate {
   id: string
   code: string
   name: string
   description: string
   task_types: WorkOrderTaskType[]
-  approval_mode: string
+  approval_mode: "none" | "single" | "any" | "all"
   approval_steps: WorkflowStepDefinition[]
+  default_tasks?: WorkflowDefaultTask[]
+  acceptor_roles?: string[]
   auto_execute: boolean
   auto_accept: boolean
   is_builtin: boolean
   is_enabled: boolean
+  version?: number
+  order_count?: number
   created_at: string
   updated_at: string
 }
+
+export interface WorkflowTemplateCommand {
+  expected_version?: number
+  code?: string
+  name: string
+  description: string
+  task_types: WorkOrderTaskType[]
+  approval_mode: "none" | "single" | "any" | "all"
+  approval_steps: WorkflowStepDefinition[]
+  default_tasks: WorkflowDefaultTask[]
+  acceptor_roles?: string[]
+  auto_execute: boolean
+  auto_accept: boolean
+  is_enabled?: boolean
+}
+
+export interface WorkflowTemplateStatusCommand {
+  expected_version: number
+  is_enabled: boolean
+}
+
+export interface WorkOrderExecutorOption {
+  id: string
+  username: string
+  nickname: string
+  email: string
+  roles: string[]
+}
+
+export interface WorkOrderTaskAssignmentInput {
+  task_id: string
+  assignee_id?: string | null
+  executor_roles?: string[]
+}
+
+export type WorkOrderScope =
+  | "all"
+  | "my_approval"
+  | "my_execution"
+  | "my_acceptance"
+  | "my_created"
 
 export interface WorkOrderTask<T = Record<string, unknown>> {
   id: string
@@ -251,6 +313,14 @@ export interface WorkOrderTask<T = Record<string, unknown>> {
   title: string
   payload: T
   state: TaskState
+  execution_mode?: ExecutionMode
+  auto_exec_status?: "" | "succeeded" | "failed"
+  auto_exec_error?: string
+  executor_roles?: string[]
+  assignee_id?: string | null
+  assignee_name?: string
+  assigned_by?: string | null
+  assigned_at?: string | null
   started_at?: string | null
   completed_at?: string | null
   canceled_at?: string | null
@@ -266,7 +336,23 @@ export interface WorkOrderTaskInput<T = Record<string, unknown>> {
   stage_order: number
   sequence: number
   title: string
+  execution_mode?: ExecutionMode
+  executor_roles?: string[]
+  assignee_id?: string | null
   payload: T
+}
+
+export interface WorkOrderApprovalDecision {
+  id: string
+  order_id: string
+  step_id: string
+  step_order: number
+  actor_id: string
+  role_code?: string
+  decision: "approved" | "rejected"
+  comment?: string
+  created_at: string
+  actor_name?: string
 }
 
 export interface WorkOrderApprovalStep {
@@ -278,9 +364,11 @@ export interface WorkOrderApprovalStep {
   approver_roles: string[]
   state: string
   acted_by?: string | null
+  acted_by_name?: string
   acted_at?: string | null
   comment?: string
   created_at: string
+  decisions?: WorkOrderApprovalDecision[]
 }
 
 export interface MountOrder {
@@ -292,6 +380,7 @@ export interface MountOrder {
   workflow_template_id: string
   workflow_snapshot?: WorkflowTemplate
   state: MountState
+  reserved_at?: string | null
   reservation_expires_at?: string | null
   created_by: string
   submitted_by?: string | null
@@ -369,10 +458,14 @@ export interface MountDeviceOption {
   id: string
   asset_code: string
   serial_number: string
+  manufacturer_name?: string
   model_name: string
+  configuration_name?: string
   height_u: number
   lifecycle_state: string
   custody_path?: string
+  warehouse_id?: string | null
+  warehouse_name?: string
   rack_id?: string | null
   rack_name?: string
   rack_path?: string
@@ -382,6 +475,7 @@ export interface MountDeviceOption {
   claimed_by_order_id?: string | null
   claimed_order_number?: string
   allocated_ips?: WorkDeviceIP[]
+  hardware?: HardwareGroup[]
   warranty?: WarrantyTerms
   version: number
   configuration_version?: number
@@ -391,6 +485,14 @@ export interface MountRackOption {
   id: string
   name: string
   path: string
+  type?: "datacenter" | "building" | "room" | "rack"
+  parent_id?: string | null
+  datacenter_id?: string | null
+  datacenter_name?: string
+  building_id?: string | null
+  building_name?: string
+  room_id?: string | null
+  room_name?: string
   height_u: number
   free_units: number
   security_zone_id?: string | null
@@ -404,6 +506,7 @@ export interface WorkPartOption {
   serial_number?: string | null
   part_model_revision_id: string
   model_name: string
+  manufacturer_name?: string
   kind: string
   spec: AssetSpec
   placement: "stored" | "installed"
@@ -411,6 +514,22 @@ export interface WorkPartOption {
   slot_key?: string | null
   custody_path?: string
   claimed_by_order_id?: string | null
+}
+
+export interface CompatiblePartModelOption {
+  part_model_revision_id: string
+  model_name: string
+  manufacturer_name?: string
+  kind: string
+  spec: AssetSpec
+  available_stock: number
+  stock_parts: WorkPartOption[]
+}
+
+export interface WorkPartCatalog {
+  device_id: string
+  installed_parts: WorkPartOption[]
+  compatible_models: CompatiblePartModelOption[]
 }
 
 export interface MountEvent {
@@ -484,11 +603,24 @@ export interface MountIPEvent {
 }
 
 export interface MountOrderDetail extends MountOrder {
+  creator_name?: string
+  submitted_by_name?: string
+  approved_by_name?: string
+  started_by_name?: string
+  acceptance_submitted_by_name?: string
+  completed_by_name?: string
+  recommended_view?: "creator" | "approver" | "executor" | "overview"
   approval_steps: WorkOrderApprovalStep[]
   actions: MountEvent[]
   latest_facts: MountFact[]
   preview: WorkOrderPreview
   device_context?: Record<string, MountDeviceOption>
+  rack_context?: Record<string, MountRackOption>
+  subnet_context?: Record<string, SubnetDTO>
+  part_context?: Record<string, WorkPartOption>
+  address_context?: Record<string, string>
+  warehouse_context?: Record<string, string>
+  bin_context?: Record<string, string>
 }
 
 export interface WorkOrderFactInput {
@@ -507,6 +639,10 @@ export interface WorkOrderCommand {
   title?: string
   notes?: string
   reason?: string
+  role_code?: string
+  assignee_id?: string | null
+  clear_assignee?: boolean
+  assignments?: WorkOrderTaskAssignmentInput[]
   tasks?: WorkOrderTaskInput[]
   facts?: WorkOrderFactInput[]
 }
@@ -522,6 +658,35 @@ export const mountsService = {
     api.get(root + "/task-types", { signal }) as Promise<Envelope<TaskTypeDescriptor[]>>,
   workflows: (signal?: AbortSignal) =>
     api.get(root + "/workflows", { signal }) as Promise<Envelope<WorkflowTemplate[]>>,
+  workflowTemplates: {
+    list: (
+      params?: { page?: number; page_size?: number; search?: string; include_disabled?: boolean },
+      signal?: AbortSignal,
+    ) =>
+      api.get(root + "/workflow-templates", { params, signal }) as Promise<
+        Envelope<PageData<WorkflowTemplate>>
+      >,
+    get: (id: string, signal?: AbortSignal) =>
+      api.get(root + "/workflow-templates/" + id, { signal }) as Promise<
+        Envelope<WorkflowTemplate>
+      >,
+    create: (body: WorkflowTemplateCommand, key?: string) =>
+      api.post(root + "/workflow-templates", body, { headers: headers(key) }) as Promise<
+        Envelope<WorkflowTemplate>
+      >,
+    update: (id: string, body: WorkflowTemplateCommand, key?: string) =>
+      api.put(root + "/workflow-templates/" + id, body, { headers: headers(key) }) as Promise<
+        Envelope<WorkflowTemplate>
+      >,
+    setStatus: (id: string, body: WorkflowTemplateStatusCommand, key?: string) =>
+      api.patch(root + "/workflow-templates/" + id + "/status", body, {
+        headers: headers(key),
+      }) as Promise<Envelope<WorkflowTemplate>>,
+    remove: (id: string, key?: string) =>
+      api.delete(root + "/workflow-templates/" + id, { headers: headers(key) }) as Promise<
+        Envelope<{ deleted: boolean }>
+      >,
+  },
   list: (
     params?: {
       page?: number
@@ -529,6 +694,7 @@ export const mountsService = {
       search?: string
       state?: string
       task_type?: string
+      scope?: WorkOrderScope
     },
     signal?: AbortSignal,
   ) => api.get(root, { params, signal }) as Promise<Envelope<PageData<MountOrder>>>,
@@ -556,6 +722,7 @@ export const mountsService = {
       | "approve"
       | "reject"
       | "renew"
+      | "assign"
       | "start"
       | "execution"
       | "submit-acceptance"
@@ -568,12 +735,31 @@ export const mountsService = {
     api.post(root + "/" + id + "/" + action, body, { headers: headers(key) }) as Promise<
       Envelope<MountOrder>
     >,
+  claimTask: (id: string, taskId: string, body: WorkOrderCommand, key?: string) =>
+    api.post(root + "/" + id + "/tasks/" + taskId + "/claim", body, {
+      headers: headers(key),
+    }) as Promise<Envelope<MountOrder>>,
   cancelTask: (id: string, taskId: string, body: WorkOrderCommand, key?: string) =>
     api.post(root + "/" + id + "/tasks/" + taskId + "/cancel", body, {
       headers: headers(key),
     }) as Promise<Envelope<MountOrder>>,
+  executors: (
+    params?: { page?: number; page_size?: number; search?: string; roles?: string },
+    signal?: AbortSignal,
+  ) =>
+    api.get(root + "/options/executors", { params, signal }) as Promise<
+      Envelope<PageData<WorkOrderExecutorOption>>
+    >,
   devices: (
-    params?: { page?: number; page_size?: number; search?: string; task_type?: string },
+    params?: {
+      page?: number
+      page_size?: number
+      search?: string
+      task_type?: string
+      rack_id?: string
+      warehouse_id?: string
+      security_zone_id?: string
+    },
     signal?: AbortSignal,
   ) =>
     api.get(root + "/options/devices", { params, signal }) as Promise<
@@ -588,7 +774,23 @@ export const mountsService = {
       params,
       signal,
     }) as Promise<Envelope<PageData<WorkPartOption>>>,
-  racks: (params?: { page?: number; page_size?: number; search?: string }, signal?: AbortSignal) =>
+  partCatalog: (deviceId: string, signal?: AbortSignal) =>
+    api.get(root + "/options/parts/" + deviceId, {
+      params: { mode: "catalog" },
+      signal,
+    }) as Promise<Envelope<WorkPartCatalog>>,
+  racks: (
+    params?: {
+      page?: number
+      page_size?: number
+      search?: string
+      level?: "datacenter" | "building" | "room" | "rack"
+      parent_id?: string
+      room_id?: string
+      rack_id?: string
+    },
+    signal?: AbortSignal,
+  ) =>
     api.get(root + "/options/racks", { params, signal }) as Promise<
       Envelope<PageData<MountRackOption>>
     >,

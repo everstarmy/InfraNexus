@@ -26,6 +26,7 @@ type workPartScan struct {
 	SerialNumber        *string                               `gorm:"column:serial_number"`
 	PartModelRevisionID uuid.UUID                             `gorm:"column:part_model_revision_id"`
 	ModelName           string                                `gorm:"column:model_name"`
+	ManufacturerName    string                                `gorm:"column:manufacturer_name"`
 	Kind                string                                `gorm:"column:kind"`
 	Spec                datatypes.JSONType[domain.AssetSpec]  `gorm:"column:spec"`
 	Placement           string                                `gorm:"column:placement"`
@@ -42,6 +43,7 @@ func (s workPartScan) toOption() domain.WorkPartOption {
 		SerialNumber:        s.SerialNumber,
 		PartModelRevisionID: s.PartModelRevisionID,
 		ModelName:           s.ModelName,
+		ManufacturerName:    s.ManufacturerName,
 		Kind:                s.Kind,
 		Spec:                s.Spec.Data(),
 		Placement:           s.Placement,
@@ -56,6 +58,7 @@ func workPartQuery(db *gorm.DB) *gorm.DB {
 	return db.Table("part_item p").
 		Joins("JOIN part_model_revision v ON v.id = p.part_model_revision_id").
 		Joins("JOIN part_model m ON m.id = v.model_id").
+		Joins("LEFT JOIN org_company mfr ON mfr.id = m.manufacturer_id").
 		Joins("JOIN part_current_placement place ON place.part_item_id = p.id").
 		Joins("LEFT JOIN part_slot_allocation alloc ON alloc.id = place.allocation_id AND alloc.ended_recorded_at IS NULL").
 		Joins("LEFT JOIN ast_custody_location l ON l.id = place.custody_location_id").
@@ -65,10 +68,105 @@ func workPartQuery(db *gorm.DB) *gorm.DB {
 		Joins("LEFT JOIN ast_ticket_part_claim cl ON cl.part_id = p.id").
 		Select(`p.id, p.internal_code, p.serial_number, p.part_model_revision_id,
 			coalesce(nullif(m.model_name,''), m.name) AS model_name,
+			coalesce(mfr.name, '') AS manufacturer_name,
 			m.kind, v.spec, place.kind AS placement,
 			alloc.device_id, alloc.slot_key,
 			concat_ws(' / ', w.name, sh.name, b.name) AS custody_path,
 			cl.order_id AS claimed_by_order_id`)
+}
+
+func (r *mountRepository) WorkPartCatalog(ctx context.Context, deviceID uuid.UUID) (*domain.WorkPartCatalog, error) {
+	db := r.DB(ctx)
+	type devModelRow struct {
+		DeviceModelID uuid.UUID `gorm:"column:device_model_id"`
+	}
+	var devModel devModelRow
+	if err := db.Table("ast_device d").
+		Joins("JOIN ast_device_model_revision rev ON rev.id = d.device_model_revision_id").
+		Select("rev.model_id AS device_model_id").
+		Where("d.id = ?", deviceID).
+		Scan(&devModel).Error; err != nil {
+		return nil, err
+	}
+	if devModel.DeviceModelID == uuid.Nil {
+		return nil, domain.ErrManagedNotFound
+	}
+
+	var installedRows []workPartScan
+	if err := workPartQuery(db).
+		Where("cl.id IS NULL AND place.kind = 'installed' AND alloc.device_id = ?", deviceID).
+		Order("m.kind ASC, model_name ASC, p.internal_code ASC, p.id ASC").
+		Scan(&installedRows).Error; err != nil {
+		return nil, err
+	}
+	installed := make([]domain.WorkPartOption, 0, len(installedRows))
+	for _, row := range installedRows {
+		installed = append(installed, row.toOption())
+	}
+
+	type compatModelScan struct {
+		PartModelRevisionID uuid.UUID                            `gorm:"column:part_model_revision_id"`
+		ModelName           string                               `gorm:"column:model_name"`
+		ManufacturerName    string                               `gorm:"column:manufacturer_name"`
+		Kind                string                               `gorm:"column:kind"`
+		Spec                datatypes.JSONType[domain.AssetSpec] `gorm:"column:spec"`
+	}
+	var compatRows []compatModelScan
+	if err := db.Table("part_compatibility pc").
+		Joins("JOIN part_model_revision v ON v.id = pc.part_model_revision_id AND v.state = 'published'").
+		Joins("JOIN part_model m ON m.id = v.model_id AND m.status = 1 AND m.deleted_at IS NULL").
+		Joins("JOIN org_company mfr ON mfr.id = m.manufacturer_id AND mfr.status = 1 AND mfr.deleted_at IS NULL").
+		Select(`v.id AS part_model_revision_id,
+			coalesce(nullif(m.model_name,''), m.name) AS model_name,
+			coalesce(mfr.name, '') AS manufacturer_name,
+			m.kind, v.spec`).
+		Where("pc.device_model_id = ? AND pc.status = 'confirmed'", devModel.DeviceModelID).
+		Order("m.kind ASC, model_name ASC, v.id ASC").
+		Scan(&compatRows).Error; err != nil {
+		return nil, err
+	}
+
+	revIDs := make([]uuid.UUID, 0, len(compatRows))
+	for _, row := range compatRows {
+		revIDs = append(revIDs, row.PartModelRevisionID)
+	}
+
+	stockByRev := make(map[uuid.UUID][]domain.WorkPartOption, len(revIDs))
+	if len(revIDs) > 0 {
+		var stockRows []workPartScan
+		if err := workPartQuery(db).
+			Where("cl.id IS NULL AND place.kind = 'stored' AND place.custody_location_id IS NOT NULL AND p.part_model_revision_id IN ?", revIDs).
+			Order("p.part_model_revision_id ASC, p.internal_code ASC, p.id ASC").
+			Scan(&stockRows).Error; err != nil {
+			return nil, err
+		}
+		for _, row := range stockRows {
+			stockByRev[row.PartModelRevisionID] = append(stockByRev[row.PartModelRevisionID], row.toOption())
+		}
+	}
+
+	models := make([]domain.CompatiblePartModelOption, 0, len(compatRows))
+	for _, row := range compatRows {
+		parts := stockByRev[row.PartModelRevisionID]
+		if parts == nil {
+			parts = []domain.WorkPartOption{}
+		}
+		models = append(models, domain.CompatiblePartModelOption{
+			PartModelRevisionID: row.PartModelRevisionID,
+			ModelName:           row.ModelName,
+			ManufacturerName:    row.ManufacturerName,
+			Kind:                row.Kind,
+			Spec:                row.Spec.Data(),
+			AvailableStock:      len(parts),
+			StockParts:          parts,
+		})
+	}
+
+	return &domain.WorkPartCatalog{
+		DeviceID:         deviceID,
+		InstalledParts:   installed,
+		CompatibleModels: models,
+	}, nil
 }
 
 func (r *mountRepository) WorkParts(ctx context.Context, q domain.ManagedQuery, deviceID *uuid.UUID) ([]domain.WorkPartOption, int64, error) {
