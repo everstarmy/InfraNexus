@@ -75,8 +75,7 @@ describe("WorkPartDialog", () => {
     return { onApply, onClose }
   }
 
-  it("groups parts by component type, blocks + when out of stock or incompatible, and requires return warehouse on -", async () => {
-    const catalog: WorkPartCatalog = {
+  const catalog: WorkPartCatalog = {
       device_id: "dev-1",
       installed_parts: [
         {
@@ -140,6 +139,25 @@ describe("WorkPartDialog", () => {
       ],
     }
 
+  it.each(["stock", "vendor"] as const)("preserves %s supply and failed-part custody on editing a repair", async (source) => {
+    vi.spyOn(mountsService, "partCatalog").mockResolvedValue(ok(catalog))
+    const failed = catalog.installed_parts[0]
+    const stock = catalog.compatible_models[0].stock_parts[0]
+    const repair = { source, vendor:"现场维保", fault:"故障", disposition:"vendor" as const,
+      ...(source === "stock" ? {stock_part_id:stock.id} : {serial:"VENDOR-NEW"}) }
+    const initialParts: React.ComponentProps<typeof WorkPartDialog>["initialParts"] = [
+      {operation:"remove", part_id:failed.id,repair},
+    ]
+    if(source==="stock") initialParts.push({operation:"install",part_id:stock.id})
+    const {onApply}=renderDialog({initialParts})
+    const applyButton=()=>[...document.querySelectorAll("button")].find(b=>b.textContent==="应用维修换件")
+    await waitFor(()=>!!applyButton() && !applyButton()!.disabled)
+    await click(applyButton())
+    expect(onApply).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({part_id:failed.id,repair})]),undefined)
+    expect(onApply.mock.calls[0][0]).toHaveLength(source==="stock"?2:1)
+  })
+
+  it("groups parts by component type, blocks + when out of stock or incompatible, and requires return warehouse on -", async () => {
     vi.spyOn(mountsService, "partCatalog").mockResolvedValue(ok(catalog))
     vi.spyOn(warehousesService, "list").mockResolvedValue(
       page([

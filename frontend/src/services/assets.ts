@@ -85,7 +85,8 @@ export interface AssetPartDTO {
   part_model_revision_id: string
   manufacturer_id: string
   serial_number: string | null
-  source_receipt_component_id: string
+  repair_order_id?: string
+  source_receipt_component_id: string | null
   quality_state: string
 }
 
@@ -146,15 +147,16 @@ export interface ConfigurationDiffResponseDTO extends PageData<ConfigurationDiff
 }
 
 export interface AssetPartDetailDTO extends AssetPartDTO {
+  repairs?: WarrantyRepair[]
   placement: {
     id: string
     part_item_id: string
-    kind: PlacementKind
+    kind: PlacementKind | "vendor" | "quarantined"
     allocation_id: string | null
     custody_location_id: string | null
     last_action_id: string
   }
-  source_device_id: string
+  source_device_id: string | null
   current_device_id: string | null
   slot_key: string | null
   location: AssetLocation | null
@@ -200,13 +202,32 @@ export interface AssetComponentListParams {
   source_device_id?: string
   current_device_id?: string
   warehouse_id?: string
-  placement_kind?: PlacementKind
+  placement_kind?: AssetPartDetailDTO["placement"]["kind"]
   serial_status?: "present" | "missing"
   created_from?: string
   created_to?: string
 }
 
+export interface WarrantyRepair {
+  id: string
+  order_id: string
+  device_id: string
+  failed_label?: string
+  installed_label?: string
+  failed_id: string
+  installed_id: string
+  received_id: string | null
+  supply: "vendor" | "stock"
+  vendor: string
+  fault: string
+  disposition: "vendor" | "quarantined"
+}
+
 export const assetsService = {
+  repairs: (id: string | undefined, page: number, signal?: AbortSignal) =>
+    api.get(id ? `/assets/devices/${id}/repairs` : "/assets/warranty-replenishments", { params: {page}, signal }) as Promise<Envelope<PageData<WarrantyRepair>>>,
+  receiveRepair: (device: string, repair: string, serial: string, key: string) =>
+    api.post(`/assets/devices/${device}/repairs/${repair}/receive`, {serial}, {headers: idempotencyHeaders(key)}) as Promise<Envelope<WarrantyRepair>>,
   listDevices: (params?: AssetDeviceListParams, signal?: AbortSignal) =>
     api.get("/assets/devices", { params, signal }) as Promise<Envelope<PageData<AssetDeviceDTO>>>,
   deviceFilterOptions: (

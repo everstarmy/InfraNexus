@@ -66,6 +66,10 @@ func assetDerivedFilter(q *gorm.DB, table string, f domain.AssetFilter) (*gorm.D
 		case "warehouse_id":
 			return q.Where("current_custody_location_id IN ("+receivingWarehouseSQL+")", f.Value, f.Value), true, nil
 		}
+	case "ast_warranty_repair":
+		if f.Field == "related_part_id" {
+			return q.Where("(failed_id = ? OR installed_id = ? OR received_id = ?)", f.Value, f.Value, f.Value), true, nil
+		}
 	case "part_item":
 		switch f.Field {
 		case "part_ids":
@@ -77,7 +81,7 @@ func assetDerivedFilter(q *gorm.DB, table string, f domain.AssetFilter) (*gorm.D
 		case "current_device_id":
 			return q.Where("id IN (SELECT part_item_id FROM part_slot_allocation WHERE device_id = ? AND ended_recorded_at IS NULL)", f.Value), true, nil
 		case "placement_kind":
-			if f.Value != "installed" && f.Value != "stored" {
+			if f.Value != "installed" && f.Value != "stored" && f.Value != "vendor" && f.Value != "quarantined" {
 				return q, true, &domain.ReceivingError{Reason: "VALIDATION_FAILED", Message: "组件位置筛选无效"}
 			}
 			return q.Where("id IN (SELECT part_item_id FROM part_current_placement WHERE kind = ?)", f.Value), true, nil

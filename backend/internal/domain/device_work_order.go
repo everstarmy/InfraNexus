@@ -56,10 +56,20 @@ type ManagementIPTaskPayload struct {
 	Items []ManagementIPTarget `json:"items"`
 }
 
+type RepairPlan struct {
+	Source      string     `json:"source"`
+	Vendor      string     `json:"vendor"`
+	Fault       string     `json:"fault"`
+	Disposition string     `json:"disposition"`
+	Serial      string     `json:"serial,omitempty"`
+	StockPartID *uuid.UUID `json:"stock_part_id,omitempty"`
+}
+
 type WorkPartChange struct {
-	PartID    uuid.UUID `json:"part_id"`
-	Operation string    `json:"operation"` // install | remove
-	SlotKey   string    `json:"slot_key,omitempty"`
+	Repair    *RepairPlan `json:"repair,omitempty"`
+	PartID    uuid.UUID   `json:"part_id"`
+	Operation string      `json:"operation"` // install | remove
+	SlotKey   string      `json:"slot_key,omitempty"`
 }
 
 type ConfigurationTarget struct {

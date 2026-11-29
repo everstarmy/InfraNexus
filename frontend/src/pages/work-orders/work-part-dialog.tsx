@@ -1,3 +1,4 @@
+import { WarrantyRepairFields } from "./warranty-repair-fields"
 import { useMemo, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import {
@@ -134,6 +135,7 @@ function formatModelTitle(row: Pick<PartModelGroupRow, "manufacturerName" | "mod
 
 export function WorkPartDialog({
   deviceId,
+  initialRepair,
   deviceLabel,
   assetCode,
   initialParts,
@@ -144,6 +146,7 @@ export function WorkPartDialog({
   onClose,
 }: {
   deviceId: string
+  initialRepair?: boolean
   deviceLabel?: string
   assetCode?: string
   initialParts: WorkPartChange[]
@@ -153,6 +156,7 @@ export function WorkPartDialog({
   onApply: (parts: WorkPartChange[], destination?: AssetLocationDTO) => void
   onClose: () => void
 }) {
+  const [repairMode,setRepairMode] = useState(Boolean(initialRepair) || initialParts.some(p=>p.repair))
   const [changes, setChanges] = useState<WorkPartChange[]>(() => [...initialParts])
   const [localDest, setLocalDest] = useState<AssetLocationDTO | undefined>(
     () => destination ?? undefined,
@@ -383,10 +387,12 @@ export function WorkPartDialog({
             </Badge>
           </DialogTitle>
           <DialogDescription>
-            按组件类型通过 <strong className="font-mono text-foreground">- / +</strong> 调整目标数量；仅允许加装与该机型已确认兼容且有可用库存的备件，拆除件在工单验收后自动回库并增加对应库存。
+            {repairMode ? "登记故障件、替换件来源和故障件去向。" : <>按组件类型通过 <strong className="font-mono text-foreground">- / +</strong> 调整目标数量；仅允许加装与该机型已确认兼容且有可用库存的备件，拆除件在工单验收后自动回库并增加对应库存。</>}
           </DialogDescription>
         </DialogHeader>
 
+        <div className="flex gap-2"><Button variant={repairMode?"outline":"default"} onClick={()=>setRepairMode(false)} disabled={initialParts.some(p=>p.repair)}>配置调整</Button><Button variant={repairMode?"default":"outline"} disabled={!repairMode && changes.length>0} onClick={()=>setRepairMode(true)}>维修换件</Button></div>
+{repairMode ? <WarrantyRepairFields catalog={catalogQuery.data?.data} initial={initialParts} otherParts={otherParts} destination={localDest} apply={onApply} /> : <>
         {/* Type filter tabs + search bar */}
         <div className="flex flex-col gap-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -868,7 +874,7 @@ export function WorkPartDialog({
               应用配件变更
             </Button>
           </div>
-        </DialogFooter>
+        </DialogFooter></>}
       </DialogContent>
     </Dialog>
   )

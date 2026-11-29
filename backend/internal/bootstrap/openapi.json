@@ -4417,10 +4417,16 @@
           },
           "source_receipt_component_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "nullable": true
           },
           "quality_state": {
             "type": "string"
+          },
+          "repair_order_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
           }
         },
         "required": [
@@ -4890,7 +4896,8 @@
           },
           "source_receipt_component_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "nullable": true
           },
           "quality_state": {
             "type": "string"
@@ -4900,7 +4907,8 @@
           },
           "source_device_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "nullable": true
           },
           "current_device_id": {
             "type": "string",
@@ -4918,6 +4926,17 @@
               }
             ],
             "nullable": true
+          },
+          "repair_order_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "repairs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WarrantyRepair"
+            }
           }
         },
         "required": [
@@ -7161,6 +7180,44 @@
           "label": {
             "type": "string",
             "readOnly": true
+          },
+          "repair": {
+            "type": "object",
+            "required": [
+              "source",
+              "vendor",
+              "fault",
+              "disposition"
+            ],
+            "properties": {
+              "source": {
+                "type": "string",
+                "enum": [
+                  "vendor",
+                  "stock"
+                ]
+              },
+              "vendor": {
+                "type": "string"
+              },
+              "fault": {
+                "type": "string"
+              },
+              "serial": {
+                "type": "string"
+              },
+              "stock_part_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "disposition": {
+                "type": "string",
+                "enum": [
+                  "vendor",
+                  "quarantined"
+                ]
+              }
+            }
           }
         },
         "required": [
@@ -8404,6 +8461,71 @@
             "type": "string"
           }
         }
+      },
+      "WarrantyRepair": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "order_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "device_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "failed_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "installed_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "received_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "restock_location_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "vendor": {
+            "type": "string"
+          },
+          "fault": {
+            "type": "string"
+          },
+          "supply": {
+            "type": "string"
+          },
+          "disposition": {
+            "type": "string"
+          }
+        }
+      },
+      "WarrantyRepairListItem": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/WarrantyRepair"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "installed_label": {
+                "type": "string"
+              },
+              "failed_label": {
+                "type": "string"
+              }
+            }
+          }
+        ]
       }
     },
     "responses": {
@@ -42021,6 +42143,200 @@
             "description": "OK"
           }
         }
+      }
+    },
+    "/api/v1/assets/devices/{id}/repairs": {
+      "get": {
+        "summary": "分页查看设备维修与补件记录",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/WarrantyRepairListItem"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "page": {
+                          "type": "integer"
+                        },
+                        "page_size": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-required-api-permission": "api:GET:/api/v1/assets/devices/:id/repairs"
+      }
+    },
+    "/api/v1/assets/devices/{id}/repairs/{childID}/receive": {
+      "post": {
+        "summary": "登记厂商补件入库",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "path",
+            "name": "childID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/WarrantyRepair"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-required-api-permission": "api:POST:/api/v1/assets/devices/:id/repairs/:childID/receive",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "serial"
+                ],
+                "properties": {
+                  "serial": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets/warranty-replenishments": {
+      "get": {
+        "summary": "查询待厂商补件",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/WarrantyRepairListItem"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "page": {
+                          "type": "integer"
+                        },
+                        "page_size": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-required-api-permission": "api:GET:/api/v1/assets/warranty-replenishments"
       }
     }
   }

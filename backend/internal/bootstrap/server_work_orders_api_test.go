@@ -196,6 +196,69 @@ func TestServerWorkOrdersUpdateCurrentLedger(t *testing.T) {
 			len(catalogAfterInstall.InstalledParts), catalogAfterInstall.CompatibleModels)
 	}
 
+	planChange := func(id uuid.UUID, parts []domain.WorkPartChange, dest *domain.AssetLocation) domain.MountOrder {
+		t.Helper()
+		return createTaskOrder("硬件换件", domain.WorkOrderTaskInput{
+			TaskType: domain.TaskDeviceConfiguration, StageOrder: 1, Sequence: 1, Title: "换件",
+			Payload: domain.ConfigurationTaskPayload{Destination: dest, Items: []domain.ConfigurationTarget{{DeviceID: id, Parts: parts}}},
+		})
+	}
+	completeChange := func(id uuid.UUID, parts []domain.WorkPartChange, dest *domain.AssetLocation) {
+		t.Helper()
+		o := planChange(id, parts, dest)
+		o = f.transition(t, o, "submit", f.token, domain.WorkOrderCommand{})
+		complete(record(approveAndStart(o), 0, "verified", false, id))
+	}
+	donor := receivingOK[domain.WorkPartCatalog](t, f.app, "GET", "/work-orders/options/parts/"+devices[1].String()+"?mode=catalog", f.token, nil).InstalledParts[0]
+	completeChange(devices[1], []domain.WorkPartChange{{Operation: "remove", PartID: donor.ID}}, warehouse)
+	direct := []domain.WorkPartChange{{Operation: "remove", PartID: part.ID, Repair: &domain.RepairPlan{
+		Source: "vendor", Vendor: "维保商", Fault: "自检失败", Disposition: "vendor", Serial: "WARRANTY-DIRECT-1",
+	}}}
+	abandoned := planChange(devices[0], direct, nil)
+	abandoned = f.transition(t, abandoned, "submit", f.token, domain.WorkOrderCommand{})
+	f.transition(t, abandoned, "cancel", f.token, domain.WorkOrderCommand{Reason: "现场暂缓"})
+	if f.count(t, "ast_warranty_repair", "order_id", abandoned.ID) != 0 || f.count(t, "part_item", "repair_order_id", abandoned.ID) != 0 {
+		t.Fatal("canceled repair posted assets")
+	}
+	completeChange(devices[0], direct, nil)
+	root := "/assets/devices/" + devices[0].String() + "/repairs"
+	repairs := receivingOK[response.PageData[domain.WarrantyRepair]](t, f.app, "GET", root, f.token, nil)
+	if repairs.Total != 1 || repairs.Items[0].RestockLocationID != nil {
+		t.Fatal("unexpected direct replacement balance")
+	}
+	replacement := repairs.Items[0].InstalledID
+	completeChange(devices[0], []domain.WorkPartChange{{Operation: "remove", PartID: replacement, Repair: &domain.RepairPlan{Source: "stock", Vendor: "维保商", Fault: "部件异常", Disposition: "quarantined", StockPartID: &donor.ID}}, {Operation: "install", PartID: donor.ID}}, warehouse)
+	repairs = receivingOK[response.PageData[domain.WarrantyRepair]](t, f.app, "GET", root, f.token, nil)
+	pending := repairs.Items[0]
+	if repairs.Total != 2 || pending.InstalledID != donor.ID || pending.ReceivedID != nil || pending.RestockLocationID == nil {
+		t.Fatal("expected open stock advance")
+	}
+	pendingList := func() int64 {
+		return receivingOK[response.PageData[domain.WarrantyRepair]](t, f.app, "GET", "/assets/warranty-replenishments", f.token, nil).Total
+	}
+	if pendingList() != 1 {
+		t.Fatal("missing replenishment in queue")
+	}
+	endpoint := root + "/" + pending.ID.String() + "/receive"
+	expectCode(t, receivingRequest(t, f.app, "POST", endpoint, f.token, uuid.NewString(), map[string]string{"serial": "WARRANTY-DIRECT-1"}), 409, response.CodeResourceConflict)
+	if pendingList() != 1 {
+		t.Fatal("unsuccessful receipt cleared the outstanding repair")
+	}
+	receipt := receivingOK[domain.WarrantyRepair](t, f.app, "POST", endpoint, f.token, map[string]string{"serial": "WARRANTY-RESTOCK-1"})
+	if pendingList() != 0 {
+		t.Fatal("received repair still in queue")
+	}
+	if receipt.ReceivedID == nil {
+		t.Fatal("missing received part")
+	}
+	received := receivingOK[struct {
+		Placement domain.PartPlacement `json:"placement"`
+	}](t, f.app, "GET", "/assets/components/"+receipt.ReceivedID.String(), f.token, nil)
+	if received.Placement.Kind != "stored" || received.Placement.CustodyLocationID == nil || *received.Placement.CustodyLocationID != *pending.RestockLocationID {
+		t.Fatal("replenishment was not received into original stock location")
+	}
+	duplicate := receivingRequest(t, f.app, "POST", endpoint, f.token, uuid.NewString(), map[string]string{"serial": "WARRANTY-RESTOCK-2"})
+	expectCode(t, duplicate, 409, response.CodeResourceConflict)
 	warranty := createTaskOrder("批量维保续约", domain.WorkOrderTaskInput{
 		TaskType: domain.TaskDeviceWarranty, StageOrder: 1, Sequence: 1, Title: "更新 36 月维保",
 		Payload: domain.WarrantyTaskPayload{

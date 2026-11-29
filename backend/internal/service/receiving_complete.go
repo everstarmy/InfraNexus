@@ -283,7 +283,7 @@ func (s *receivingService) completeReceipt(ctx context.Context, r domain.Receivi
 			if e = r.AssetObjects.Create(ctx, &obj); e != nil {
 				return nil, e
 			}
-			part := domain.AssetPart{InternalCode: assetNumber("PART"), PartModelRevisionID: pr.ID, ManufacturerID: pm.ManufacturerID, SerialNumber: p.SerialNumber, NormalizedSN: p.NormalizedSN, SourceReceiptComponentID: p.ID, QualityState: "usable"}
+			part := domain.AssetPart{InternalCode: assetNumber("PART"), PartModelRevisionID: pr.ID, ManufacturerID: pm.ManufacturerID, SerialNumber: p.SerialNumber, NormalizedSN: p.NormalizedSN, SourceReceiptComponentID: &p.ID, QualityState: "usable"}
 			part.ID = obj.ID
 			if e = r.AssetParts.Create(ctx, &part); e != nil {
 				return nil, e

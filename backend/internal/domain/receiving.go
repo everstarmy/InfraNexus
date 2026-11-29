@@ -350,13 +350,14 @@ type DeviceLedgerRepository interface {
 type AssetPart struct {
 	SNRuleVersion int `gorm:"not null;default:1" json:"sn_rule_version"`
 	AssetRecord
-	InternalCode             string    `gorm:"size:64;not null" json:"internal_code"`
-	PartModelRevisionID      uuid.UUID `gorm:"type:uuid;not null" json:"part_model_revision_id"`
-	ManufacturerID           uuid.UUID `gorm:"type:uuid;not null" json:"manufacturer_id"`
-	SerialNumber             *string   `gorm:"size:128" json:"serial_number"`
-	NormalizedSN             *string   `gorm:"size:128" json:"-"`
-	SourceReceiptComponentID uuid.UUID `gorm:"type:uuid;not null" json:"source_receipt_component_id"`
-	QualityState             string    `gorm:"size:16;not null" json:"quality_state"`
+	InternalCode             string     `gorm:"size:64;not null" json:"internal_code"`
+	PartModelRevisionID      uuid.UUID  `gorm:"type:uuid;not null" json:"part_model_revision_id"`
+	ManufacturerID           uuid.UUID  `gorm:"type:uuid;not null" json:"manufacturer_id"`
+	SerialNumber             *string    `gorm:"size:128" json:"serial_number"`
+	NormalizedSN             *string    `gorm:"size:128" json:"-"`
+	RepairOrderID            *uuid.UUID `gorm:"type:uuid" json:"repair_order_id,omitempty"`
+	SourceReceiptComponentID *uuid.UUID `gorm:"type:uuid" json:"source_receipt_component_id"`
+	QualityState             string     `gorm:"size:16;not null" json:"quality_state"`
 }
 
 func (AssetPart) TableName() string { return "part_item" }
@@ -590,7 +591,22 @@ type QuickProgressRepository interface {
 	Get(context.Context, uuid.UUID) (QuickProgress, error)
 }
 
+type WarrantyRepair struct {
+	AssetRecord
+	OrderID           uuid.UUID  `json:"order_id"`
+	DeviceID          uuid.UUID  `json:"device_id"`
+	FailedID          uuid.UUID  `json:"failed_id"`
+	InstalledID       uuid.UUID  `json:"installed_id"`
+	Supply            string     `json:"supply"`
+	Vendor            string     `json:"vendor"`
+	Fault             string     `json:"fault"`
+	Disposition       string     `json:"disposition"`
+	RestockLocationID *uuid.UUID `json:"restock_location_id"`
+	ReceivedID        *uuid.UUID `json:"received_id"`
+}
+
 type ReceivingRepositories struct {
+	Repairs              AssetRepository[WarrantyRepair]
 	QuickEvidence        QuickEvidenceRepository
 	QuickItems           AssetRepository[QuickItem]
 	QuickPhotos          AssetRepository[QuickPhoto]

@@ -10,6 +10,7 @@ import { createBlankTask, taskPluginRegistry } from "./task-registry"
 interface LocationState {
   initialTasks?: WorkOrderTaskInput[]
   deviceContext?: Record<string, MountDeviceOption>
+  repairDevice?: string
   returnTo?: string
 }
 
@@ -47,6 +48,7 @@ export default function NewMountOrderPage() {
         }
       />
       <MountDraftEditor
+        initialRepairDevice={state.repairDevice}
         initialTasks={initialTasks}
         initialDeviceContext={state.deviceContext}
         canSubmit={can("work-orders:submit")}

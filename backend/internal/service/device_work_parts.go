@@ -50,7 +50,7 @@ func checkWorkParts(
 			continue
 		}
 		a, ok := byPart[change.PartID]
-		if !ok || !destination {
+		if !ok || (needsReturnLocation(change) && !destination) {
 			return nil, workOrderStateError(devLabel + " 拆除的组件须在本机且指定回库位置")
 		}
 		if a.SlotKey != nil {
@@ -151,6 +151,11 @@ func applyWorkParts(
 			if err := moveWorkPart(ctx, r, action, device.ID, change, byPart[change.PartID], custody, fieldAt, now); err != nil {
 				return err
 			}
+			if change.Repair != nil {
+				if err := recordRepair(ctx, r, action, orderID, device.ID, change, byPart[change.PartID], fieldAt, now); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	device.ConfigurationVersion++
@@ -196,6 +201,13 @@ func moveWorkPart(
 			return err
 		}
 		place.Kind, place.AllocationID, place.CustodyLocationID = "stored", nil, custody
+		if change.Repair != nil {
+			place.Kind = change.Repair.Disposition
+			if place.Kind == "vendor" {
+				place.CustodyLocationID = nil
+			}
+			custody = place.CustodyLocationID
+		}
 		movement.FromDeviceID, movement.ToCustodyLocationID, movement.SlotKey = &device, custody, old.SlotKey
 	} else {
 		var slotPtr *string

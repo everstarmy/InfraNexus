@@ -53,6 +53,7 @@ func (u *receivingUnitOfWork) Write(ctx context.Context, key string, fn func(dom
 }
 func receivingRepositories(db *gorm.DB) domain.ReceivingRepositories {
 	return domain.ReceivingRepositories{
+		Repairs:              newAssetRepository[domain.WarrantyRepair](db, "ast_warranty_repair"),
 		QuickEvidence:        &quickEvidenceRepository{db},
 		QuickItems:           newAssetRepository[domain.QuickItem](db, "ast_quick_item"),
 		QuickPhotos:          newAssetRepository[domain.QuickPhoto](db, "ast_quick_photo"),

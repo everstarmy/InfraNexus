@@ -1,0 +1,120 @@
+import { useState } from "react"
+import { Link } from "react-router-dom"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { assetsService, type WarrantyRepair } from "@/services/assets"
+import { createIdempotencyKey } from "@/services/receiving-metadata"
+import { useAuth } from "@/stores/auth-context"
+import { queryKeys } from "@/lib/query-keys"
+import { mountQueries } from "@/pages/work-orders/mount-query"
+import { getErrorMessage } from "@/lib/api-error"
+
+function Replenishment({ repair }: { repair: WarrantyRepair }) {
+  const [serial, setSerial] = useState("")
+  const [key, setKey] = useState(() => createIdempotencyKey("warranty"))
+  const client = useQueryClient()
+  const receipt = useMutation({
+    mutationFn: () => assetsService.receiveRepair(repair.device_id, repair.id, serial.trim(), key),
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: ["device-repairs"] }),
+        client.invalidateQueries({ queryKey: queryKeys.assetComponentsAll }),
+        client.invalidateQueries({
+          queryKey: mountQueries.options("part-catalog", repair.device_id),
+        }),
+      ]),
+  })
+  return (
+    <div className="flex flex-wrap gap-2">
+      <Input
+        className="w-auto"
+        aria-label="厂商补件 SN"
+        placeholder="厂商补件 SN"
+        maxLength={128}
+        disabled={receipt.isPending}
+        value={serial}
+        onChange={(e) => {
+          setSerial(e.target.value)
+          setKey(createIdempotencyKey("warranty"))
+        }}
+      />
+      <Button
+        size="sm"
+        disabled={receipt.isPending || !serial.trim()}
+        onClick={() => receipt.mutate()}
+      >
+        补件入原领料库位
+      </Button>
+      {receipt.isError && <span role="alert">{getErrorMessage(receipt.error)}</span>}
+    </div>
+  )
+}
+
+export function DeviceRepairs({ device }: { device?: string }) {
+  const { can } = useAuth()
+  const [page, setPage] = useState(1)
+  const records = useQuery({
+    queryKey: ["device-repairs", device, page],
+    queryFn: ({ signal }) => assetsService.repairs(device, page, signal),
+  })
+  if (records.isError)
+    return (
+      <p role="alert">
+        维修记录加载失败{" "}
+        <Button variant="link" onClick={() => records.refetch()}>
+          重试
+        </Button>
+      </p>
+    )
+  const data = records.data?.data
+  if (!data?.total)
+    return device ? null : <p>{records.isLoading ? "正在读取待补件…" : "暂无待补件"}</p>
+  return (
+    <section className="space-y-3 rounded-lg border p-4">
+      <h2 className="font-medium">{device ? "维修与厂商补件" : "待厂商补件"}</h2>
+      {data.items.map((r) => (
+        <article key={r.id} className="grid gap-2 border-t pt-2 text-sm">
+          <p>
+            {r.vendor} · {r.fault} ·{" "}
+            {r.supply === "vendor"
+              ? "厂商直供"
+              : r.received_id
+                ? "库房垫件 · 已补库"
+                : "库房垫件 · 待补库"}
+          </p>
+          <p>
+            装机件 {r.installed_label} · 故障件 {r.failed_label}{" "}
+            {r.disposition === "vendor" ? "已交厂商" : "隔离留存"}
+          </p>
+          <div className="flex gap-3 text-primary">
+            {!device && can("assets:devices:read") && (
+              <Link to={`/assets/devices/${r.device_id}`}>维修设备</Link>
+            )}
+            {can("work-orders:read") && <Link to={`/work-orders/${r.order_id}`}>维修工单</Link>}
+            {can("assets:components:read") && (
+              <>
+                <Link to={`/assets/components/${r.failed_id}`}>故障件</Link>
+                <Link to={`/assets/components/${r.installed_id}`}>装机件</Link>
+                {r.received_id && <Link to={`/assets/components/${r.received_id}`}>补库件</Link>}
+              </>
+            )}
+          </div>
+          {r.supply === "stock" && !r.received_id && can("assets:components:receive-warranty") && (
+            <Replenishment repair={r} />
+          )}
+        </article>
+      ))}
+      {data.total > data.page_size && (
+        <div>
+          <Button disabled={page === 1} onClick={() => setPage(page - 1)}>
+            上一页
+          </Button>
+          <Button disabled={page * data.page_size >= data.total} onClick={() => setPage(page + 1)}>
+            下一页
+          </Button>
+        </div>
+      )}
+    </section>
+  )
+}

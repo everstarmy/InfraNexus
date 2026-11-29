@@ -224,6 +224,7 @@ export function extractWorkOrderIssues(error: unknown): MountIssue[] {
 export function MountDraftEditor({
   original,
   initialTasks,
+  initialRepairDevice,
   initialDeviceContext,
   canSubmit,
   canChange = true,
@@ -232,6 +233,7 @@ export function MountDraftEditor({
 }: {
   original?: MountOrderDetail
   initialTasks?: WorkOrderTaskInput[]
+  initialRepairDevice?: string
   initialDeviceContext?: Record<string, MountDeviceOption>
   canSubmit: boolean
   canChange?: boolean
@@ -273,7 +275,7 @@ export function MountDraftEditor({
   const [pickerTaskIdx, setPickerTaskIdx] = useState<number | null>(null)
   const [rackTaskIdx, setRackTaskIdx] = useState<number | null>(null)
   const [ipTaskIdx, setIpTaskIdx] = useState<number | null>(null)
-  const [partEdit, setPartEdit] = useState<{ taskIdx: number; deviceId: string } | null>(null)
+  const [partEdit, setPartEdit] = useState<{ taskIdx: number; deviceId: string; repair?: boolean } | null>(initialRepairDevice ? {taskIdx:0,deviceId:initialRepairDevice,repair:true}:null)
 
   const defaultValues = useMemo<WorkOrderDraftFormValues>(
     () => ({
@@ -887,7 +889,7 @@ export function MountDraftEditor({
 
                 {task.task_type === "device.configuration" &&
                   (task.payload as unknown as ConfigurationTaskPayload).items?.some((it) =>
-                    it.parts.some((p) => p.operation === "remove"),
+                    it.parts.some((p) => p.operation === "remove" && p.repair?.disposition !== "vendor"),
                   ) && (
                     <DestinationField
                       label="拆下配件回库库房 / 库位（必填）"
@@ -1179,7 +1181,8 @@ export function MountDraftEditor({
 
                                       {task.task_type === "device.configuration" && (() => {
                                         const parts = cfgItem?.parts ?? []
-                                        const addCnt = parts.filter((p) => p.operation === "install").length
+                                        const repair = parts.find(p => p.repair)?.repair
+                                        const addCnt = parts.filter((p) => p.operation === "install").length + (repair?.source === "vendor" ? 1 : 0)
                                         const remCnt = parts.filter((p) => p.operation === "remove").length
                                         return (
                                           <div className="flex flex-wrap items-center gap-1.5">
@@ -1193,7 +1196,7 @@ export function MountDraftEditor({
                                                 variant="outline"
                                                 className="border-warning/60 text-warning font-mono"
                                               >
-                                                -{remCnt} 拆除回库
+                                                -{remCnt} {repair?.disposition === "vendor" ? "交厂商" : repair ? "隔离留存" : "拆除回库"}
                                               </Badge>
                                             )}
                                             <Button
@@ -1586,6 +1589,7 @@ export function MountDraftEditor({
 
       {partEdit && tasks[partEdit.taskIdx] && (
         <WorkPartDialog
+          initialRepair={partEdit.repair}
           deviceId={partEdit.deviceId}
           deviceLabel={formatDeviceHeadline(deviceContext[partEdit.deviceId], partEdit.deviceId)}
           initialParts={
@@ -1609,7 +1613,7 @@ export function MountDraftEditor({
               c.device_id === partEdit.deviceId ? { ...c, parts } : c,
             )
             const stillHasRemove = nextItems.some((it) =>
-              it.parts.some((p) => p.operation === "remove"),
+              it.parts.some((p) => p.operation === "remove" && p.repair?.disposition !== "vendor"),
             )
             updateTask(partEdit.taskIdx, {
               ...tasks[partEdit.taskIdx],

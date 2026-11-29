@@ -98,7 +98,7 @@ function buildMaterialSummary(order: MountOrderDetail) {
             returnItems.push({
               kind: "拆下配件",
               desc: `${partName} (${sn}) ← ${devLabel}`,
-              to: destLabel,
+              to: ch.repair?.disposition === "vendor" ? ch.repair.vendor : ch.repair ? `${destLabel}（故障件隔离）` : destLabel,
             })
           }
         }
@@ -261,7 +261,8 @@ function renderPrintInstructions(
                 {ch.operation === "install" && part?.custody_path
                   ? ` · 领料：${part.custody_path}`
                   : ""}
-                {ch.slot_key ? ` · 槽位：${ch.slot_key}` : ""}
+                {ch.repair && <span> · {ch.repair.vendor} · {ch.repair.source === "stock" ? "库房垫件，待厂商补件" : "厂商直供 SN " + ch.repair.serial} · {ch.repair.fault} · {ch.repair.disposition === "vendor" ? "故障件交厂商" : "故障件隔离留存"}</span>}
+{ch.slot_key ? ` · 槽位：${ch.slot_key}` : ""}
                 {ch.operation === "remove" && part?.slot_key && !ch.slot_key
                   ? ` · 原槽位：${part.slot_key}`
                   : ""}
@@ -476,7 +477,7 @@ export function WorkOrderPrintSheet({
             {material.returnItems.length > 0 && (
               <div>
                 <div className="font-bold">
-                  需拆下并交接回库物资（共 {material.returnItems.length} 项）：
+                  需拆下并交接的物资（共 {material.returnItems.length} 项）：
                 </div>
                 <ul className="mt-0.5 space-y-0.5 pl-4">
                   {material.returnItems.map((r, i) => (

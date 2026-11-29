@@ -20,7 +20,10 @@ import { useDebouncedValue } from "@/hooks/use-debounced-value"
 import { formatDateTime } from "@/lib/format"
 import { queryKeys } from "@/lib/query-keys"
 import { assetsService, type AssetPartDetailDTO } from "@/services/assets"
-import type { PlacementKind } from "@/services/receipts"
+import { DeviceRepairs } from "./device-repairs"
+import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
+type PlacementKind = AssetPartDetailDTO["placement"]["kind"]
 import { componentModelsService } from "@/services/receiving-models"
 import { useAuth } from "@/stores/auth-context"
 
@@ -37,6 +40,7 @@ export default function ComponentAssetsPage() {
   const [search, setSearch] = useState("")
   const [partModelFilter, setPartModelFilter] = useState("all")
   const [warehouseFilter, setWarehouseFilter] = useState("all")
+  const [showReplenishments,setShowReplenishments] = useState(false)
   const [placementFilter, setPlacementFilter] = useState<"all" | PlacementKind>("all")
   const [serialStatusFilter, setSerialStatusFilter] = useState<"all" | "present" | "missing">(
     (searchParams.get("serial_status") as "present" | "missing") || "all",
@@ -142,7 +146,7 @@ export default function ComponentAssetsPage() {
             <div className="text-[11px] space-y-0.5 font-mono">
               <div className="flex items-center gap-1">
                 <span className="text-muted-foreground font-sans">来源:</span>
-                {canReadDevices ? (
+                {item.source_device_id && canReadDevices ? (
                   <button
                     type="button"
                     className="text-primary hover:underline truncate max-w-36"
@@ -151,7 +155,7 @@ export default function ComponentAssetsPage() {
                     {item.source_device_id}
                   </button>
                 ) : (
-                  <span className="truncate max-w-36">{item.source_device_id}</span>
+                  <span className="truncate max-w-36">{item.source_device_id ?? "维保厂商供件"}</span>
                 )}
               </div>
               <div className="flex items-center gap-1">
@@ -214,9 +218,11 @@ export default function ComponentAssetsPage() {
       <PageHeader
         title="组件资产台账"
         description="按型号、位置、来源设备/当前安装设备及序列号待补状态查询逐件组件，并支持缺失序列号补录。"
+        actions={<Button variant="outline" onClick={()=>setShowReplenishments(true)}>待厂商补件</Button>}
         icon={Cpu}
       />
 
+      <Dialog open={showReplenishments} onOpenChange={setShowReplenishments}><DialogContent className="max-h-[85svh] overflow-y-auto"><DialogTitle>库房垫件追踪</DialogTitle>{showReplenishments && <DeviceRepairs />}</DialogContent></Dialog>
       <DataTableCard
         className="table-workspace-body"
         title={<DataTableTitle title="逐件组件台账" count={listQuery.data?.data.total} />}
@@ -279,6 +285,7 @@ export default function ComponentAssetsPage() {
               >
                 <NativeSelectOption value="all">全部放置状态</NativeSelectOption>
                 <NativeSelectOption value="installed">已安装到设备</NativeSelectOption>
+                <NativeSelectOption value="vendor">已交厂商</NativeSelectOption><NativeSelectOption value="quarantined">隔离留存</NativeSelectOption>
                 <NativeSelectOption value="stored">库房暂存</NativeSelectOption>
               </NativeSelect>
 

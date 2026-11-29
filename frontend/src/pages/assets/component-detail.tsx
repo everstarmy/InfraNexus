@@ -136,8 +136,8 @@ export default function ComponentAssetDetailPage() {
               <CardContent className="grid grid-cols-12 gap-4 text-xs">
                 <div className="col-span-12 sm:col-span-6 rounded-lg border p-3 space-y-1.5">
                   <div className="text-muted-foreground">入库来源设备 (Source Device)</div>
-                  <div className="font-mono font-medium break-all">{part.source_device_id}</div>
-                  {canReadDevices && (
+                  <div className="font-mono font-medium break-all">{part.source_device_id ?? "维保厂商供件"}</div>
+                  {part.source_device_id && canReadDevices && (
                     <Button
                       size="xs"
                       variant="outline"
@@ -170,11 +170,15 @@ export default function ComponentAssetDetailPage() {
                       )}
                     </>
                   ) : (
-                    <div className="text-muted-foreground">当前暂存库房（未安装在设备内）</div>
+                    <div className="text-muted-foreground">{part.placement.kind === "vendor" ? "故障件已交维保厂商" : part.placement.kind === "quarantined" ? "故障件已隔离留存" : "当前暂存库房（未安装在设备内）"}</div>
                   )}
                 </div>
 
                 <div className="col-span-12 rounded-lg border bg-muted/20 p-3 space-y-1">
+                  {part.repairs?.map(r=><div className="flex flex-wrap items-center gap-2" key={r.id}>
+                    {r.vendor} · {r.failed_id===id?"拆下的故障件":r.received_id===id?"厂商补库件":"维修装机件"}
+                    {can("work-orders:read") && <Button variant="link" onClick={()=>navigate(`/work-orders/${r.order_id}`)}>维修工单</Button>}
+                  </div>)}
                   <div className="text-muted-foreground">当前保管库房 / 库位</div>
                   <div className="font-medium">
                     {part.location?.path ||

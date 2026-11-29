@@ -1,3 +1,5 @@
+import { DeviceRepairs } from "./device-repairs"
+import { buildInitialWorkOrderTasks } from "./server-work-actions"
 import { hardwareSummary } from "./hardware-summary"
 import { getWarrantyMeta } from "./warranty"
 import { formatYuan, hasProcurementRole, warrantyLabel } from "@/lib/procurement"
@@ -277,6 +279,16 @@ function DeviceDetail({ id }: { id: string }) {
               <ArrowLeft className="mr-1.5 size-4" />
               返回列表
             </Button>
+            {device && can("work-orders:plan") && can("work-orders:change") &&
+              ["in_stock", "in_service"].includes(device.lifecycle_state) && (
+                <Button size="sm" onClick={() => navigate("/work-orders/new?task_type=device.configuration", {
+                  state: {
+                    ...buildInitialWorkOrderTasks([device], "device.configuration"),
+                    repairDevice: id,
+                    returnTo: `/assets/devices/${id}`,
+                  },
+                })}>发起维修换件</Button>
+              )}
             {canReadComponents && device && (
               <Button
                 size="sm"
@@ -296,6 +308,7 @@ function DeviceDetail({ id }: { id: string }) {
         }
       />
 
+      {device && canRead && <DeviceRepairs device={id} />}
       <VersionConflictAlert
         conflict={conflict}
         onDismiss={() => setConflict(null)}

@@ -137,6 +137,7 @@ export interface ManagementIPTaskPayload {
 }
 
 export interface WorkPartChange {
+  repair?: { source: "vendor" | "stock"; vendor: string; fault: string; disposition: "vendor" | "quarantined"; serial?: string; stock_part_id?: string }
   part_id: string
   operation: "install" | "remove"
   slot_key?: string

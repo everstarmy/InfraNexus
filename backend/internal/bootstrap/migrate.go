@@ -50,6 +50,7 @@ var migrations = []migration{
 	{version: "20261125_v22_work_order_workflows", apply: migrateWorkOrderWorkflows},
 	{version: "20261125_v23_work_order_dispatch", apply: migrateWorkOrderDispatch},
 	{version: "20261125_v24_work_order_notifications_and_auto_exec", apply: migrateWorkOrderNotifications},
+	{version: "20261129_v25_warranty_repairs", apply: migrateWarrantyRepairs},
 }
 
 var legacyIndexes = []legacyIndex{

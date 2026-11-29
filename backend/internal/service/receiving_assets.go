@@ -15,24 +15,27 @@ import (
 
 type partDetail struct {
 	domain.AssetPart
-	Placement       domain.PartPlacement  `json:"placement"`
-	SourceDeviceID  uuid.UUID             `json:"source_device_id"`
-	CurrentDeviceID *uuid.UUID            `json:"current_device_id"`
-	SlotKey         *string               `json:"slot_key"`
-	Location        *domain.AssetLocation `json:"location"`
+	Repairs         []domain.WarrantyRepair `json:"repairs,omitempty"`
+	Placement       domain.PartPlacement    `json:"placement"`
+	SourceDeviceID  *uuid.UUID              `json:"source_device_id"`
+	CurrentDeviceID *uuid.UUID              `json:"current_device_id"`
+	SlotKey         *string                 `json:"slot_key"`
+	Location        *domain.AssetLocation   `json:"location"`
 }
 
 func partDetails(ctx context.Context, r domain.ReceivingRepositories, p domain.AssetPart) (partDetail, error) {
 	out := partDetail{AssetPart: p}
-	b, e := assetOnly(ctx, r.ReceiptBaselineItems, "part_item_id", p.ID)
-	if e != nil {
-		return out, e
+	if p.SourceReceiptComponentID != nil {
+		b, e := assetOnly(ctx, r.ReceiptBaselineItems, "part_item_id", p.ID)
+		if e != nil {
+			return out, e
+		}
+		base, e := r.ReceiptBaselines.Get(ctx, b.BaselineID, false)
+		if e != nil {
+			return out, e
+		}
+		out.SourceDeviceID = &base.DeviceID
 	}
-	base, e := r.ReceiptBaselines.Get(ctx, b.BaselineID, false)
-	if e != nil {
-		return out, e
-	}
-	out.SourceDeviceID = base.DeviceID
 	place, e := assetOnly(ctx, r.PartPlacements, "part_item_id", p.ID)
 	if e != nil {
 		return out, e
@@ -54,7 +57,9 @@ func partDetails(ctx context.Context, r domain.ReceivingRepositories, p domain.A
 		}
 		return out, e
 	}
-	out.Location, e = assetLocationView(ctx, r, *place.CustodyLocationID)
+	if place.CustodyLocationID != nil {
+		out.Location, e = assetLocationView(ctx, r, *place.CustodyLocationID)
+	}
 	return out, e
 }
 
@@ -77,6 +82,20 @@ type configurationDifference struct {
 
 func (s *receivingService) asset(ctx context.Context, r domain.ReceivingRepositories, c domain.ReceivingCall) (any, error) {
 	op := strings.TrimPrefix(c.Operation, "asset.")
+	if op == "repairs.list" || op == "replenishments.list" {
+		q, e := assetPage(c)
+		if e != nil {
+			return nil, e
+		}
+		q.Filters = assetQ("device_id", c.ID).Filters
+		if op == "replenishments.list" {
+			q.Filters = []domain.AssetFilter{{Field: "supply", Value: "stock"}, {Field: "received_id"}}
+		}
+		return listWarrantyRepairs(ctx, r, q)
+	}
+	if op == "repairs.receive" {
+		return receiveWarrantyPart(ctx, r, c)
+	}
 	if op == "attachments.content" {
 		a, e := r.AssetAttachments.Get(ctx, c.ID, false)
 		if e != nil {
@@ -150,7 +169,12 @@ func (s *receivingService) asset(ctx context.Context, r domain.ReceivingReposito
 		}
 		switch op {
 		case "components.get":
-			return partDetails(ctx, r, *p)
+			detail, err := partDetails(ctx, r, *p)
+			if err != nil {
+				return nil, err
+			}
+			detail.Repairs, err = assetAll(ctx, r.Repairs, "related_part_id", p.ID)
+			return detail, err
 		case "components.history":
 			return assetHistory(ctx, r, c)
 		case "components.serial":

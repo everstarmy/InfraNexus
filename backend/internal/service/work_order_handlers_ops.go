@@ -52,6 +52,9 @@ func (configurationTaskHandler) NormalizeInput(raw any) (datatypes.JSON, int, []
 		if seenDev[item.DeviceID] {
 			return nil, 0, nil, workOrderParamError("同一配置变更任务不能包含重复设备")
 		}
+		if err := validateRepairParts(item.Parts); err != nil {
+			return nil, 0, nil, err
+		}
 		seenDev[item.DeviceID] = true
 		seenParts := make(map[uuid.UUID]bool, len(item.Parts))
 		for _, p := range item.Parts {
@@ -62,7 +65,7 @@ func (configurationTaskHandler) NormalizeInput(raw any) (datatypes.JSON, int, []
 				return nil, 0, nil, workOrderParamError("同一设备配置变更包含重复组件")
 			}
 			seenParts[p.PartID] = true
-			if p.Operation == "remove" {
+			if needsReturnLocation(p) {
 				hasRemove = true
 			}
 		}
@@ -104,7 +107,7 @@ func (configurationTaskHandler) ValidateAndProject(task domain.WorkOrderTask, en
 	hasRemove := false
 	for _, item := range payload.Items {
 		for _, p := range item.Parts {
-			if p.Operation == "remove" {
+			if needsReturnLocation(p) {
 				hasRemove = true
 				break
 			}
@@ -161,11 +164,19 @@ func (configurationTaskHandler) ValidateAndProject(task domain.WorkOrderTask, en
 				add(&devID, "parts", "PART_NOT_FOUND", "组件不存在: "+ch.PartID.String(), false)
 				continue
 			}
+			if ch.Repair != nil && ch.Repair.StockPartID != nil {
+				stock, found := env.Parts[*ch.Repair.StockPartID]
+				if found && stock.PartModelRevisionID != part.PartModelRevisionID {
+					add(&devID, "parts", "REPAIR_MODEL_MISMATCH", "维修垫件须与故障件型号版本一致", false)
+				}
+			}
 			if ch.Operation == "remove" {
 				if part.Placement != "installed" || part.DeviceID == nil || *part.DeviceID != devID {
 					add(&devID, "parts", "PART_NOT_INSTALLED", part.InternalCode+" 当前未安装在该设备上", false)
 				} else if slot, hasSlot := installedParts[ch.PartID]; hasSlot && slot != "" {
-					delete(slots, slot)
+					if ch.Repair == nil || ch.Repair.Source != "vendor" {
+						delete(slots, slot)
+					}
 				}
 			} else {
 				if part.Placement != "stored" {

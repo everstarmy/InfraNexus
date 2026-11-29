@@ -679,7 +679,8 @@ export function TaskTargetDetails({
                         <Cpu data-icon="inline-start" className="mt-0.5 shrink-0" />
                         <span>
                           {ch.operation === "install" ? "加装配件" : "拆除配件"}：{partTitle}
-                          {ch.slot_key ? ` [槽位: ${ch.slot_key}]` : ""}
+                          {ch.repair && <span> · {ch.repair.vendor} · {ch.repair.source === "stock" ? "库房垫件，待厂商补件" : "厂商直供 SN " + ch.repair.serial} · {ch.repair.fault} · {ch.repair.disposition === "vendor" ? "故障件交厂商" : "故障件隔离留存"}</span>}
+{ch.slot_key ? ` [槽位: ${ch.slot_key}]` : ""}
                         </span>
                       </Badge>
                     )
