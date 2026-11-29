@@ -87,11 +87,10 @@ func (s *receivingService) asset(ctx context.Context, r domain.ReceivingReposito
 		if e != nil {
 			return nil, e
 		}
-		q.Filters = assetQ("device_id", c.ID).Filters
 		if op == "replenishments.list" {
-			q.Filters = []domain.AssetFilter{{Field: "supply", Value: "stock"}, {Field: "received_id"}}
+			return r.RepairReader.List(ctx, nil, q)
 		}
-		return listWarrantyRepairs(ctx, r, q)
+		return r.RepairReader.List(ctx, &c.ID, q)
 	}
 	if op == "repairs.receive" {
 		return receiveWarrantyPart(ctx, r, c)

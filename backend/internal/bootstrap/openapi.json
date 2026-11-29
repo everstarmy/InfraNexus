@@ -8486,6 +8486,10 @@
       "WarrantyRepair": {
         "type": "object",
         "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -8538,6 +8542,13 @@
           {
             "type": "object",
             "properties": {
+              "order_number": {
+                "type": "string"
+              },
+              "waiting_days": {
+                "type": "integer",
+                "description": "待补记录自登记起已满的 24 小时数，其他记录为零。"
+              },
               "installed_label": {
                 "type": "string"
               },

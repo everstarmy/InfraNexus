@@ -29,7 +29,7 @@ import { useAuth } from "@/stores/auth-context"
 
 export default function ComponentAssetsPage() {
   const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const { can } = useAuth()
 
   const canRead = can("assets:components:read")
@@ -40,7 +40,15 @@ export default function ComponentAssetsPage() {
   const [search, setSearch] = useState("")
   const [partModelFilter, setPartModelFilter] = useState("all")
   const [warehouseFilter, setWarehouseFilter] = useState("all")
-  const [showReplenishments,setShowReplenishments] = useState(false)
+  const showReplenishments = searchParams.get("replenishments") === "1"
+  function setShowReplenishments(open: boolean) {
+    setSearchParams(previous => {
+      const next = new URLSearchParams(previous)
+      if (open) next.set("replenishments", "1")
+      else next.delete("replenishments")
+      return next
+    }, { replace: true })
+  }
   const [placementFilter, setPlacementFilter] = useState<"all" | PlacementKind>("all")
   const [serialStatusFilter, setSerialStatusFilter] = useState<"all" | "present" | "missing">(
     (searchParams.get("serial_status") as "present" | "missing") || "all",

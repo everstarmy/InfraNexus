@@ -605,7 +605,20 @@ type WarrantyRepair struct {
 	ReceivedID        *uuid.UUID `json:"received_id"`
 }
 
+type WarrantyRepairRow struct {
+	WarrantyRepair
+	OrderNumber    string `json:"order_number"`
+	FailedLabel    string `json:"failed_label"`
+	InstalledLabel string `json:"installed_label"`
+	WaitingDays    int    `json:"waiting_days"`
+}
+
+type WarrantyRepairReader interface {
+	List(context.Context, *uuid.UUID, AssetQuery) (AssetRows[WarrantyRepairRow], error)
+}
+
 type ReceivingRepositories struct {
+	RepairReader         WarrantyRepairReader
 	Counts               AssetRepository[Stocktake]
 	CountScans           AssetRepository[CountScan]
 	CountReader          StocktakeReader

@@ -209,6 +209,7 @@ export interface AssetComponentListParams {
 }
 
 export interface WarrantyRepair {
+  created_at: string
   id: string
   order_id: string
   device_id: string
@@ -223,9 +224,14 @@ export interface WarrantyRepair {
   disposition: "vendor" | "quarantined"
 }
 
+export interface WarrantyRepairListItem extends WarrantyRepair {
+  order_number: string
+  waiting_days: number
+}
+
 export const assetsService = {
   repairs: (id: string | undefined, page: number, signal?: AbortSignal) =>
-    api.get(id ? `/assets/devices/${id}/repairs` : "/assets/warranty-replenishments", { params: {page}, signal }) as Promise<Envelope<PageData<WarrantyRepair>>>,
+    api.get(id ? `/assets/devices/${id}/repairs` : "/assets/warranty-replenishments", { params: {page}, signal }) as Promise<Envelope<PageData<WarrantyRepairListItem>>>,
   receiveRepair: (device: string, repair: string, serial: string, key: string) =>
     api.post(`/assets/devices/${device}/repairs/${repair}/receive`, {serial}, {headers: idempotencyHeaders(key)}) as Promise<Envelope<WarrantyRepair>>,
   listDevices: (params?: AssetDeviceListParams, signal?: AbortSignal) =>

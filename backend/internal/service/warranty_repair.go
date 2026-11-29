@@ -113,39 +113,6 @@ func recordRepair(ctx context.Context, r domain.ReceivingRepositories, action *d
 	return r.Repairs.Create(ctx, &repair)
 }
 
-type repairListItem struct {
-	domain.WarrantyRepair
-	FailedLabel    string `json:"failed_label"`
-	InstalledLabel string `json:"installed_label"`
-}
-
-func listWarrantyRepairs(ctx context.Context, r domain.ReceivingRepositories, q domain.AssetQuery) (domain.AssetRows[repairListItem], error) {
-	repairs, err := r.Repairs.List(ctx, q)
-	result := domain.AssetRows[repairListItem]{Page: repairs.Page, PageSize: repairs.PageSize, Total: repairs.Total, Items: []repairListItem{}}
-	if err != nil || len(repairs.Items) == 0 {
-		return result, err
-	}
-	ids := make([]uuid.UUID, 0, len(repairs.Items)*2)
-	for _, repair := range repairs.Items {
-		ids = append(ids, repair.FailedID, repair.InstalledID)
-	}
-	parts, err := assetAll(ctx, r.AssetParts, "part_ids", ids)
-	if err != nil {
-		return result, err
-	}
-	labels := make(map[uuid.UUID]string, len(parts))
-	for _, part := range parts {
-		labels[part.ID] = part.InternalCode
-		if part.SerialNumber != nil {
-			labels[part.ID] = *part.SerialNumber
-		}
-	}
-	for _, repair := range repairs.Items {
-		result.Items = append(result.Items, repairListItem{repair, labels[repair.FailedID], labels[repair.InstalledID]})
-	}
-	return result, nil
-}
-
 func receiveWarrantyPart(ctx context.Context, r domain.ReceivingRepositories, c domain.ReceivingCall) (any, error) {
 	row, err := r.Repairs.Get(ctx, c.ChildID, true)
 	if err != nil {

@@ -220,7 +220,20 @@ func TestServerWorkOrdersUpdateCurrentLedger(t *testing.T) {
 	if f.count(t, "ast_warranty_repair", "order_id", abandoned.ID) != 0 || f.count(t, "part_item", "repair_order_id", abandoned.ID) != 0 {
 		t.Fatal("canceled repair posted assets")
 	}
+	availableStock := func() int64 {
+		t.Helper()
+		var total int64
+		if err := f.container.DB.Model(&domain.PartPlacement{}).Where("kind=?", "stored").Count(&total).Error; err != nil {
+			t.Fatal(err)
+		}
+		return total
+	}
+	before := availableStock()
 	completeChange(devices[0], direct, nil)
+	directQueue := receivingOK[response.PageData[domain.WarrantyRepairRow]](t, f.app, "GET", "/assets/warranty-replenishments", f.token, nil)
+	if directQueue.Total != 0 || availableStock() != before {
+		t.Fatal("vendor-supplied repair changed available stock or generated a reminder")
+	}
 	root := "/assets/devices/" + devices[0].String() + "/repairs"
 	repairs := receivingOK[response.PageData[domain.WarrantyRepair]](t, f.app, "GET", root, f.token, nil)
 	if repairs.Total != 1 || repairs.Items[0].RestockLocationID != nil {
@@ -232,6 +245,20 @@ func TestServerWorkOrdersUpdateCurrentLedger(t *testing.T) {
 	pending := repairs.Items[0]
 	if repairs.Total != 2 || pending.InstalledID != donor.ID || pending.ReceivedID != nil || pending.RestockLocationID == nil {
 		t.Fatal("expected open stock advance")
+	}
+	if availableStock() != before-1 {
+		t.Fatal("warehouse advance did not consume one available spare")
+	}
+	if err := f.container.DB.Exec("UPDATE ast_warranty_repair SET created_at = CURRENT_TIMESTAMP - INTERVAL '3 days 2 hours' WHERE id=?", pending.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	reminder := receivingOK[response.PageData[domain.WarrantyRepairRow]](t, f.app, "GET", "/assets/warranty-replenishments", f.token, nil)
+	if len(reminder.Items) != 1 {
+		t.Fatal("expected one reminder")
+	}
+	row := reminder.Items[0]
+	if row.OrderID != pending.OrderID || row.OrderNumber == "" || row.Vendor != pending.Vendor || row.InstalledID != donor.ID || row.InstalledLabel == "" || row.WaitingDays != 3 {
+		t.Fatalf("unexpected reminder: %+v", row)
 	}
 	pendingList := func() int64 {
 		return receivingOK[response.PageData[domain.WarrantyRepair]](t, f.app, "GET", "/assets/warranty-replenishments", f.token, nil).Total
@@ -245,7 +272,7 @@ func TestServerWorkOrdersUpdateCurrentLedger(t *testing.T) {
 		t.Fatal("unsuccessful receipt cleared the outstanding repair")
 	}
 	receipt := receivingOK[domain.WarrantyRepair](t, f.app, "POST", endpoint, f.token, map[string]string{"serial": "WARRANTY-RESTOCK-1"})
-	if pendingList() != 0 {
+	if pendingList() != 0 || availableStock() != before {
 		t.Fatal("received repair still in queue")
 	}
 	if receipt.ReceivedID == nil {

@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { Link } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { formatDateTime } from "@/lib/format"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { assetsService, type WarrantyRepair } from "@/services/assets"
@@ -51,13 +52,55 @@ function Replenishment({ repair }: { repair: WarrantyRepair }) {
   )
 }
 
+function useRepairList(device: string | undefined, page: number) {
+  return useQuery({
+    queryKey: ["device-repairs", device, page],
+    queryFn: ({ signal }) => assetsService.repairs(device, page, signal),
+    refetchInterval: device ? false : 60_000,
+  })
+}
+
+export function WarehouseReminder() {
+  const records = useRepairList(undefined, 1)
+  const data = records.data?.data
+  if (records.isError)
+    return (
+      <p role="alert">
+        库房待补件提醒加载失败{" "}
+        <Button variant="link" onClick={() => records.refetch()}>
+          重试
+        </Button>
+      </p>
+    )
+  const oldest = data?.items[0]
+  if (!oldest || !data?.total) return null
+  return (
+    <section
+      aria-label="库房待补件提醒"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-4"
+    >
+      <div>
+        <h2 className="font-medium">库房有 {data.total} 件垫用备件待厂商补回</h2>
+        <p className="text-sm text-muted-foreground">
+          最早一笔已等 {oldest.waiting_days} 天 · {oldest.vendor} · {oldest.order_number} · 垫用盘{" "}
+          {oldest.installed_label}
+        </p>
+      </div>
+      <Button
+        variant="outline"
+        nativeButton={false}
+        render={<Link to="/assets/components?replenishments=1" />}
+      >
+        查看待补件
+      </Button>
+    </section>
+  )
+}
+
 export function DeviceRepairs({ device }: { device?: string }) {
   const { can } = useAuth()
   const [page, setPage] = useState(1)
-  const records = useQuery({
-    queryKey: ["device-repairs", device, page],
-    queryFn: ({ signal }) => assetsService.repairs(device, page, signal),
-  })
+  const records = useRepairList(device, page)
   if (records.isError)
     return (
       <p role="alert">
@@ -73,6 +116,7 @@ export function DeviceRepairs({ device }: { device?: string }) {
   return (
     <section className="space-y-3 rounded-lg border p-4">
       <h2 className="font-medium">{device ? "维修与厂商补件" : "待厂商补件"}</h2>
+      {!data.items.length && <p>本页待办已处理完，可返回上一页。</p>}
       {data.items.map((r) => (
         <article key={r.id} className="grid gap-2 border-t pt-2 text-sm">
           <p>
@@ -87,11 +131,26 @@ export function DeviceRepairs({ device }: { device?: string }) {
             装机件 {r.installed_label} · 故障件 {r.failed_label}{" "}
             {r.disposition === "vendor" ? "已交厂商" : "隔离留存"}
           </p>
+          <p>
+            维修工单{" "}
+            {can("work-orders:read") ? (
+              <Link className="text-primary" to={`/work-orders/${r.order_id}`}>
+                {r.order_number}
+              </Link>
+            ) : (
+              r.order_number
+            )}
+            {r.supply === "stock" && !r.received_id && (
+              <>
+                {" "}
+                · 已等 {r.waiting_days} 天 · 垫用登记于 {formatDateTime(r.created_at)}
+              </>
+            )}
+          </p>
           <div className="flex gap-3 text-primary">
             {!device && can("assets:devices:read") && (
               <Link to={`/assets/devices/${r.device_id}`}>维修设备</Link>
             )}
-            {can("work-orders:read") && <Link to={`/work-orders/${r.order_id}`}>维修工单</Link>}
             {can("assets:components:read") && (
               <>
                 <Link to={`/assets/components/${r.failed_id}`}>故障件</Link>
@@ -105,7 +164,7 @@ export function DeviceRepairs({ device }: { device?: string }) {
           )}
         </article>
       ))}
-      {data.total > data.page_size && (
+      {(data.total > data.page_size || page > 1) && (
         <div>
           <Button disabled={page === 1} onClick={() => setPage(page - 1)}>
             上一页
