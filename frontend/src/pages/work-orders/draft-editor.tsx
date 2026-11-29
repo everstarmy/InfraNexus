@@ -242,6 +242,7 @@ export function MountDraftEditor({
 }) {
   const confirm = useConfirm()
   const command = useMountCommand()
+  const stocktakeLinked = Boolean(original?.stocktake_id)
   const submitModeRef = useRef<"save" | "check" | "submit">("save")
 
   const workflowsQuery = useQuery({
@@ -404,7 +405,7 @@ export function MountDraftEditor({
     form.setFieldValue("workflow_template_id", nextId)
     autoAppliedRef.current = true
     const nextWf = workflows.find((w) => w.id === nextId)
-    if (nextWf && (nextWf.default_tasks?.length ?? 0) > 0) {
+    if (!stocktakeLinked && nextWf && (nextWf.default_tasks?.length ?? 0) > 0) {
       await applyBlueprint(nextWf, tasks.length > 0)
     }
   }
@@ -597,7 +598,7 @@ export function MountDraftEditor({
           <CardHeader>
             <CardTitle>按任务类型编排作业</CardTitle>
             <CardDescription>
-              同波次任务并行施工，跨波次按序推进；可先添加设备再批量排 U 位与管理 IP。
+              {stocktakeLinked ? "检查项来自已复核的盘点差异。可调整任务波次并分配执行人。" : "同波次任务并行施工，跨波次按序推进；可先添加设备再批量排 U 位与管理 IP。"}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -611,7 +612,7 @@ export function MountDraftEditor({
                     type="button"
                     size="sm"
                     variant="outline"
-                    disabled={busy || tasks.length >= mountOrderLimit}
+                    disabled={busy || stocktakeLinked || tasks.length >= mountOrderLimit}
                     onClick={() => addTask(tt)}
                   >
                     <Icon data-icon="inline-start" className="text-primary" />+ {plugin.label}
@@ -730,7 +731,7 @@ export function MountDraftEditor({
                       size="xs"
                       variant="ghost"
                       className="text-destructive"
-                      disabled={busy || tasks.length <= 1}
+                      disabled={busy || stocktakeLinked || tasks.length <= 1}
                       onClick={() => void removeTask(idx)}
                     >
                       <Trash2 data-icon="inline-start" />
@@ -1267,7 +1268,7 @@ export function MountDraftEditor({
                 ) : (
                   <ManualChecklistEditor
                     payload={task.payload as unknown as ManualTaskPayload}
-                    disabled={busy}
+                    disabled={busy || stocktakeLinked}
                     onChange={(payload) =>
                       updateTask(idx, {
                         ...task,
@@ -1332,7 +1333,7 @@ export function MountDraftEditor({
                     label={
                       <span className="flex w-full items-center justify-between gap-2">
                         <span>审批流程模板</span>
-                        {activeWorkflow && (activeWorkflow.default_tasks?.length ?? 0) > 0 && (
+                        {!stocktakeLinked && activeWorkflow && (activeWorkflow.default_tasks?.length ?? 0) > 0 && (
                           <Button
                             type="button"
                             variant="link"

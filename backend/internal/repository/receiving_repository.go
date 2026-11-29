@@ -53,6 +53,9 @@ func (u *receivingUnitOfWork) Write(ctx context.Context, key string, fn func(dom
 }
 func receivingRepositories(db *gorm.DB) domain.ReceivingRepositories {
 	return domain.ReceivingRepositories{
+		Counts:               newAssetRepository[domain.Stocktake](db, "ast_disk_stocktake"),
+		CountScans:           newAssetRepository[domain.CountScan](db, "ast_disk_count_scan"),
+		CountReader:          stocktakeReader{db},
 		Repairs:              newAssetRepository[domain.WarrantyRepair](db, "ast_warranty_repair"),
 		QuickEvidence:        &quickEvidenceRepository{db},
 		QuickItems:           newAssetRepository[domain.QuickItem](db, "ast_quick_item"),
@@ -177,6 +180,9 @@ func (r *assetRepository[T]) List(ctx context.Context, in domain.AssetQuery) (do
 	}
 	if r.table == "core_attachment" || r.table == "ast_order_contract" {
 		q = q.Omit("content")
+	}
+	if r.table == "ast_disk_stocktake" {
+		q = q.Omit("snapshot", "opening_debt", "review")
 	}
 	err := q.Find(&out.Items).Error
 	return out, err

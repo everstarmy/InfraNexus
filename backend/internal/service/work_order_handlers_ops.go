@@ -940,7 +940,7 @@ func (manualTaskHandler) Reserve(_ context.Context, _ domain.MountRepository, _ 
 	return nil
 }
 
-func (manualTaskHandler) ValidateFact(_ context.Context, _ domain.MountRepository, _ *domain.MountOrder, task domain.WorkOrderTask, _ uuid.UUID, input domain.WorkOrderFactInput, actor uuid.UUID, _ map[string]domain.MountExecutionFact, now time.Time) (domain.MountExecutionFact, error) {
+func (manualTaskHandler) ValidateFact(ctx context.Context, repo domain.MountRepository, order *domain.MountOrder, task domain.WorkOrderTask, _ uuid.UUID, input domain.WorkOrderFactInput, actor uuid.UUID, _ map[string]domain.MountExecutionFact, now time.Time) (domain.MountExecutionFact, error) {
 	payload, _, err := marshalTaskPayload[domain.ManualTaskPayload](task.Payload)
 	if err != nil {
 		return domain.MountExecutionFact{}, err
@@ -968,6 +968,13 @@ func (manualTaskHandler) ValidateFact(_ context.Context, _ domain.MountRepositor
 	if strings.TrimSpace(input.Evidence) == "" {
 		return domain.MountExecutionFact{}, workOrderParamError("请填写人工确认或跳过说明")
 	}
+	record := datatypes.JSON([]byte("{}"))
+	if target.CorrectionMode != "" && input.Outcome == "completed" {
+		_, record, err = verifyDiskCorrection(ctx, repo, order, key, input.Payload)
+		if err != nil {
+			return domain.MountExecutionFact{}, err
+		}
+	}
 	eff := input.EffectiveAt
 	if eff.IsZero() {
 		eff = now
@@ -976,7 +983,7 @@ func (manualTaskHandler) ValidateFact(_ context.Context, _ domain.MountRepositor
 		OrderID: task.OrderID, TaskID: task.ID, DeviceID: nil, SubjectKey: key,
 		Outcome: input.Outcome, Evidence: strings.TrimSpace(input.Evidence),
 		NetworkVerified: false, EffectiveAt: eff, RecordedBy: actor, RecordedAt: now,
-		Payload: datatypes.JSON([]byte("{}")),
+		Payload: record,
 	}, nil
 }
 
@@ -1008,13 +1015,18 @@ func (manualTaskHandler) Release(_ context.Context, _ domain.MountRepository, _ 
 	return nil
 }
 
-func (manualTaskHandler) Apply(ctx context.Context, repo domain.MountRepository, _ *ProjectionEnv, order *domain.MountOrder, task domain.WorkOrderTask, action *domain.MountAction, _ map[string]domain.MountExecutionFact, _ *OrderProjection, now time.Time) error {
+func (manualTaskHandler) Apply(ctx context.Context, repo domain.MountRepository, _ *ProjectionEnv, order *domain.MountOrder, task domain.WorkOrderTask, action *domain.MountAction, latest map[string]domain.MountExecutionFact, _ *OrderProjection, now time.Time) error {
 	payload, _, err := marshalTaskPayload[domain.ManualTaskPayload](task.Payload)
 	if err != nil {
 		return err
 	}
 	outbox := make([]domain.LifecycleOutbox, 0, len(payload.Items))
 	for _, item := range payload.Items {
+		if item.CorrectionMode != "" {
+			if err := applyDiskCorrection(ctx, repo, order, latest[factLookupKey(task.ID, item.ItemKey)], action, now); err != nil {
+				return err
+			}
+		}
 		rawPayload, _ := json.Marshal(map[string]any{"item_key": item.ItemKey, "label": item.Label})
 		tid := task.ID
 		outbox = append(outbox, domain.LifecycleOutbox{

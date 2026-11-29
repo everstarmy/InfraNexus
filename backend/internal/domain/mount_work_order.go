@@ -98,6 +98,7 @@ type WorkflowTemplateStatusCommand struct {
 }
 
 type MountOrder struct {
+	StocktakeID           *uuid.UUID                           `json:"stocktake_id,omitempty"`
 	ID                    uuid.UUID                            `gorm:"type:uuid;primaryKey" json:"id"`
 	Number                string                               `gorm:"column:number;size:64;uniqueIndex;not null" json:"number"`
 	OrderKind             string                               `gorm:"size:64;not null;default:'multi_task'" json:"order_kind"`

@@ -991,13 +991,18 @@ export function ExecutorRunbookView(props: SharedPerspectiveProps) {
 
                                     {latest?.evidence && (
                                       <span className="max-w-full break-words text-xs text-muted-foreground md:max-w-64 md:text-right">
-                                        记录：{latest.evidence}
+                                        记录：
+                                        {latest.payload?.decision &&
+                                          (latest.payload.decision === "return"
+                                            ? "实物归位 · "
+                                            : "库位调拨 · ")}
+                                        {latest.evidence}
                                       </span>
                                     )}
 
                                     {canRecordTask && (
                                       <div className="flex flex-wrap items-center gap-1.5">
-                                        {!done && (
+                                        {!done && !target.correctionMode && (
                                           <Button
                                             type="button"
                                             size="xs"
@@ -1597,7 +1602,12 @@ export function CreatorAcceptanceOverview(props: SharedPerspectiveProps) {
                                         </Badge>
                                         {latest.evidence && (
                                           <span className="max-w-full break-words text-left text-xs text-muted-foreground md:max-w-72 md:text-right">
-                                            现场记录：{latest.evidence}
+                                            现场记录：
+                                            {latest.payload?.decision &&
+                                              (latest.payload.decision === "return"
+                                                ? "实物归位 · "
+                                                : "库位调拨 · ")}
+                                            {latest.evidence}
                                           </span>
                                         )}
                                       </>

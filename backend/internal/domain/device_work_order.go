@@ -101,10 +101,11 @@ type OffboardTaskPayload struct {
 }
 
 type ManualChecklistItem struct {
-	ItemKey     string `json:"item_key"`
-	Label       string `json:"label"`
-	Description string `json:"description,omitempty"`
-	Required    bool   `json:"required"`
+	CorrectionMode string `json:"correction_mode,omitempty"`
+	ItemKey        string `json:"item_key"`
+	Label          string `json:"label"`
+	Description    string `json:"description,omitempty"`
+	Required       bool   `json:"required"`
 }
 
 type ManualTaskPayload struct {
@@ -253,6 +254,8 @@ type WorkOrderFactInput struct {
 }
 
 type WorkOrderCommand struct {
+	StocktakeID        *uuid.UUID                     `json:"stocktake_id,omitempty"`
+	CanReviewStock     bool                           `json:"-"`
 	ExpectedVersion    int64                          `json:"expected_version"`
 	WorkflowTemplateID *uuid.UUID                     `json:"workflow_template_id,omitempty"`
 	Title              string                         `json:"title"`

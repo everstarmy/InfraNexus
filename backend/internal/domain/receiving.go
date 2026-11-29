@@ -606,6 +606,9 @@ type WarrantyRepair struct {
 }
 
 type ReceivingRepositories struct {
+	Counts               AssetRepository[Stocktake]
+	CountScans           AssetRepository[CountScan]
+	CountReader          StocktakeReader
 	Repairs              AssetRepository[WarrantyRepair]
 	QuickEvidence        QuickEvidenceRepository
 	QuickItems           AssetRepository[QuickItem]

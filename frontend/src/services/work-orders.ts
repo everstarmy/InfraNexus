@@ -173,6 +173,7 @@ export interface OffboardTaskPayload {
 }
 
 export interface ManualChecklistItem {
+  correction_mode?: "return" | "return_or_transfer"
   item_key: string
   label: string
   description?: string
@@ -373,6 +374,7 @@ export interface WorkOrderApprovalStep {
 }
 
 export interface MountOrder {
+  stocktake_id?: string
   id: string
   number: string
   order_kind: string
@@ -547,6 +549,7 @@ export interface MountEvent {
 }
 
 export interface MountFact {
+  payload?: { decision?: string; rescan?: string }
   id: string
   order_id: string
   task_id: string
@@ -625,6 +628,7 @@ export interface MountOrderDetail extends MountOrder {
 }
 
 export interface WorkOrderFactInput {
+  payload?: { decision: string; rescan: string }
   task_id: string
   device_id?: string | null
   subject_key: string
@@ -635,6 +639,7 @@ export interface WorkOrderFactInput {
 }
 
 export interface WorkOrderCommand {
+  stocktake_id?: string
   expected_version?: number
   workflow_template_id?: string
   title?: string

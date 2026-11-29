@@ -1,4 +1,4 @@
-import { useId, useMemo } from "react"
+import { useId, useMemo, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { useStore } from "@tanstack/react-form"
 import { AlertCircle } from "lucide-react"
@@ -252,6 +252,7 @@ export function MountActionDialog({
 }
 
 export interface ExecutionTargetItem {
+  correctionMode?: "return" | "return_or_transfer"
   subjectKey: string
   deviceId?: string | null
   title: string
@@ -304,6 +305,18 @@ export function MountExecutionDialog({
   onSubmit: (input: WorkOrderCommand) => Promise<boolean>
 }) {
   const groupId = useId()
+  const [corrections, setCorrections] = useState<
+    Record<string, { decision: string; rescan: string }>
+  >({})
+  function updateCorrection(key: string, field: "decision" | "rescan", value: string) {
+    setCorrections((prev) => ({
+      ...prev,
+      [key]: { ...(prev[key] ?? { decision: "", rescan: "" }), [field]: value },
+    }))
+  }
+
+  const missingCorrection = targets.some(target => target.correctionMode &&
+    (!corrections[target.subjectKey]?.decision || !corrections[target.subjectKey]?.rescan.trim()))
 
   const defaultValues = useMemo<ExecutionFormValues>(
     () => ({
@@ -361,12 +374,17 @@ export function MountExecutionDialog({
     schema,
     resetKey: `${taskId}-${targets.map((t) => t.subjectKey).join(",")}`,
     onSubmit: async (values) => {
+      if (values.outcome === "completed" && missingCorrection) return
       const effective_at = new Date(values.at).toISOString()
       const ok = await onSubmit({
         facts: targets.map((target) => ({
           task_id: taskId,
           device_id: target.deviceId ?? null,
           subject_key: target.subjectKey,
+          payload:
+            target.correctionMode && values.outcome === "completed"
+              ? corrections[target.subjectKey]
+              : undefined,
           outcome: values.outcome,
           effective_at,
           evidence: values.evidence.trim(),
@@ -478,6 +496,40 @@ export function MountExecutionDialog({
               )}
             </form.Field>
 
+            {outcome === "completed" &&
+              targets
+                .filter((t) => t.correctionMode)
+                .map((target) => (
+                  <fieldset key={target.subjectKey} disabled={busy} className="grid gap-2 rounded-md border p-3">
+                    <legend>{target.title}</legend>
+                    <p className="text-sm text-muted-foreground">{target.subtitle}</p>
+                    {[
+                      ["return", "实物归还账面库位"],
+                      ...(target.correctionMode === "return_or_transfer"
+                        ? [["transfer", "按实盘库位调拨入账"]]
+                        : []),
+                    ].map(([value, label]) => (
+                      <label key={value} className="flex items-center gap-2">
+                        <input
+                          type="radio"
+                          name={target.subjectKey}
+                          checked={corrections[target.subjectKey]?.decision === value}
+                          onChange={() => updateCorrection(target.subjectKey, "decision", value)}
+                        />
+                        {label}
+                      </label>
+                    ))}
+                    <label>
+                      复扫硬盘序列号或内部编码
+                      <Input
+                        value={corrections[target.subjectKey]?.rescan ?? ""}
+                        onChange={(e) =>
+                          updateCorrection(target.subjectKey, "rescan", e.target.value)
+                        }
+                      />
+                    </label>
+                  </fieldset>
+                ))}
             <form.Field name="evidence">
               {(field) => (
                 <FormField field={field} id={`${groupId}-evidence`} label="现场核验说明" required>
@@ -577,7 +629,10 @@ export function MountExecutionDialog({
             <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
               取消
             </Button>
-            <Button type="submit" disabled={busy}>
+            <Button
+              type="submit"
+              disabled={busy || (outcome === "completed" && missingCorrection)}
+            >
               {busy && <Spinner data-icon="inline-start" />}
               保存现场结果
             </Button>

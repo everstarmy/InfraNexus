@@ -688,6 +688,7 @@ export function MountOrderDetailPage() {
 
   return (
     <div className="flex flex-col gap-5">
+      {order.stocktake_id && can("assets:components:read") && <Button variant="link" onClick={()=>navigate("/assets/stocktakes/"+order.stocktake_id)}>查看盘点差异</Button>}
       <PageHeader
         title={`${order.number} · ${order.title}`}
         icon={Layers}

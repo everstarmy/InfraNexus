@@ -461,7 +461,8 @@ export function buildExecutionTargets(
       subjectKey: item.item_key,
       deviceId: null,
       title: item.label,
-      subtitle: item.required ? "必检项" : "可选项",
+      subtitle: item.description || (item.required ? "必检项" : "可选项"),
+      correctionMode: item.correction_mode,
       required: item.required,
     }))
   }

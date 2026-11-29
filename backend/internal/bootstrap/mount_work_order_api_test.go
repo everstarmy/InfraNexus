@@ -30,7 +30,11 @@ type mountFixture struct {
 
 func newMountFixture(t *testing.T, devices, rackCount int) mountFixture {
 	t.Helper()
-	f := newReceivingFixture(t, devices)
+	return mountFixtureForKind(t, devices, rackCount, "memory")
+}
+func mountFixtureForKind(t *testing.T, devices, rackCount int, kind string) mountFixture {
+	t.Helper()
+	f := receivingFixtureForKind(t, kind, devices)
 	receivingJob := "/receiving-jobs/" + f.order.ID.String()
 	items := make([]domain.QuickItem, 0, devices)
 	for i := range devices {

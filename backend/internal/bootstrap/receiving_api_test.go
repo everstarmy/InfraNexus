@@ -121,15 +121,25 @@ type receivingFixture struct {
 
 func newReceivingFixture(t *testing.T, quantity int, moreQuantities ...int) receivingFixture {
 	t.Helper()
+	return receivingFixtureForKind(t, "memory", quantity, moreQuantities...)
+}
+func receivingFixtureForKind(t *testing.T, kind string, quantity int, moreQuantities ...int) receivingFixture {
+	t.Helper()
 	container, app, _ := setupTestApp(t)
 	token := adminToken(t, app)
 	company := managedCreate[domain.Company](t, app, token, "/api/v1/vendor-management/companies", map[string]any{"name": "Receiving manufacturer", "type": 3})
 	center := createTestLocation(t, app, token, "datacenter", "Receiving center", nil, map[string]any{"address": "test", "contact": map[string]any{"name": "test"}})
 	warehouse := managedCreate[domain.Warehouse](t, app, token, "/api/v1/locations/warehouses", map[string]any{"name": "Receiving warehouse", "datacenter_id": center.UID})
-	part := receivingOK[domain.CatalogModel](t, app, "POST", "/model-management/component-models", token, map[string]any{"manufacturer_id": company.ID, "part_no": "MEM32", "name": "32GB memory", "kind": "memory"})
+	name, number := "32GB memory", "MEM32"
+	spec := map[string]any{"schema_version": 1, "capacity_bytes": 34359738368, "memory_generation": "DDR5", "speed_mt_s": 4800}
+	if kind == "disk" {
+		name, number = "SAS SSD", "DISK-SAS"
+		spec = map[string]any{"schema_version": 1, "capacity_bytes": 34359738368, "interface": "SAS", "media_type": "SSD"}
+	}
+	part := receivingOK[domain.CatalogModel](t, app, "POST", "/model-management/component-models", token, map[string]any{"manufacturer_id": company.ID, "part_no": number, "name": name, "kind": kind})
 	partPath := "/model-management/component-models/" + part.ID.String() + "/revisions"
 	pr := receivingOK[domain.CatalogRevision](t, app, "POST", partPath, token, map[string]any{})
-	pr = receivingOK[domain.CatalogRevision](t, app, "PUT", partPath+"/"+pr.ID.String(), token, map[string]any{"expected_version": pr.Version, "data": map[string]any{"tracking_mode": "individual", "unit": "piece", "spec": map[string]any{"schema_version": 1, "capacity_bytes": 34359738368, "memory_generation": "DDR5", "speed_mt_s": 4800}}})
+	pr = receivingOK[domain.CatalogRevision](t, app, "PUT", partPath+"/"+pr.ID.String(), token, map[string]any{"expected_version": pr.Version, "data": map[string]any{"tracking_mode": "individual", "unit": "piece", "spec": spec}})
 	pr = receivingOK[domain.CatalogRevision](t, app, "POST", partPath+"/"+pr.ID.String()+"/publish", token, map[string]any{"expected_version": pr.Version})
 	device := receivingOK[domain.CatalogModel](t, app, "POST", "/model-management/device-models", token, map[string]any{"manufacturer_id": company.ID, "model_name": "ServerA", "name": "Server A", "category": "server"})
 	deviceRoot := "/model-management/device-models/" + device.ID.String()

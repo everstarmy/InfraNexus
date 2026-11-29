@@ -218,7 +218,12 @@ export default function ComponentAssetsPage() {
       <PageHeader
         title="组件资产台账"
         description="按型号、位置、来源设备/当前安装设备及序列号待补状态查询逐件组件，并支持缺失序列号补录。"
-        actions={<Button variant="outline" onClick={()=>setShowReplenishments(true)}>待厂商补件</Button>}
+        actions={
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => navigate("/assets/stocktakes")}>硬盘盘点</Button>
+            <Button variant="outline" onClick={() => setShowReplenishments(true)}>待厂商补件</Button>
+          </div>
+        }
         icon={Cpu}
       />
 

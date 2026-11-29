@@ -909,3 +909,34 @@ it("现场登记弹窗通过 TanStack Form + Zod 拦截空核验说明与未勾�
   expect(dialog.textContent).toContain("请先勾选确认现场核对结果真实有效")
   expect(actSpy).not.toHaveBeenCalled()
 })
+
+it("错位盘执行时必须选择处理方式并复扫，随后将两项随现场记录提交", async () => {
+  grantedPermissions.add("work-orders:execute")
+  const order = makeOrderDetail()
+  order.tasks = [{
+    ...order.tasks[0],
+    task_type: "generic.manual",
+    title: "核实并处理盘点差异",
+    payload: { items: [{ item_key: "disk-1", label: "硬盘 A", required: true, correction_mode: "return_or_transfer", description: "账面：A；实盘：B" }] },
+  }]
+  vi.spyOn(mountsService, "detail").mockResolvedValue(ok(order))
+  const actSpy = vi.spyOn(mountsService, "act").mockResolvedValue(ok(order))
+  renderDetail()
+  await waitFor(() => Boolean(buttonByText("登记结果")))
+  await click(buttonByText("登记结果"))
+  const dialog = document.querySelector('[role="dialog"]')!
+  expect(dialog.textContent).toContain("账面：A；实盘：B")
+  expect(buttonByText("保存现场结果", dialog)?.disabled).toBe(true)
+  const group = dialog.querySelector("fieldset")!
+  await click([...group.querySelectorAll("label")].find(label => label.textContent?.includes("按实盘库位调拨")))
+  await act(async () => {
+    setValue(group.querySelector('input:not([type="radio"])')!, "DISK-A")
+    setValue(dialog.querySelector("textarea")!, "核对实物标签")
+  })
+  await click(dialog.querySelector<HTMLElement>('input[type="checkbox"], [role="checkbox"]'))
+  await click(buttonByText("保存现场结果", dialog))
+  await waitFor(() => actSpy.mock.calls.length === 1)
+  expect(actSpy.mock.calls[0][2].facts?.[0]).toMatchObject({
+    subject_key: "disk-1", payload: { decision: "transfer", rescan: "DISK-A" },
+  })
+})

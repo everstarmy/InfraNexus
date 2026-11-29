@@ -35,6 +35,7 @@ func RegisterMountRoutes(router fiber.Router, svc domain.MountService, authz dom
 			}
 			canChange := false
 			canPlan := false
+			canReviewStock := false
 			canApprove := false
 			canExecute := false
 			canAccept := false
@@ -54,6 +55,7 @@ func RegisterMountRoutes(router fiber.Router, svc domain.MountService, authz dom
 				}
 				isAdmin = admin
 				canChange = admin || slices.Contains(codes, "work-orders:change")
+				canReviewStock = admin || slices.Contains(codes, "assets:components:count-review")
 				canPlan = admin || slices.Contains(codes, "work-orders:plan")
 				canApprove = admin || slices.Contains(codes, "work-orders:approve")
 				canExecute = admin || slices.Contains(codes, "work-orders:execute")
@@ -143,6 +145,7 @@ func RegisterMountRoutes(router fiber.Router, svc domain.MountService, authz dom
 			}
 			cmd.CanChange = canChange
 			cmd.CanPlan = canPlan
+			cmd.CanReviewStock = canReviewStock
 			cmd.CanApprove = canApprove
 			cmd.CanExecute = canExecute
 			cmd.CanAccept = canAccept

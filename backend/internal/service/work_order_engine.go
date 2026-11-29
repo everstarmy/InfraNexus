@@ -351,6 +351,23 @@ func (s *workOrderService) runTx(
 
 func (s *workOrderService) Create(ctx context.Context, actor uuid.UUID, key string, cmd domain.WorkOrderCommand) (*domain.MountOrder, error) {
 	return s.runTx(ctx, actor, "work_orders.create", key, cmd, func(ctx context.Context) (*domain.MountOrder, error) {
+		var take *domain.Stocktake
+		if cmd.StocktakeID != nil {
+			if !cmd.CanReviewStock || !cmd.CanPlan {
+				return nil, coreerrors.ErrPermissionDenied
+			}
+			var err error
+			take, err = s.repo.AssetRecords(ctx).Counts.Get(ctx, *cmd.StocktakeID, true)
+			if err != nil {
+				return nil, err
+			}
+			if take.State != "reviewed" || len(take.Review.Data().Differences) == 0 || take.OrderID != nil {
+				return nil, workOrderStateError("该盘点无可生成工单的已复核差异")
+			}
+			cmd.Title = "硬盘盘点差异纠正 · " + take.Number
+			cmd.Notes = "按盘点单 " + take.Number + " 的已复核差异逐项核实，并登记纠正凭证。"
+			cmd.Tasks = stocktakeCorrectionTasks(take, cmd.Notes)
+		}
 		title := strings.TrimSpace(cmd.Title)
 		if title == "" || utf8.RuneCountInString(title) > 256 {
 			return nil, workOrderParamError("工单标题不能为空且不超过 256 个字符")
@@ -364,7 +381,7 @@ func (s *workOrderService) Create(ctx context.Context, actor uuid.UUID, key stri
 		}
 		now := time.Now().UTC()
 		orderID := newServiceUUID()
-		tasks, kind, requiresChange, err := s.buildTasks(ctx, orderID, actor, cmd.Tasks, tmpl, now)
+		tasks, kind, requiresChange, err := s.buildTasks(ctx, orderID, actor, cmd.Tasks, tmpl, now, take != nil)
 		if err != nil {
 			return nil, err
 		}
@@ -383,6 +400,7 @@ func (s *workOrderService) Create(ctx context.Context, actor uuid.UUID, key stri
 		order := &domain.MountOrder{
 			ID:                 orderID,
 			Number:             assetNumber("WO"),
+			StocktakeID:        cmd.StocktakeID,
 			OrderKind:          kind,
 			Title:              title,
 			Notes:              strings.TrimSpace(cmd.Notes),
@@ -396,6 +414,13 @@ func (s *workOrderService) Create(ctx context.Context, actor uuid.UUID, key stri
 		}
 		if err := s.repo.CreateOrder(ctx, order, tasks); err != nil {
 			return nil, err
+		}
+		if take != nil {
+			take.OrderID = &order.ID
+			take.Version++
+			if err := s.repo.AssetRecords(ctx).Counts.Save(ctx, take); err != nil {
+				return nil, err
+			}
 		}
 		if err := s.repo.RecordAction(ctx, &domain.MountAction{
 			OrderID: order.ID, ActionType: "create", ActorID: actor, ToState: domain.MountDraft, CreatedAt: now,
@@ -430,9 +455,32 @@ func (s *workOrderService) Update(ctx context.Context, actor, id uuid.UUID, key 
 			}
 			tmpl = *resolved
 		}
-		_ = existingTasks
+		if order.StocktakeID != nil {
+			// Preserve server-issued checklist bindings, including historical manual sheets.
+			if len(cmd.Tasks) != len(existingTasks) {
+				return nil, workOrderParamError("盘点纠正任务不可增删")
+			}
+			byID := make(map[uuid.UUID]domain.WorkOrderTask, len(existingTasks))
+			for _, t := range existingTasks {
+				byID[t.ID] = t
+			}
+			for i := range cmd.Tasks {
+				input := &cmd.Tasks[i]
+				if input.ID == nil {
+					return nil, workOrderParamError("盘点纠正任务缺少原任务编号")
+				}
+				t, ok := byID[*input.ID]
+				if !ok {
+					return nil, workOrderParamError("盘点纠正任务编号不匹配")
+				}
+				delete(byID, *input.ID)
+				input.TaskType = t.TaskType
+				input.Payload = t.Payload
+				input.ExecutionMode = t.ExecutionMode
+			}
+		}
 		now := time.Now().UTC()
-		tasks, kind, requiresChange, err := s.buildTasks(ctx, order.ID, actor, cmd.Tasks, &tmpl, now)
+		tasks, kind, requiresChange, err := s.buildTasks(ctx, order.ID, actor, cmd.Tasks, &tmpl, now, order.StocktakeID != nil)
 		if err != nil {
 			return nil, err
 		}
@@ -1938,8 +1986,8 @@ func actorMatchesAnyRole(actorRoles, allowed []string) bool {
 	return false
 }
 
-func (s *workOrderService) buildTasks(ctx context.Context, orderID, actor uuid.UUID, inputs []domain.WorkOrderTaskInput, tmpl *domain.WorkflowTemplate, now time.Time) ([]domain.WorkOrderTask, string, bool, error) {
-	if len(inputs) == 0 || len(inputs) > 64 {
+func (s *workOrderService) buildTasks(ctx context.Context, orderID, actor uuid.UUID, inputs []domain.WorkOrderTaskInput, tmpl *domain.WorkflowTemplate, now time.Time, fromStocktake bool) ([]domain.WorkOrderTask, string, bool, error) {
+	if len(inputs) == 0 || (!fromStocktake && len(inputs) > 64) {
 		return nil, "", false, workOrderParamError("工单至少须包含 1 个且不超过 64 个子任务")
 	}
 	allowed := make(map[string]bool, len(tmpl.TaskTypes))

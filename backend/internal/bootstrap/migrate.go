@@ -51,6 +51,10 @@ var migrations = []migration{
 	{version: "20261125_v23_work_order_dispatch", apply: migrateWorkOrderDispatch},
 	{version: "20261125_v24_work_order_notifications_and_auto_exec", apply: migrateWorkOrderNotifications},
 	{version: "20261129_v25_warranty_repairs", apply: migrateWarrantyRepairs},
+	{version: "20261129_v26_disk_stocktake", apply: migrateStocktakes},
+	{version: "20261129_v27_disk_misplacement", apply: func(tx *gorm.DB) error {
+		return tx.Exec("ALTER TABLE ast_disk_count_scan ADD COLUMN misplacement jsonb").Error
+	}},
 }
 
 var legacyIndexes = []legacyIndex{

@@ -92,6 +92,16 @@ export const detailRoutePages = [
     ...preloadable(() => import("@/pages/assets/device-detail")),
   },
   {
+    path: "assets/stocktakes",
+    permission: "assets:components:read",
+    ...preloadable(() => import("@/pages/assets/stocktakes")),
+  },
+  {
+    path: "assets/stocktakes/:id",
+    permission: "assets:components:read",
+    ...preloadable(() => import("@/pages/assets/stocktakes")),
+  },
+  {
     path: "assets/components/:id",
     permission: "assets:components:read",
     ...preloadable(() => import("@/pages/assets/component-detail")),

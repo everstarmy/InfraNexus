@@ -7470,6 +7470,10 @@
             "type": "string",
             "format": "date-time",
             "nullable": true
+          },
+          "stocktake_id": {
+            "type": "string",
+            "format": "uuid"
           }
         },
         "required": [
@@ -7509,6 +7513,23 @@
           "effective_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "payload": {
+            "type": "object",
+            "description": "库位纠正的完成记录须含 decision 和复扫值 rescan。",
+            "properties": {
+              "decision": {
+                "type": "string",
+                "enum": [
+                  "return",
+                  "transfer"
+                ]
+              },
+              "rescan": {
+                "type": "string",
+                "maxLength": 128
+              }
+            }
           }
         },
         "required": [
@@ -8526,6 +8547,283 @@
             }
           }
         ]
+      },
+      "CountDisk": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "serial": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          }
+        }
+      },
+      "CountDebt": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "vendor": {
+            "type": "string"
+          },
+          "installed_code": {
+            "type": "string"
+          }
+        }
+      },
+      "CountMovement": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "part_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          },
+          "event_type": {
+            "type": "string"
+          },
+          "incoming": {
+            "type": "boolean"
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "order_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "receipt_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "CountReview": {
+        "type": "object",
+        "properties": {
+          "differences": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "misplacement": {
+                  "$ref": "#/components/schemas/DiskMisplacement"
+                }
+              }
+            }
+          },
+          "movements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CountMovement"
+            }
+          },
+          "outstanding": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CountDebt"
+            }
+          }
+        }
+      },
+      "CountScan": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "count_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "part_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "label": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "operator_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "misplacement": {
+            "$ref": "#/components/schemas/DiskMisplacement"
+          }
+        }
+      },
+      "DiskStocktake": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/DiskStocktakeSummary"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "snapshot": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CountDisk"
+                }
+              },
+              "opening_debt": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CountDebt"
+                }
+              },
+              "review": {
+                "$ref": "#/components/schemas/CountReview"
+              }
+            }
+          }
+        ]
+      },
+      "DiskStocktakeSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "counted",
+              "reviewed"
+            ]
+          },
+          "warehouse_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bin_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "location_name": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reviewed_by": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "reviewed_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "order_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "finished_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "DiskMisplacement": {
+        "type": "object",
+        "properties": {
+          "part_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "placement_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source_path": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "observed": {
+            "type": "object",
+            "properties": {
+              "warehouse_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "bin_id": {
+                "type": "string",
+                "format": "uuid",
+                "nullable": true
+              },
+              "path": {
+                "type": "string"
+              }
+            }
+          }
+        }
       }
     },
     "responses": {
@@ -38258,32 +38556,49 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "workflow_template_id": {
-                    "type": "string",
-                    "format": "uuid"
-                  },
-                  "title": {
-                    "type": "string",
-                    "maxLength": 256
-                  },
-                  "notes": {
-                    "type": "string",
-                    "maxLength": 1024
-                  },
-                  "tasks": {
-                    "type": "array",
-                    "items": {
-                      "$ref": "#/components/schemas/WorkOrderTaskInput"
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "workflow_template_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "title": {
+                        "type": "string",
+                        "maxLength": 256
+                      },
+                      "notes": {
+                        "type": "string",
+                        "maxLength": 1024
+                      },
+                      "tasks": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/WorkOrderTaskInput"
+                        },
+                        "minItems": 1,
+                        "maxItems": 64
+                      }
                     },
-                    "minItems": 1,
-                    "maxItems": 64
+                    "required": [
+                      "title",
+                      "tasks"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "stocktake_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "required": [
+                      "stocktake_id"
+                    ],
+                    "description": "按已复核差异生成纠正工单。需要盘点复核与工单计划权限。"
                   }
-                },
-                "required": [
-                  "title",
-                  "tasks"
                 ]
               }
             }
@@ -42337,6 +42652,541 @@
           }
         },
         "x-required-api-permission": "api:GET:/api/v1/assets/warranty-replenishments"
+      }
+    },
+    "/api/v1/assets/disk-stocktakes": {
+      "get": {
+        "summary": "分页查询硬盘盘点单",
+        "x-button-permission": "assets:components:read",
+        "x-required-api-permission": "api:GET:/api/v1/assets/disk-stocktakes",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/DiskStocktakeSummary"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "page": {
+                          "type": "integer"
+                        },
+                        "page_size": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "创建盘点并冻结期初实物及厂商欠件",
+        "x-button-permission": "assets:components:count",
+        "x-required-api-permission": "api:POST:/api/v1/assets/disk-stocktakes",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/DiskStocktake"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "warehouse_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "bin_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "nullable": true
+                  }
+                },
+                "required": [
+                  "warehouse_id"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets/disk-stocktakes/{id}": {
+      "get": {
+        "summary": "读取盘点快照、扫码记录及复核结果",
+        "x-button-permission": "assets:components:read",
+        "x-required-api-permission": "api:GET:/api/v1/assets/disk-stocktakes/:id",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/DiskStocktake"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "scans": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/components/schemas/CountScan"
+                              }
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets/disk-stocktakes/{id}/scans": {
+      "post": {
+        "summary": "登记硬盘 SN 或内部编码",
+        "x-button-permission": "assets:components:count",
+        "x-required-api-permission": "api:POST:/api/v1/assets/disk-stocktakes/:id/scans",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/CountScan"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "label"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets/disk-stocktakes/{id}/scans/{childID}/discard": {
+      "post": {
+        "summary": "撤回本盘点单的误扫",
+        "x-button-permission": "assets:components:count",
+        "x-required-api-permission": "api:POST:/api/v1/assets/disk-stocktakes/:id/scans/:childID/discard",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "childID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/CountScan"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets/disk-stocktakes/{id}/finish": {
+      "post": {
+        "summary": "冻结期间流水与待复核差异",
+        "x-button-permission": "assets:components:count",
+        "x-required-api-permission": "api:POST:/api/v1/assets/disk-stocktakes/:id/finish",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/DiskStocktake"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets/disk-stocktakes/{id}/review": {
+      "post": {
+        "summary": "确认指定版本的复核结果",
+        "x-button-permission": "assets:components:count-review",
+        "x-required-api-permission": "api:POST:/api/v1/assets/disk-stocktakes/:id/review",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/DiskStocktake"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expected_version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "expected_version"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets/disk-stocktakes/{id}/reopen": {
+      "post": {
+        "summary": "将待复核盘点退回扫码",
+        "x-button-permission": "assets:components:count-review",
+        "x-required-api-permission": "api:POST:/api/v1/assets/disk-stocktakes/:id/reopen",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/DiskStocktake"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expected_version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "expected_version"
+                ]
+              }
+            }
+          }
+        }
       }
     }
   }
