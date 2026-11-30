@@ -592,6 +592,11 @@ type QuickProgressRepository interface {
 }
 
 type WarrantyRepair struct {
+	PromisedDate *AssetDate `gorm:"type:date" json:"promised_date"`
+	FollowerID   *uuid.UUID `json:"follower_id"`
+	ContactNote  string     `json:"contact_note"`
+	ContactedAt  *time.Time `json:"contacted_at"`
+	ReceivedAt   *time.Time `json:"received_at"`
 	AssetRecord
 	OrderID           uuid.UUID  `json:"order_id"`
 	DeviceID          uuid.UUID  `json:"device_id"`
@@ -606,6 +611,8 @@ type WarrantyRepair struct {
 }
 
 type WarrantyRepairRow struct {
+	FollowerName string `json:"follower_name"`
+	Overdue      bool   `json:"overdue"`
 	WarrantyRepair
 	OrderNumber    string `json:"order_number"`
 	FailedLabel    string `json:"failed_label"`
@@ -618,6 +625,8 @@ type WarrantyRepairReader interface {
 }
 
 type ReceivingRepositories struct {
+	RepairSummaries      AssetRepository[RepairReportSummary]
+	RepairDetails        AssetRepository[RepairReportDetail]
 	StockPolicies        AssetRepository[DiskStockPolicy]
 	StockBalances        AssetRepository[DiskStockBalance]
 	RepairReader         WarrantyRepairReader

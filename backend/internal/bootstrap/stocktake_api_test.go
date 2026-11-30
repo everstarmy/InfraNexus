@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"net/url"
 	"testing"
 	"time"
 
@@ -108,7 +109,21 @@ func TestDiskStocktakeWithRepairMovements(t *testing.T) {
 	checkStock(1, 1, 0)
 	replace(parts[3].ID, parts[1].ID, "vendor")
 	checkStock(0, 2, 1)
+	followPath := "/assets/warranty-replenishments/" + take.OpeningDebt.Data()[0].ID.String() + "/follow"
+	followInput := map[string]any{"expected_version": 1, "promised_date": "2001-01-01", "note": "厂商确认交货日期"}
+	expectCode(t, receivingRequest(t, f.app, "POST", followPath, f.approver, uuid.NewString(), followInput), 403, response.CodePermissionDenied)
+	followKey := uuid.NewString()
+	for range 2 {
+		expectCode(t, receivingRequest(t, f.app, "POST", followPath, f.token, followKey, followInput), 200, response.CodeSuccess)
+	}
+	queue := receivingOK[response.PageData[domain.WarrantyRepairRow]](t, f.app, "GET", "/assets/warranty-replenishments", f.token, nil)
+	followed := queue.Items[0]
+	if !followed.Overdue || followed.ContactedAt == nil || followed.FollowerName == "" || followed.Version != 2 || followed.ContactNote != "厂商确认交货日期" || queue.Items[1].PromisedDate != nil {
+		t.Fatalf("invalid follow-up: %+v", queue)
+	}
+	expectCode(t, receivingRequest(t, f.app, "POST", followPath, f.token, uuid.NewString(), followInput), 409, response.CodeResourceConflict)
 	receivingOK[domain.WarrantyRepair](t, f.app, "POST", "/assets/devices/"+device.String()+"/repairs/"+take.OpeningDebt.Data()[0].ID.String()+"/receive", f.token, map[string]string{"serial": "COUNT-REPLENISH"})
+	expectCode(t, receivingRequest(t, f.app, "POST", followPath, f.token, uuid.NewString(), followInput), 409, response.CodeResourceConflict)
 	checkStock(1, 1, 0)
 	expectCode(t, receivingRequest(t, f.app, "PUT", policies+"/"+policy.ID.String(), f.token, uuid.NewString(), map[string]any{"expected_version": policy.Version - 1, "minimum": 3}), 409, response.CodeResourceConflict)
 	if scan("count-replenish").Status != "present" {
@@ -208,4 +223,55 @@ func TestDiskStocktakeWithRepairMovements(t *testing.T) {
 	if place.Kind != "installed" || place.CustodyLocationID != nil {
 		t.Fatal("stocktake overwrote installed disk")
 	}
+
+	change([]domain.WorkPartChange{{Operation: "remove", PartID: parts[0].ID, Repair: &domain.RepairPlan{Source: "vendor", Vendor: "测试厂商", Fault: "直接换盘", Disposition: "vendor", Serial: "MONTHLY-DIRECT"}}}, nil)
+	// Month boundary in Shanghai and a receipt in the following month.
+	if err := f.container.DB.Exec("UPDATE ast_warranty_repair SET created_at='2025-01-31T16:00:00Z', received_at=CASE WHEN received_id IS NOT NULL THEN TIMESTAMPTZ '2025-03-01T16:00:00Z' END").Error; err != nil {
+		t.Fatal(err)
+	}
+	const monthly = "/assets/disk-repair-report"
+	groups := receivingOK[response.PageData[domain.RepairReportSummary]](t, f.app, "GET", monthly+"?month=2025-02", f.token, nil)
+	if len(groups.Items) != 2 {
+		t.Fatalf("unexpected monthly groups: %+v", groups)
+	}
+	for _, group := range groups.Items {
+		if group.WarehouseKey == "direct" {
+			if group.Failures != 1 || group.Advances != 0 || group.AverageHours != nil {
+				t.Fatalf("unexpected direct group: %+v", group)
+			}
+		} else if group.WarehouseKey != f.warehouse.ID.String() || group.Failures != 2 || group.Advances != 2 || group.ReplenishedCount != 1 || group.AverageHours == nil || *group.AverageHours != 696 {
+			t.Fatalf("unexpected stock group: %+v", group)
+		}
+		query := url.Values{"month": {"2025-02"}, "part_model_id": {group.ModelID.String()}, "vendor": {group.Vendor}, "warehouse_id": {group.WarehouseKey}}
+		details := receivingOK[response.PageData[domain.RepairReportDetail]](t, f.app, "GET", monthly+"/details?"+query.Encode(), f.token, nil)
+		if details.Total != group.Failures || details.Items[0].OrderNumber == "" || details.Items[0].OrderID == uuid.Nil {
+			t.Fatalf("untraceable group: %+v", details)
+		}
+	}
+	jan := receivingOK[response.PageData[domain.RepairReportSummary]](t, f.app, "GET", monthly+"?month=2025-01", f.token, nil)
+	if jan.Total != 0 {
+		t.Fatal("repair counted before Shanghai month boundary")
+	}
+
+	t.Run("upgrade repair rows from v28", func(t *testing.T) {
+		tx := f.container.DB.WithContext(t.Context()).Begin()
+		if tx.Error != nil {
+			t.Fatal(tx.Error)
+		}
+		defer tx.Rollback()
+		// Recreate the v28 shape while preserving the actual repair and movement rows.
+		if err := tx.Exec(`DROP VIEW disk_repair_report_summary, disk_repair_report_detail;
+   ALTER TABLE ast_warranty_repair DROP COLUMN received_at, DROP COLUMN contacted_at,
+    DROP COLUMN contact_note, DROP COLUMN follower_id, DROP COLUMN promised_date`).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := migrateRepairTracking(tx); err != nil {
+			t.Fatal(err)
+		}
+		var matched int64
+		if err := tx.Raw(`SELECT count(*) FROM ast_warranty_repair w JOIN part_movement_event e ON e.part_item_id=w.received_id
+   WHERE e.event_type='warranty_replenish' AND w.received_at=e.recorded_at`).Scan(&matched).Error; err != nil || matched != 1 {
+			t.Fatalf("historical receipt: count=%d err=%v", matched, err)
+		}
+	})
 }

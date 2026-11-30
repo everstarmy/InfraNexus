@@ -15,6 +15,13 @@ it("shows the oldest advance and clears both warehouse views after receipt", asy
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
   const advance: WarrantyRepairListItem = {
     id: "repair",
+    version: 1,
+    promised_date: null,
+    contact_note: "",
+    contacted_at: null,
+    received_at: null,
+    follower_name: "",
+    overdue: false,
     device_id: "device",
     order_id: "order",
     order_number: "WO-42",
@@ -50,6 +57,22 @@ it("shows the oldest advance and clears both warehouse views after receipt", asy
   vi.spyOn(diskStockPolicies, "list").mockImplementation(async () =>
     envelope({ page: 1, page_size: 3, total: items.length, items: items.length ? [balance] : [] }),
   )
+  const follow = vi
+    .spyOn(assetsService, "followRepair")
+    .mockImplementation(async (_id, _v, date, note) => {
+      items = [
+        {
+          ...advance,
+          version: 2,
+          promised_date: date,
+          contact_note: note,
+          contacted_at: "2026-11-27T00:00:00Z",
+          follower_name: "库管甲",
+          overdue: true,
+        },
+      ]
+      return envelope(items[0])
+    })
   const receive = vi.spyOn(assetsService, "receiveRepair").mockImplementation(async () => {
     items = []
     return envelope({ ...advance, received_id: "replacement" })
@@ -85,6 +108,30 @@ it("shows the oldest advance and clears both warehouse views after receipt", asy
     )
     expect(container.textContent).toContain("可用 1 / 最低 2 · 缺 1 块 · 待补 1 块")
     expect(container.querySelector('a[href="/assets/components?stockPolicies=low"]')).not.toBeNull()
+    const button = (title: string) =>
+      Array.from(container.querySelectorAll("button")).find((b) => b.textContent === title)!
+    await act(async () => button("登记跟进").click())
+    const fields = container.querySelector("fieldset")!.querySelectorAll("input")
+    await act(async () => {
+      for (const [i, value] of ["2026-11-26", "已向厂商确认"].entries()) {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+          fields[i],
+          value,
+        )
+        fields[i].dispatchEvent(new Event("input", { bubbles: true }))
+        fields[i].dispatchEvent(new Event("change", { bubbles: true }))
+      }
+    })
+    await act(async () => button("保存跟进").click())
+    await until(() => Boolean(container.textContent?.includes("库管甲")))
+    expect(follow).toHaveBeenCalledWith(
+      "repair",
+      1,
+      "2026-11-26",
+      "已向厂商确认",
+      expect.any(String),
+    )
+    expect(container.textContent).toContain("已逾期")
     const input = container.querySelector("input")!
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(

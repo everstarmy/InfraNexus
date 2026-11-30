@@ -146,6 +146,7 @@ func receiveWarrantyPart(ctx context.Context, r domain.ReceivingRepositories, c 
 	if err = r.PartMovements.Create(ctx, &domain.PartMovement{PartItemID: part.ID, ActionID: action.ID, EventType: "warranty_replenish", ToCustodyLocationID: row.RestockLocationID, EffectiveAt: &now, RecordedAt: now}); err != nil {
 		return nil, err
 	}
+	row.ReceivedAt = &now
 	row.ReceivedID = &part.ID
 	row.Version++
 	return row, r.Repairs.Save(ctx, row)

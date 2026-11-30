@@ -92,6 +92,12 @@ func (s *receivingService) asset(ctx context.Context, r domain.ReceivingReposito
 		}
 		return r.RepairReader.List(ctx, &c.ID, q)
 	}
+	if strings.HasPrefix(op, "repair-report.") {
+		return repairReport(ctx, r, c)
+	}
+	if op == "replenishments.follow" {
+		return followWarrantyRepair(ctx, r, c)
+	}
 	if op == "repairs.receive" {
 		return receiveWarrantyPart(ctx, r, c)
 	}

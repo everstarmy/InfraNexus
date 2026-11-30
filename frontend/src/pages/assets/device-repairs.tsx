@@ -4,12 +4,79 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { formatDateTime } from "@/lib/format"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { assetsService, type WarrantyRepair } from "@/services/assets"
+import { assetsService, type WarrantyRepair, type WarrantyRepairListItem } from "@/services/assets"
 import { createIdempotencyKey } from "@/services/receiving-metadata"
 import { useAuth } from "@/stores/auth-context"
 import { queryKeys } from "@/lib/query-keys"
 import { mountQueries } from "@/pages/work-orders/mount-query"
 import { getErrorMessage } from "@/lib/api-error"
+
+function FollowRepair({ repair }: { repair: WarrantyRepairListItem }) {
+  const [draft, setDraft] = useState<{
+    date: string
+    note: string
+    version: number
+    key: string
+  } | null>(null)
+  const client = useQueryClient()
+  const follow = useMutation({
+    mutationFn: (input: NonNullable<typeof draft>) =>
+      assetsService.followRepair(
+        repair.id,
+        input.version,
+        input.date || null,
+        input.note.trim(),
+        input.key,
+      ),
+    onSuccess: async () => {
+      setDraft(null)
+      await client.invalidateQueries({ queryKey: ["device-repairs"] })
+    },
+    onError: () => client.invalidateQueries({ queryKey: ["device-repairs"] }),
+  })
+  if (!draft)
+    return (
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => {
+          follow.reset()
+          setDraft({
+            date: repair.promised_date ?? "",
+            note: "",
+            version: repair.version,
+            key: createIdempotencyKey("follow"),
+          })
+        }}
+      >
+        登记跟进
+      </Button>
+    )
+  function edit(field: "date" | "note", value: string) {
+    setDraft((d) => (d ? { ...d, [field]: value, key: createIdempotencyKey("follow") } : d))
+  }
+  return (
+    <fieldset disabled={follow.isPending} className="space-y-2">
+      <label>
+        厂商承诺到货日（未承诺可留空）
+        <Input type="date" value={draft.date} onChange={(e) => edit("date", e.target.value)} />
+      </label>
+      <label>
+        本次联系记录
+        <Input maxLength={1024} value={draft.note} onChange={(e) => edit("note", e.target.value)} />
+      </label>
+      <div className="flex gap-2">
+        <Button size="sm" disabled={!draft.note.trim()} onClick={() => follow.mutate(draft)}>
+          保存跟进
+        </Button>
+        <Button size="sm" variant="outline" onClick={() => setDraft(null)}>
+          取消
+        </Button>
+      </div>
+      {follow.isError && <p role="alert">{getErrorMessage(follow.error)}</p>}
+    </fieldset>
+  )
+}
 
 function Replenishment({ repair }: { repair: WarrantyRepair }) {
   const [serial, setSerial] = useState("")
@@ -21,6 +88,7 @@ function Replenishment({ repair }: { repair: WarrantyRepair }) {
       Promise.all([
         client.invalidateQueries({ queryKey: ["device-repairs"] }),
         client.invalidateQueries({ queryKey: ["disk-stock-policies"] }),
+        client.invalidateQueries({ queryKey: ["disk-repair-report"] }),
         client.invalidateQueries({ queryKey: queryKeys.assetComponentsAll }),
         client.invalidateQueries({
           queryKey: mountQueries.options("part-catalog", repair.device_id),
@@ -160,6 +228,25 @@ export function DeviceRepairs({ device }: { device?: string }) {
               </>
             )}
           </div>
+          {r.supply === "stock" && (
+            <div className="space-y-1">
+              {!r.received_id && (
+                <p>
+                  {r.promised_date
+                    ? `${r.overdue ? "已逾期" : "承诺到货"} · ${r.promised_date}`
+                    : "厂商尚未承诺到货日期"}
+                </p>
+              )}
+              {r.contacted_at && (
+                <p>
+                  最近联系 · {r.follower_name} · {formatDateTime(r.contacted_at)} · {r.contact_note}
+                </p>
+              )}
+              {!r.received_id && can("assets:components:follow-warranty") && (
+                <FollowRepair repair={r} />
+              )}
+            </div>
+          )}
           {r.supply === "stock" && !r.received_id && can("assets:components:receive-warranty") && (
             <Replenishment repair={r} />
           )}

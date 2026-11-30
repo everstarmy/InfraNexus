@@ -20,6 +20,7 @@ import { useDebouncedValue } from "@/hooks/use-debounced-value"
 import { formatDateTime } from "@/lib/format"
 import { queryKeys } from "@/lib/query-keys"
 import { assetsService, type AssetPartDetailDTO } from "@/services/assets"
+import { DiskRepairReport } from "./disk-repair-report"
 import { DiskStockPolicies } from "./disk-stock-policies"
 import { DeviceRepairs } from "./device-repairs"
 import { Button } from "@/components/ui/button"
@@ -49,6 +50,7 @@ export default function ComponentAssetsPage() {
       return next
     }, {replace: true})
   }
+  const [reportOpen,setReportOpen]=useState(false)
   const showReplenishments = searchParams.get("replenishments") === "1"
   function setShowReplenishments(open: boolean) {
     setSearchParams(previous => {
@@ -237,6 +239,7 @@ export default function ComponentAssetsPage() {
         description="按型号、位置、来源设备/当前安装设备及序列号待补状态查询逐件组件，并支持缺失序列号补录。"
         actions={
           <div className="flex gap-2">
+            <Button variant="outline" onClick={()=>setReportOpen(true)}>硬盘维修月报</Button>
             <Button variant="outline" onClick={()=>showPolicies(true)}>硬盘安全库存</Button>
             <Button variant="outline" onClick={() => navigate("/assets/stocktakes")}>硬盘盘点</Button>
             <Button variant="outline" onClick={() => setShowReplenishments(true)}>待厂商补件</Button>
@@ -251,6 +254,7 @@ export default function ComponentAssetsPage() {
           {searchParams.has("stockPolicies") && <DiskStockPolicies initialLow={searchParams.get("stockPolicies")==="low"}/>}
         </DialogContent>
       </Dialog>
+      <Dialog open={reportOpen} onOpenChange={setReportOpen}><DialogContent className="max-h-[85svh] overflow-y-auto sm:max-w-5xl"><DialogTitle>硬盘故障与备件消耗月报</DialogTitle>{reportOpen && <DiskRepairReport/>}</DialogContent></Dialog>
       <Dialog open={showReplenishments} onOpenChange={setShowReplenishments}><DialogContent className="max-h-[85svh] overflow-y-auto"><DialogTitle>库房垫件追踪</DialogTitle>{showReplenishments && <DeviceRepairs />}</DialogContent></Dialog>
       <DataTableCard
         className="table-workspace-body"

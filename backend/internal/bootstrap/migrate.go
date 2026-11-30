@@ -56,6 +56,7 @@ var migrations = []migration{
 		return tx.Exec("ALTER TABLE ast_disk_count_scan ADD COLUMN misplacement jsonb").Error
 	}},
 	{version: "20261130_v28_disk_stock_policy", apply: migrateDiskStockPolicies},
+	{version: "20261130_v29_repair_tracking", apply: migrateRepairTracking},
 }
 
 var legacyIndexes = []legacyIndex{

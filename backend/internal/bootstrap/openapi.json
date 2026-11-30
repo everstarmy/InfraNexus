@@ -8531,6 +8531,32 @@
           },
           "disposition": {
             "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "promised_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "contact_note": {
+            "type": "string"
+          },
+          "contacted_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "follower_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
           }
         }
       },
@@ -8553,6 +8579,12 @@
                 "type": "string"
               },
               "failed_label": {
+                "type": "string"
+              },
+              "overdue": {
+                "type": "boolean"
+              },
+              "follower_name": {
                 "type": "string"
               }
             }
@@ -8908,6 +8940,145 @@
               "low"
             ]
           }
+        ]
+      },
+      "RepairReportSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "month": {
+            "type": "string"
+          },
+          "model_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "model_name": {
+            "type": "string"
+          },
+          "part_no": {
+            "type": "string"
+          },
+          "warehouse_key": {
+            "type": "string"
+          },
+          "warehouse_name": {
+            "type": "string"
+          },
+          "vendor": {
+            "type": "string"
+          },
+          "failures": {
+            "type": "integer"
+          },
+          "advances": {
+            "type": "integer"
+          },
+          "replenished_count": {
+            "type": "integer"
+          },
+          "average_hours": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "month",
+          "model_id",
+          "model_name",
+          "part_no",
+          "warehouse_key",
+          "warehouse_name",
+          "vendor",
+          "failures",
+          "advances",
+          "replenished_count",
+          "average_hours"
+        ]
+      },
+      "RepairReportDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "month": {
+            "type": "string"
+          },
+          "model_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "model_name": {
+            "type": "string"
+          },
+          "part_no": {
+            "type": "string"
+          },
+          "warehouse_key": {
+            "type": "string"
+          },
+          "warehouse_name": {
+            "type": "string"
+          },
+          "vendor": {
+            "type": "string"
+          },
+          "order_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "order_number": {
+            "type": "string"
+          },
+          "failed_label": {
+            "type": "string"
+          },
+          "supply": {
+            "type": "string",
+            "enum": [
+              "stock",
+              "vendor"
+            ]
+          },
+          "replenished": {
+            "type": "boolean"
+          },
+          "hours": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "month",
+          "model_id",
+          "model_name",
+          "part_no",
+          "warehouse_key",
+          "warehouse_name",
+          "vendor",
+          "order_id",
+          "order_number",
+          "failed_label",
+          "supply",
+          "replenished",
+          "hours"
         ]
       }
     },
@@ -43504,6 +43675,264 @@
                 "required": [
                   "minimum",
                   "expected_version"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets/disk-repair-report": {
+      "get": {
+        "summary": "按维修验收月份汇总硬盘故障和补件",
+        "x-button-permission": "assets:components:read",
+        "x-required-api-permission": "api:GET:/api/v1/assets/disk-repair-report",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "北京时间 YYYY-MM"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/RepairReportSummary"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "page": {
+                          "type": "integer"
+                        },
+                        "page_size": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets/disk-repair-report/details": {
+      "get": {
+        "summary": "查看所选月报分组的维修工单明细",
+        "x-button-permission": "assets:components:read",
+        "x-required-api-permission": "api:GET:/api/v1/assets/disk-repair-report/details",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "北京时间 YYYY-MM"
+          },
+          {
+            "in": "query",
+            "name": "part_model_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "型号 UUID"
+          },
+          {
+            "in": "query",
+            "name": "warehouse_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "领料库房 UUID 或 direct"
+          },
+          {
+            "in": "query",
+            "name": "vendor",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "汇总行中的厂商名称"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/RepairReportDetail"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "page": {
+                          "type": "integer"
+                        },
+                        "page_size": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets/warranty-replenishments/{id}/follow": {
+      "post": {
+        "summary": "登记待补件最近联系及厂商承诺到货日",
+        "x-button-permission": "assets:components:follow-warranty",
+        "x-required-api-permission": "api:POST:/api/v1/assets/warranty-replenishments/:id/follow",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/WarrantyRepair"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expected_version": {
+                    "type": "integer"
+                  },
+                  "promised_date": {
+                    "type": "string",
+                    "format": "date",
+                    "nullable": true
+                  },
+                  "note": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024
+                  }
+                },
+                "required": [
+                  "expected_version",
+                  "note"
                 ]
               }
             }

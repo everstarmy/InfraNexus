@@ -34,7 +34,8 @@ func (r warrantyRepairReader) List(ctx context.Context, device *uuid.UUID, query
 	}
 	err := rows.Joins("JOIN ast_ticket t ON t.id=w.order_id").
 		Joins("JOIN part_item f ON f.id=w.failed_id JOIN part_item i ON i.id=w.installed_id").
-		Select(`w.*, t.number AS order_number,
+		Joins("LEFT JOIN users u ON u.id=w.follower_id").
+		Select(`w.*, coalesce(nullif(u.nickname,''),u.username,'') AS follower_name, coalesce(w.received_id IS NULL AND w.promised_date < (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Shanghai')::date,false) AS overdue, t.number AS order_number,
     COALESCE(f.serial_number,f.internal_code) AS failed_label,
     COALESCE(i.serial_number,i.internal_code) AS installed_label,
     CASE WHEN w.supply='stock' AND w.received_id IS NULL THEN

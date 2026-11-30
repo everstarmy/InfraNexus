@@ -53,6 +53,8 @@ func (u *receivingUnitOfWork) Write(ctx context.Context, key string, fn func(dom
 }
 func receivingRepositories(db *gorm.DB) domain.ReceivingRepositories {
 	return domain.ReceivingRepositories{
+		RepairSummaries:      newAssetRepository[domain.RepairReportSummary](db, "disk_repair_report_summary"),
+		RepairDetails:        newAssetRepository[domain.RepairReportDetail](db, "disk_repair_report_detail"),
 		StockPolicies:        newAssetRepository[domain.DiskStockPolicy](db, "part_stock_policy"),
 		StockBalances:        newAssetRepository[domain.DiskStockBalance](db, "part_stock_policy_balance"),
 		RepairReader:         warrantyRepairReader{db},
