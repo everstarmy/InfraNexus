@@ -20,6 +20,7 @@ function Replenishment({ repair }: { repair: WarrantyRepair }) {
     onSuccess: () =>
       Promise.all([
         client.invalidateQueries({ queryKey: ["device-repairs"] }),
+        client.invalidateQueries({ queryKey: ["disk-stock-policies"] }),
         client.invalidateQueries({ queryKey: queryKeys.assetComponentsAll }),
         client.invalidateQueries({
           queryKey: mountQueries.options("part-catalog", repair.device_id),

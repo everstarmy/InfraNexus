@@ -39,11 +39,43 @@ func TestDiskStocktakeWithRepairMovements(t *testing.T) {
 		f.transition(t, order, "accept", f.acceptor, domain.WorkOrderCommand{})
 	}
 	change([]domain.WorkPartChange{{PartID: parts[0].ID, Operation: "remove"}, {PartID: parts[1].ID, Operation: "remove"}}, loc)
+	const policies = "/assets/disk-stock-policies"
+	var revision domain.CatalogRevision
+	if err := f.container.DB.Table("part_model_revision").First(&revision, "id=?", f.partRev).Error; err != nil {
+		t.Fatal(err)
+	}
+	input := map[string]any{"model_id": revision.ModelID, "location": loc, "minimum": 2}
+	policy := receivingOK[domain.DiskStockPolicy](t, f.app, "POST", policies, f.token, input)
+	expectCode(t, receivingRequest(t, f.app, "POST", policies, f.token, uuid.NewString(), input), 409, response.CodeResourceConflict)
+	expectCode(t, receivingRequest(t, f.app, "POST", policies, f.approver, uuid.NewString(), input), 403, response.CodePermissionDenied)
+	checkStock := func(available, debt, short int64) {
+		t.Helper()
+		all := receivingOK[response.PageData[domain.DiskStockBalance]](t, f.app, "GET", policies, f.token, nil)
+		if len(all.Items) != 1 {
+			t.Fatalf("missing stock policy: %+v", all)
+		}
+		row := all.Items[0]
+		if row.Available != available || row.Outstanding != debt || row.Shortage != short || row.LocationName == "" {
+			t.Fatalf("unexpected stock balance: %+v", row)
+		}
+		low := receivingOK[response.PageData[domain.DiskStockBalance]](t, f.app, "GET", policies+"?state=low", f.token, nil)
+		if (low.Total == 1) != (short > 0) {
+			t.Fatalf("unexpected alert count %d", low.Total)
+		}
+	}
+	checkStock(2, 0, 0)
+	hold := receivingOK[domain.MountOrder](t, f.app, "POST", "/work-orders", f.token, domain.WorkOrderCommand{Title: "安全库存预占", Tasks: []domain.WorkOrderTaskInput{{Title: "预占硬盘", TaskType: domain.TaskDeviceConfiguration, StageOrder: 1, Sequence: 1, Payload: domain.ConfigurationTaskPayload{Items: []domain.ConfigurationTarget{{DeviceID: device, Parts: []domain.WorkPartChange{{PartID: parts[0].ID, Operation: "install"}}}}}}}})
+	hold = f.transition(t, hold, "submit", f.token, domain.WorkOrderCommand{})
+	hold = f.transition(t, hold, "approve", f.approver, domain.WorkOrderCommand{})
+	checkStock(1, 0, 1)
+	f.transition(t, hold, "cancel", f.token, domain.WorkOrderCommand{Reason: "释放试验预占"})
+	checkStock(2, 0, 0)
 	replace := func(failed, stock uuid.UUID, disposition string) {
 		t.Helper()
 		change([]domain.WorkPartChange{{PartID: failed, Operation: "remove", Repair: &domain.RepairPlan{Source: "stock", Vendor: "测试厂商", Fault: "硬盘异常", Disposition: disposition, StockPartID: &stock}}, {PartID: stock, Operation: "install"}}, loc)
 	}
 	replace(parts[2].ID, parts[0].ID, "quarantined")
+	checkStock(1, 1, 1)
 	const root = "/assets/disk-stocktakes"
 	take := receivingOK[domain.Stocktake](t, f.app, "POST", root, f.token, domain.AssetLocation{WarehouseID: f.warehouse.ID})
 	if len(take.OpeningDebt.Data()) != 1 || len(take.Snapshot.Data()) != 2 {
@@ -72,8 +104,13 @@ func TestDiskStocktakeWithRepairMovements(t *testing.T) {
 	if scanned.Status != "present" || scan(parts[2].InternalCode).ID != scanned.ID {
 		t.Fatal("quarantined disk scan or duplicate tracking failed")
 	}
+	policy = receivingOK[domain.DiskStockPolicy](t, f.app, "PUT", policies+"/"+policy.ID.String(), f.token, map[string]any{"expected_version": policy.Version, "minimum": 1})
+	checkStock(1, 1, 0)
 	replace(parts[3].ID, parts[1].ID, "vendor")
+	checkStock(0, 2, 1)
 	receivingOK[domain.WarrantyRepair](t, f.app, "POST", "/assets/devices/"+device.String()+"/repairs/"+take.OpeningDebt.Data()[0].ID.String()+"/receive", f.token, map[string]string{"serial": "COUNT-REPLENISH"})
+	checkStock(1, 1, 0)
+	expectCode(t, receivingRequest(t, f.app, "PUT", policies+"/"+policy.ID.String(), f.token, uuid.NewString(), map[string]any{"expected_version": policy.Version - 1, "minimum": 3}), 409, response.CodeResourceConflict)
 	if scan("count-replenish").Status != "present" {
 		t.Fatal("new disk not matched")
 	}
@@ -150,6 +187,14 @@ func TestDiskStocktakeWithRepairMovements(t *testing.T) {
 		t.Fatalf("invalid corrected placement or movement: %+v", final)
 	}
 
+	// A quarantined disk moved into the adjacent bin cannot cover its shortage.
+	adjacent := *loc
+	adjacent.BinID = &other.ID
+	receivingOK[domain.DiskStockPolicy](t, f.app, "POST", policies, f.token, map[string]any{"model_id": revision.ModelID, "location": adjacent, "minimum": 1})
+	alerts := receivingOK[response.PageData[domain.DiskStockBalance]](t, f.app, "GET", policies+"?state=low", f.token, nil)
+	if len(alerts.Items) != 1 || alerts.Items[0].ID == policy.ID || alerts.Items[0].Available != 0 || alerts.Items[0].Outstanding != 0 {
+		t.Fatalf("unexpected adjacent bin alert: %+v", alerts)
+	}
 	change([]domain.WorkPartChange{{PartID: parts[0].ID, Operation: "remove"}}, loc)
 	during := newCount()
 	receivingOK[domain.CountScan](t, f.app, "POST", root+"/"+during.ID.String()+"/scans", f.token, map[string]string{"label": parts[0].InternalCode})

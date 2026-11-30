@@ -25,6 +25,7 @@ import { formatCompact, formatDateTime, formatPercent, formatRelative } from "@/
 import { queryKeys } from "@/lib/query-keys"
 import { cn } from "@/lib/utils"
 import { dashboardService, type DashboardOverview } from "@/services/dashboard"
+import { DiskShortageReminder } from "@/pages/assets/disk-stock-policies"
 import { WarehouseReminder } from "@/pages/assets/device-repairs"
 import { SyncStatusBadge } from "@/pages/ldap/components/sync-status"
 import { useAuth } from "@/stores/auth-context"
@@ -168,7 +169,7 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {can("assets:components:read") && <WarehouseReminder />}
+      {can("assets:components:read") && <><DiskShortageReminder /><WarehouseReminder /></>}
       {query.isError && data && !overviewForbidden && (
         <QueryErrorState error={query.error} label="工作台数据" onRetry={() => void query.refetch()} retrying={query.isFetching} />
       )}

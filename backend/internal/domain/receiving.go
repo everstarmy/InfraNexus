@@ -618,6 +618,8 @@ type WarrantyRepairReader interface {
 }
 
 type ReceivingRepositories struct {
+	StockPolicies        AssetRepository[DiskStockPolicy]
+	StockBalances        AssetRepository[DiskStockBalance]
 	RepairReader         WarrantyRepairReader
 	Counts               AssetRepository[Stocktake]
 	CountScans           AssetRepository[CountScan]

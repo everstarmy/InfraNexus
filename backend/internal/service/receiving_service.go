@@ -251,6 +251,8 @@ func (s *receivingService) Execute(ctx context.Context, c domain.ReceivingCall) 
 }
 func (s *receivingService) dispatch(ctx context.Context, r domain.ReceivingRepositories, c domain.ReceivingCall) (any, error) {
 	switch {
+	case strings.HasPrefix(c.Operation, "stock-policy."):
+		return diskStockPolicy(ctx, r, c)
 	case strings.HasPrefix(c.Operation, "stocktake."):
 		return stocktakeCommand(ctx, r, c)
 	case strings.HasPrefix(c.Operation, "quick."):

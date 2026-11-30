@@ -20,6 +20,7 @@ import { useDebouncedValue } from "@/hooks/use-debounced-value"
 import { formatDateTime } from "@/lib/format"
 import { queryKeys } from "@/lib/query-keys"
 import { assetsService, type AssetPartDetailDTO } from "@/services/assets"
+import { DiskStockPolicies } from "./disk-stock-policies"
 import { DeviceRepairs } from "./device-repairs"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
@@ -40,6 +41,14 @@ export default function ComponentAssetsPage() {
   const [search, setSearch] = useState("")
   const [partModelFilter, setPartModelFilter] = useState("all")
   const [warehouseFilter, setWarehouseFilter] = useState("all")
+  function showPolicies(open: boolean) {
+    setSearchParams(previous => {
+      const next = new URLSearchParams(previous)
+      if (open) next.set("stockPolicies", "all")
+      else next.delete("stockPolicies")
+      return next
+    }, {replace: true})
+  }
   const showReplenishments = searchParams.get("replenishments") === "1"
   function setShowReplenishments(open: boolean) {
     setSearchParams(previous => {
@@ -228,6 +237,7 @@ export default function ComponentAssetsPage() {
         description="按型号、位置、来源设备/当前安装设备及序列号待补状态查询逐件组件，并支持缺失序列号补录。"
         actions={
           <div className="flex gap-2">
+            <Button variant="outline" onClick={()=>showPolicies(true)}>硬盘安全库存</Button>
             <Button variant="outline" onClick={() => navigate("/assets/stocktakes")}>硬盘盘点</Button>
             <Button variant="outline" onClick={() => setShowReplenishments(true)}>待厂商补件</Button>
           </div>
@@ -235,6 +245,12 @@ export default function ComponentAssetsPage() {
         icon={Cpu}
       />
 
+      <Dialog open={searchParams.has("stockPolicies")} onOpenChange={showPolicies}>
+        <DialogContent className="max-h-[85svh] overflow-y-auto sm:max-w-4xl">
+          <DialogTitle>硬盘安全库存</DialogTitle>
+          {searchParams.has("stockPolicies") && <DiskStockPolicies initialLow={searchParams.get("stockPolicies")==="low"}/>}
+        </DialogContent>
+      </Dialog>
       <Dialog open={showReplenishments} onOpenChange={setShowReplenishments}><DialogContent className="max-h-[85svh] overflow-y-auto"><DialogTitle>库房垫件追踪</DialogTitle>{showReplenishments && <DeviceRepairs />}</DialogContent></Dialog>
       <DataTableCard
         className="table-workspace-body"

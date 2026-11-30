@@ -55,6 +55,7 @@ var migrations = []migration{
 	{version: "20261129_v27_disk_misplacement", apply: func(tx *gorm.DB) error {
 		return tx.Exec("ALTER TABLE ast_disk_count_scan ADD COLUMN misplacement jsonb").Error
 	}},
+	{version: "20261130_v28_disk_stock_policy", apply: migrateDiskStockPolicies},
 }
 
 var legacyIndexes = []legacyIndex{

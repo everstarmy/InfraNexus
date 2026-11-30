@@ -8835,6 +8835,80 @@
             }
           }
         }
+      },
+      "DiskStockPolicy": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "model_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "location_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "minimum": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "model_id",
+          "location_id",
+          "minimum"
+        ]
+      },
+      "DiskStockBalance": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/DiskStockPolicy"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "part_no": {
+                "type": "string"
+              },
+              "model_name": {
+                "type": "string"
+              },
+              "location_name": {
+                "type": "string"
+              },
+              "available": {
+                "type": "integer"
+              },
+              "outstanding": {
+                "type": "integer"
+              },
+              "shortage": {
+                "type": "integer"
+              },
+              "low": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "part_no",
+              "model_name",
+              "location_name",
+              "available",
+              "outstanding",
+              "shortage",
+              "low"
+            ]
+          }
+        ]
       }
     },
     "responses": {
@@ -43192,6 +43266,243 @@
                   }
                 },
                 "required": [
+                  "expected_version"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets/disk-stock-policies": {
+      "get": {
+        "summary": "查询硬盘安全库存和厂商待补数量",
+        "x-button-permission": "assets:components:read",
+        "x-required-api-permission": "api:GET:/api/v1/assets/disk-stock-policies",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "low"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/DiskStockBalance"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "page": {
+                          "type": "integer"
+                        },
+                        "page_size": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "设置料号及库位的安全库存",
+        "x-button-permission": "assets:components:stock-policy",
+        "x-required-api-permission": "api:POST:/api/v1/assets/disk-stock-policies",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/DiskStockPolicy"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "model_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "location": {
+                    "type": "object",
+                    "properties": {
+                      "warehouse_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "bin_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "required": [
+                      "warehouse_id",
+                      "bin_id"
+                    ]
+                  },
+                  "minimum": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  }
+                },
+                "required": [
+                  "model_id",
+                  "location",
+                  "minimum"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets/disk-stock-policies/{id}": {
+      "put": {
+        "summary": "调整最低可用数量，设为零可停用提醒",
+        "x-button-permission": "assets:components:stock-policy",
+        "x-required-api-permission": "api:PUT:/api/v1/assets/disk-stock-policies/:id",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/DiskStockPolicy"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "minimum": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "expected_version": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "minimum",
                   "expected_version"
                 ]
               }
