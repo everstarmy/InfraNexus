@@ -28,6 +28,12 @@ func deviceLedgerFilter(query *gorm.DB, f domain.AssetFilter) (*gorm.DB, bool, e
 		)`, f.Value, kind), true, nil
 	}
 	switch f.Field {
+	case "renewal_progress":
+		return query.Where("EXISTS (SELECT 1 FROM active_device_renewals a WHERE a.device_id=ast_device.id) = ?", f.Value), true, nil
+	case "renewal_bucket":
+		return query.Where("ast_device.id IN (SELECT device_id FROM device_warranty_renewal WHERE bucket=?)", f.Value), true, nil
+	case "renewal_group":
+		return query.Where("ast_device.id IN (SELECT device_id FROM device_warranty_renewal WHERE group_key=?)", f.Value), true, nil
 	case "purchase_batch_id":
 		return query.Where(`source_receipt_item_id IN (
 			SELECT i.id FROM ast_receipt_item i JOIN ast_receipt r ON r.id = i.receipt_id WHERE r.purchase_batch_id = ?
@@ -46,6 +52,8 @@ func deviceLedgerFilter(query *gorm.DB, f domain.AssetFilter) (*gorm.DB, bool, e
 			WHERE a.device_id = ast_device.id AND i.ip_integer = ? AND i.allocation_state = 'in_use'
 			 AND a.role IN ('primary_management', 'backup_management')
 		)`, f.Value), true, nil
+	case "warranty_contract_no":
+		return query.Where("ast_device.warranty_contract_no = ?", f.Value), true, nil
 	case "warranty_end_from":
 		return query.Where("warranty_end_date >= ?", f.Value), true, nil
 	case "warranty_end_to":

@@ -1,3 +1,4 @@
+import { warrantyLabel } from "@/lib/procurement"
 import {
   ArrowRight,
   Check,
@@ -380,11 +381,8 @@ export function summarizeTargetChange({
     }
     case "device.warranty": {
       const p = task.payload as unknown as WarrantyTaskPayload
-      const oldW =
-        dev?.warranty?.months !== undefined
-          ? `${dev.warranty.months} 个月${dev.warranty.provider ? ` (${dev.warranty.provider})` : ""}`
-          : "未登记维保"
-      const newW = `${p.warranty?.months ?? "—"} 个月${p.warranty?.provider ? ` · ${p.warranty.provider}` : ""}`
+      const oldW = warrantyLabel(dev?.warranty)
+      const newW = warrantyLabel(p.warranty)
       return {
         beforeText: oldW,
         afterText: `更新为 ${newW}`,
@@ -703,9 +701,7 @@ export function TaskTargetDetails({
               <div className="flex min-w-0 flex-wrap items-center gap-2 text-foreground/90">
                 <ShieldCheck className="size-3.5 shrink-0 text-primary" />
                 <span className="break-words">
-                  维保变更为：<strong>{p.warranty?.months ?? "—"} 个月</strong>
-                  {p.warranty?.provider ? ` · 服务商：${p.warranty.provider}` : ""}
-                  {p.warranty?.start_date ? ` · 生效日：${p.warranty.start_date}` : ""}
+                  维保变更为：<strong>{warrantyLabel(p.warranty)}</strong>
                 </span>
                 {dev?.warranty?.months !== undefined && (
                   <span className="break-words text-muted-foreground">

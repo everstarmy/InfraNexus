@@ -57,12 +57,13 @@ type ManagementIPTaskPayload struct {
 }
 
 type RepairPlan struct {
-	Source      string     `json:"source"`
-	Vendor      string     `json:"vendor"`
-	Fault       string     `json:"fault"`
-	Disposition string     `json:"disposition"`
-	Serial      string     `json:"serial,omitempty"`
-	StockPartID *uuid.UUID `json:"stock_part_id,omitempty"`
+	Coverage    *RepairCoverage `json:"coverage,omitempty"`
+	Source      string          `json:"source"`
+	Vendor      string          `json:"vendor"`
+	Fault       string          `json:"fault"`
+	Disposition string          `json:"disposition"`
+	Serial      string          `json:"serial,omitempty"`
+	StockPartID *uuid.UUID      `json:"stock_part_id,omitempty"`
 }
 
 type WorkPartChange struct {
@@ -140,6 +141,8 @@ type CompatiblePartModelOption struct {
 }
 
 type WorkPartCatalog struct {
+	Coverage         *RepairCoverage             `json:"coverage,omitempty"`
+	Warranty         WarrantyTerms               `json:"warranty"`
 	DeviceID         uuid.UUID                   `json:"device_id"`
 	InstalledParts   []WorkPartOption            `json:"installed_parts"`
 	CompatibleModels []CompatiblePartModelOption `json:"compatible_models"`

@@ -170,7 +170,7 @@ export default function ComponentAssetDetailPage() {
                       )}
                     </>
                   ) : (
-                    <div className="text-muted-foreground">{part.placement.kind === "vendor" ? "故障件已交维保厂商" : part.placement.kind === "quarantined" ? "故障件已隔离留存" : "当前暂存库房（未安装在设备内）"}</div>
+                    <div className="text-muted-foreground">{part.placement.kind === "disposed" ? "已完成报废交接" : part.placement.kind === "vendor" ? "故障件已交维保厂商" : part.placement.kind === "quarantined" ? "故障件已隔离留存" : "当前暂存库房（未安装在设备内）"}</div>
                   )}
                 </div>
 

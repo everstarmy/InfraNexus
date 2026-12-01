@@ -118,7 +118,7 @@ it("支持按我的待办视图筛选工单并在表格中展示任务执行人�
   act(() => {
     root!.render(
       <QueryClientProvider client={client}>
-        <MemoryRouter>
+        <MemoryRouter initialEntries={["/work-orders?scope=expiring_reservations"]}>
           <MountOrdersPage />
         </MemoryRouter>
       </QueryClientProvider>,
@@ -126,6 +126,7 @@ it("支持按我的待办视图筛选工单并在表格中展示任务执行人�
   })
 
   await waitFor(() => container!.textContent?.includes("机房搬迁联合单") ?? false)
+  expect(listSpy.mock.calls[0]?.[0]?.scope).toBe("expiring_reservations")
   expect(container!.textContent).toContain("张三（含待认领）")
 
   await click(buttonByText("待我执行", container!))

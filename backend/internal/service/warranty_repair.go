@@ -2,11 +2,13 @@ package service
 
 import (
 	"context"
+	json "encoding/json/v2"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"gorm.io/datatypes"
 
 	"infranexus/internal/domain"
 )
@@ -78,7 +80,7 @@ func recordRepair(ctx context.Context, r domain.ReceivingRepositories, action *d
 	if err = r.AssetParts.Save(ctx, failed); err != nil {
 		return err
 	}
-	repair := domain.WarrantyRepair{OrderID: orderID, DeviceID: device, FailedID: ch.PartID, Supply: plan.Source, Disposition: plan.Disposition, Vendor: plan.Vendor, Fault: plan.Fault}
+	repair := domain.WarrantyRepair{Coverage: plan.Coverage, HandlingState: "open", OrderID: orderID, DeviceID: device, FailedID: ch.PartID, Supply: plan.Source, Disposition: plan.Disposition, Vendor: plan.Vendor, Fault: plan.Fault}
 	if plan.Source == "stock" {
 		stock, err := r.AssetParts.Get(ctx, *plan.StockPartID, true)
 		if err != nil {
@@ -131,7 +133,35 @@ func receiveWarrantyPart(ctx context.Context, r domain.ReceivingRepositories, c 
 	if err != nil {
 		return nil, err
 	}
-	part, err := createVendorPart(ctx, r, stock, row.OrderID, input.Serial)
+	var part *domain.AssetPart
+	var existing *domain.PartPlacement
+	if row.ReturnedPartID != nil {
+		returned, e := r.AssetParts.Get(ctx, *row.ReturnedPartID, true)
+		if e != nil {
+			return nil, e
+		}
+		if returned.NormalizedSN != nil && strings.EqualFold(strings.TrimSpace(input.Serial), *returned.NormalizedSN) {
+			if row.HandlingState != "returned" {
+				return nil, workOrderStateError("该返回件已进入处置流程")
+			}
+			existing, e = assetOnly(ctx, r.PartPlacements, "part_item_id", returned.ID)
+			if e != nil {
+				return nil, e
+			}
+			if existing.Kind != "quarantined" {
+				return nil, workOrderStateError("返回件不在隔离库位")
+			}
+			part = returned
+			part.QualityState = "usable"
+			part.Version++
+			if e = r.AssetParts.Save(ctx, part); e != nil {
+				return nil, e
+			}
+		}
+	}
+	if part == nil {
+		part, err = createVendorPart(ctx, r, stock, row.OrderID, input.Serial)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -139,15 +169,101 @@ func receiveWarrantyPart(ctx context.Context, r domain.ReceivingRepositories, c 
 	if err != nil {
 		return nil, err
 	}
-	if err = r.PartPlacements.Create(ctx, &domain.PartPlacement{PartItemID: part.ID, Kind: "stored", CustodyLocationID: row.RestockLocationID, LastActionID: action.ID}); err != nil {
+	var from *uuid.UUID
+	if existing == nil {
+		err = r.PartPlacements.Create(ctx, &domain.PartPlacement{PartItemID: part.ID, Kind: "stored", CustodyLocationID: row.RestockLocationID, LastActionID: action.ID})
+	} else {
+		from = existing.CustodyLocationID
+		existing.Kind = "stored"
+		existing.CustodyLocationID = row.RestockLocationID
+		existing.LastActionID = action.ID
+		existing.Version++
+		err = r.PartPlacements.Save(ctx, existing)
+	}
+	if err != nil {
 		return nil, err
 	}
 	now := time.Now().UTC()
-	if err = r.PartMovements.Create(ctx, &domain.PartMovement{PartItemID: part.ID, ActionID: action.ID, EventType: "warranty_replenish", ToCustodyLocationID: row.RestockLocationID, EffectiveAt: &now, RecordedAt: now}); err != nil {
+	if err = r.PartMovements.Create(ctx, &domain.PartMovement{PartItemID: part.ID, ActionID: action.ID, EventType: "warranty_replenish", FromCustodyLocationID: from, ToCustodyLocationID: row.RestockLocationID, EffectiveAt: &now, RecordedAt: now}); err != nil {
 		return nil, err
 	}
 	row.ReceivedAt = &now
 	row.ReceivedID = &part.ID
 	row.Version++
 	return row, r.Repairs.Save(ctx, row)
+}
+
+func (s *workOrderService) captureRepairCoverage(ctx context.Context, raw datatypes.JSON, now time.Time, existingTasks []domain.WorkOrderTask) (datatypes.JSON, error) {
+	p, _, err := marshalTaskPayload[domain.ConfigurationTaskPayload](raw)
+	if err != nil {
+		return nil, err
+	}
+	var ids []uuid.UUID
+	for _, item := range p.Items {
+		for _, ch := range item.Parts {
+			if ch.Repair != nil {
+				ids = append(ids, item.DeviceID)
+				break
+			}
+		}
+	}
+	if len(ids) == 0 {
+		return raw, nil
+	}
+	// A draft edit may replace task IDs. Match the original report by device and failed component.
+	previous := map[[2]uuid.UUID]*domain.RepairCoverage{}
+	for _, task := range existingTasks {
+		if task.TaskType != domain.TaskDeviceConfiguration {
+			continue
+		}
+		old, _, err := marshalTaskPayload[domain.ConfigurationTaskPayload](task.Payload)
+		if err != nil {
+			return nil, err
+		}
+		for _, item := range old.Items {
+			for _, ch := range item.Parts {
+				if ch.Repair != nil && ch.Repair.Coverage != nil {
+					previous[[2]uuid.UUID{item.DeviceID, ch.PartID}] = ch.Repair.Coverage
+				}
+			}
+		}
+	}
+	profiles, err := s.repo.DeviceProfiles(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	date := now.In(time.FixedZone("CST", 8*3600)).Format(time.DateOnly)
+	for _, item := range p.Items {
+		for _, ch := range item.Parts {
+			if ch.Repair == nil {
+				continue
+			}
+			if original := previous[[2]uuid.UUID{item.DeviceID, ch.PartID}]; original != nil {
+				ch.Repair.Coverage = original
+				continue
+			}
+			dev, ok := profiles[item.DeviceID]
+			if !ok {
+				return nil, domain.ErrManagedNotFound
+			}
+			w := dev.Warranty
+			ch.Repair.Coverage = coverageOn(w, date)
+		}
+	}
+	return json.Marshal(p)
+}
+
+func coverageOn(w domain.WarrantyTerms, date string) *domain.RepairCoverage {
+	status := "unknown"
+	if w.StartDate != nil && w.EndDate != nil {
+		switch {
+		case date < string(*w.StartDate):
+			status = "pending"
+		case date > string(*w.EndDate):
+			status = "expired"
+		default:
+			status = "active"
+		}
+	}
+	return &domain.RepairCoverage{Terms: w, CheckedOn: date, Status: status}
 }

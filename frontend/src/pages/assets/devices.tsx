@@ -1,3 +1,4 @@
+import { BulkContractLink } from "./bulk-contract-link"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
@@ -361,7 +362,9 @@ export default function DeviceAssetsPage() {
   const { can, user } = useAuth()
   const isMobile = useIsMobile()
   const listPath = pathname.replace(/\/$/, "")
-  const view = deviceAssetViews[listPath] ?? deviceAssetViews["/assets/devices"]
+  const equipmentPath = listPath.replace(/\/operations$/, "")
+  const isOperations = equipmentPath !== listPath
+  const view = deviceAssetViews[equipmentPath] ?? deviceAssetViews["/assets/devices"]
   const isCategoryView = Boolean(view.category)
   const isServer = view.category === "server"
   const pinColumns = !isCategoryView || !isMobile
@@ -388,11 +391,14 @@ export default function DeviceAssetsPage() {
   const canRead = can("assets:devices:read")
   const canHistory = can("assets:devices:history")
   const canPlan = isServer && canRead && can("work-orders:plan")
+  const canLink = canRead && can("assets:devices:link-contract")
+  const canSelect = canPlan || canLink
   const allowWorkOrderChanges = can("work-orders:change")
   const [initialUrlState] = useState(() => readDeviceUrlState(searchParams, isServer))
   const currentUrlString = searchParams.toString()
   const lastSyncedUrlRef = useRef(currentUrlString)
 
+  const [contractDevices, setContractDevices] = useState<AssetDeviceDTO[]>([])
   const [selectedDevices, setSelectedDevices] = useState<AssetDeviceDTO[]>([])
   const [serverFilters, setServerFilters] = useState<ServerFilters>(
     () => initialUrlState.serverFilters,
@@ -556,7 +562,7 @@ export default function DeviceAssetsPage() {
           next.push(item)
           continue
         }
-        if (!canSelectServerForWork(fresh)) {
+        if (!canLink && !canSelectServerForWork(fresh)) {
           changed = true
           continue
         }
@@ -565,7 +571,7 @@ export default function DeviceAssetsPage() {
       }
       return changed ? next : current
     })
-  }, [listQuery.data, listQuery.isPlaceholderData, pageDevices])
+  }, [listQuery.data, listQuery.isPlaceholderData, pageDevices, canLink])
   const selection: RowSelectionState = Object.fromEntries(
     selectedDevices.map(({ id }) => [id, true]),
   )
@@ -574,7 +580,7 @@ export default function DeviceAssetsPage() {
     const rows = new Map(selectedDevices.filter(({ id }) => next[id]).map((row) => [row.id, row]))
     for (const row of pageDevices) if (next[row.id]) rows.set(row.id, row)
     if (rows.size > mountOrderLimit) {
-      notify.info("单张工单最多选择 " + mountOrderLimit + " 台服务器")
+      notify.info("每批最多选择 " + mountOrderLimit + " 台设备")
       return
     }
     setSelectedDevices([...rows.values()])
@@ -645,7 +651,7 @@ export default function DeviceAssetsPage() {
 
   const columns = useMemo<ColumnDef<AssetDeviceDTO>[]>(
     () => [
-      ...(canPlan ? [serverSelectionColumn] : []),
+      ...(canSelect ? [serverSelectionColumn] : []),
       {
         accessorKey: "asset_code",
         header: "资产编码 / 序列号",
@@ -979,6 +985,7 @@ export default function DeviceAssetsPage() {
       allowWorkOrderChanges,
       canHistory,
       canPlan,
+      canSelect,
       canReadReceipt,
       DeviceIcon,
       isCategoryView,
@@ -994,11 +1001,13 @@ export default function DeviceAssetsPage() {
   return (
     <div className="table-workspace flex min-w-0 flex-col gap-2">
       <PageHeader
-        title={view.category ? view.title + "资产台账" : "设备资产台账"}
+        title={isOperations ? view.title + "批量操作" : view.category ? view.title + "资产台账" : "设备资产台账"}
+        actions={isOperations && <Link className="text-sm text-primary hover:underline" to={equipmentPath + locationSearch}>返回{view.title}专项页</Link>}
         description={view.description}
         icon={view.icon}
       />
 
+      {canLink && contractDevices.length > 0 && <BulkContractLink devices={contractDevices} close={()=>setContractDevices([])} onLinked={()=>setSelectedDevices([])} />}
       <DataTableCard
         className="table-workspace-body"
         title={
@@ -1006,7 +1015,7 @@ export default function DeviceAssetsPage() {
             title={view.tableTitle}
             count={listQuery.data?.data.total}
             trailing={
-              canPlan && selectedDevices.length === 0 ? "勾选服务器后可批量发起工单" : undefined
+              selectedDevices.length === 0 && canSelect ? (canLink ? "勾选设备后可批量关联合同" : "勾选服务器后可批量发起工单") : undefined
             }
           />
         }
@@ -1023,7 +1032,7 @@ export default function DeviceAssetsPage() {
           enableColumnResizing={isServer}
           stickyActionColumn={pinColumns}
           initialColumnPinning={{
-            start: canPlan ? ["select", "asset_code"] : ["asset_code"],
+            start: canSelect ? ["select", "asset_code"] : ["asset_code"],
             end: ["actions"],
           }}
           tablePreference={
@@ -1051,33 +1060,36 @@ export default function DeviceAssetsPage() {
           columns={columns}
           data={pageDevices}
           loading={listQuery.isLoading}
-          controlledSelection={canPlan ? { value: selection, onChange: selectDevices } : undefined}
-          canSelectRow={canPlan ? canSelectServerForWork : undefined}
-          rowSelectionDisabledReason={canPlan ? serverSelectionDisabledReason : undefined}
+          controlledSelection={canSelect ? { value: selection, onChange: selectDevices } : undefined}
+          canSelectRow={canPlan && !canLink ? canSelectServerForWork : undefined}
+          rowSelectionDisabledReason={canPlan && !canLink ? serverSelectionDisabledReason : undefined}
           selectionDisabled={listQuery.isPlaceholderData}
           selectionArea={
-            canPlan
+            canSelect
               ? {
                   count: selectedDevices.length,
                   currentPageCount: pageDevices.filter(({ id }) => selection[id]).length,
                   disabled: listQuery.isPlaceholderData,
                   placement: "toolbar",
-                  actionLabel: "发起工单",
+                  actionLabel: canLink ? "批量操作" : "发起工单",
                   unit: "台",
                   onClear: () => setSelectedDevices([]),
                   actions: (
-                    <ServerWorkActions
+                    <>
+                    {canLink && <Button size="sm" variant="outline" onClick={()=>setContractDevices([...selectedDevices])}>关联已有合同</Button>}
+                    {canPlan && selectedDevices.every(canSelectServerForWork) && <ServerWorkActions
                       devices={selectedDevices}
                       allowChanges={allowWorkOrderChanges}
                       returnTo={listPath + locationSearch}
-                    />
+                    />}
+                    </>
                   ),
                 }
               : undefined
           }
           getRowId={(r) => r.id}
           onRowDoubleClick={
-            canPlan && selectedDevices.length > 0
+            canSelect && selectedDevices.length > 0
               ? undefined
               : (device) => {
                   if (!listQuery.isPlaceholderData) {

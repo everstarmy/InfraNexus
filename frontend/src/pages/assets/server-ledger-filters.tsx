@@ -23,6 +23,7 @@ const serverPrimaryFilterFields = ["purchase_batch_id", "room_id", "rack_id"] as
 const serverSecondaryFilterFields = [
   ...serverHardwareFilters.map(({ field }) => field),
   "management_ip",
+  "warranty_contract_no",
   "warranty_state",
   "warranty_months",
   "warranty_end_from",
@@ -288,6 +289,7 @@ export function ServerModelFilters({
           </span>
         )}
       </div>
+      <Input aria-label="维保合同号" placeholder="完整维保合同号" maxLength={128} className="h-8 w-44 text-xs" value={value.warranty_contract_no ?? ""} onChange={(e)=>onChange({warranty_contract_no:e.target.value})} />
       <NativeSelect
         aria-label="按维保状态筛选"
         className="w-36"

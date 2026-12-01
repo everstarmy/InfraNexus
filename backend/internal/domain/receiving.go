@@ -132,13 +132,28 @@ func (ModelCompatibility) TableName() string { return "part_compatibility" }
 const OrderAdminRoleCode = "order-admin"
 
 type WarrantyTerms struct {
-	Months    int        `json:"months" gorm:"not null;default:0"`
-	StartDate *AssetDate `json:"start_date" gorm:"type:date"`
-	EndDate   *AssetDate `json:"end_date" gorm:"type:date"`
-	Provider  string     `json:"provider" gorm:"size:128;not null;default:''"`
+	ContractNo string     `json:"contract_no,omitempty" gorm:"size:128;not null;default:''"`
+	SLA        string     `json:"sla,omitempty" gorm:"size:256;not null;default:''"`
+	Months     int        `json:"months" gorm:"not null;default:0"`
+	StartDate  *AssetDate `json:"start_date" gorm:"type:date"`
+	EndDate    *AssetDate `json:"end_date" gorm:"type:date"`
+	Provider   string     `json:"provider" gorm:"size:128;not null;default:''"`
+}
+
+type DeviceContract struct {
+	ID        uuid.UUID     `json:"id"`
+	SourceID  uuid.UUID     `json:"source_id"`
+	Number    string        `json:"number"`
+	Category  string        `json:"category"`
+	Kind      string        `json:"kind"`
+	Revision  int           `json:"revision"`
+	CreatedAt time.Time     `json:"created_at"`
+	Warranty  WarrantyTerms `gorm:"serializer:json" json:"warranty"`
+	Current   bool          `json:"current"`
 }
 
 type OrderContract struct {
+	Warranty *WarrantyTerms `gorm:"serializer:json;type:jsonb" json:"warranty,omitempty"`
 	AssetRecord
 	PurchaseBatchID uuid.UUID `gorm:"type:uuid;not null" json:"purchase_batch_id"`
 	Revision        int       `json:"revision"`
@@ -161,7 +176,50 @@ type SupplierSpend struct {
 	ClosedCents   string    `json:"closed_cents"`
 }
 
+type ContractChoice struct {
+	ID           uuid.UUID     `json:"id"`
+	Category     string        `json:"category"`
+	Number       string        `json:"number"`
+	SourceNumber string        `json:"source_number"`
+	Warranty     WarrantyTerms `gorm:"serializer:json" json:"warranty"`
+}
+type ContractBatchResult struct {
+	Category  string      `json:"category"`
+	DeviceIDs []uuid.UUID `json:"device_ids"`
+	ID        uuid.UUID   `json:"id"`
+	Linked    int         `json:"linked"`
+	Existing  int         `json:"existing"`
+}
+type RenewalCounts struct {
+	Expiring int64 `json:"expiring"`
+	Expired  int64 `json:"expired"`
+	Unknown  int64 `json:"unknown"`
+}
+type RenewalProgress struct {
+	DeviceID uuid.UUID  `json:"-"`
+	State    string     `json:"state"`
+	OrderID  *uuid.UUID `json:"order_id,omitempty"`
+	Number   string     `json:"number,omitempty"`
+}
+type RenewalGroup struct {
+	InProgress    int64      `json:"in_progress"`
+	GroupKey      string     `json:"group_key"`
+	Category      string     `json:"category"`
+	Number        string     `json:"number"`
+	Provider      string     `json:"provider"`
+	Devices       int64      `json:"devices"`
+	FirstEnd      *AssetDate `json:"first_end"`
+	LastEnd       *AssetDate `json:"last_end"`
+	RemainingDays *int       `json:"remaining_days"`
+}
 type ProcurementRepository interface {
+	RenewalProgress(context.Context, []uuid.UUID, *WorkOrderViewer) (map[uuid.UUID]*RenewalProgress, error)
+	RenewalCounts(context.Context) (RenewalCounts, error)
+	RenewalGroups(context.Context, string, AssetQuery) (AssetRows[RenewalGroup], error)
+	ContractChoices(context.Context, AssetQuery) (AssetRows[ContractChoice], error)
+	LinkContract(context.Context, string, uuid.UUID, []uuid.UUID) (ContractBatchResult, error)
+	ContractsForDevices(context.Context, []uuid.UUID) (map[uuid.UUID][]DeviceContract, error)
+	DeviceContracts(context.Context, uuid.UUID) ([]DeviceContract, error)
 	SupplierSpend(context.Context, AssetQuery, *uuid.UUID) (AssetRows[SupplierSpend], error)
 	ContractContent(context.Context, uuid.UUID, uuid.UUID) ([]byte, error)
 }
@@ -591,7 +649,28 @@ type QuickProgressRepository interface {
 	Get(context.Context, uuid.UUID) (QuickProgress, error)
 }
 
+type RepairCertificate struct {
+	AssetRecord
+	Content []byte `gorm:"type:bytea;not null" json:"-"`
+}
+type RepairCoverage struct {
+	Terms     WarrantyTerms `json:"terms"`
+	CheckedOn string        `json:"checked_on"`
+	Status    string        `json:"status"`
+}
+type RepairHandlingEvent struct {
+	Step      string    `json:"step"`
+	At        time.Time `json:"at"`
+	Actor     uuid.UUID `json:"actor"`
+	Reference string    `json:"reference"`
+	Serial    string    `json:"serial,omitempty"`
+}
 type WarrantyRepair struct {
+	Coverage       *RepairCoverage                          `gorm:"serializer:json;type:jsonb" json:"coverage,omitempty"`
+	HandlingState  string                                   `json:"handling_state"`
+	HandlingEvents datatypes.JSONSlice[RepairHandlingEvent] `gorm:"type:jsonb" json:"handling_events"`
+	ReturnedPartID *uuid.UUID                               `json:"returned_part_id,omitempty"`
+
 	PromisedDate *AssetDate `gorm:"type:date" json:"promised_date"`
 	FollowerID   *uuid.UUID `json:"follower_id"`
 	ContactNote  string     `json:"contact_note"`
@@ -630,6 +709,7 @@ type ReceivingRepositories struct {
 	StockPolicies        AssetRepository[DiskStockPolicy]
 	StockBalances        AssetRepository[DiskStockBalance]
 	RepairReader         WarrantyRepairReader
+	RepairCertificates   AssetRepository[RepairCertificate]
 	Counts               AssetRepository[Stocktake]
 	CountScans           AssetRepository[CountScan]
 	CountReader          StocktakeReader
@@ -725,6 +805,7 @@ type ReceiptPreview struct {
 // ReceivingCall is an authenticated transport request. Input is decoded into a
 // per-operation DTO before business rules run; RawBody is never persisted as facts.
 type ReceivingCall struct {
+	RenewalViewer                    *WorkOrderViewer
 	Operation                        string
 	ActorID                          uuid.UUID
 	ID, ChildID, ItemID, ComponentID uuid.UUID

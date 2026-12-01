@@ -126,11 +126,11 @@ func TestProcurementSubmissionCostAndDisclosure(t *testing.T) {
 		Version int64              `json:"order_version"`
 	}
 	add := func(version int64) lineResult {
-		return receivingOK[lineResult](t, f.app, "POST", path+"/lines", manager, map[string]any{"expected_version": version, "planned_quantity": 1, "configuration_source": "model", "device_model_revision_id": f.deviceRev, "warranty": map[string]any{"months": 36, "provider": "Warranty service"}})
+		return receivingOK[lineResult](t, f.app, "POST", path+"/lines", manager, map[string]any{"expected_version": version, "planned_quantity": 1, "configuration_source": "model", "device_model_revision_id": f.deviceRev, "warranty": map[string]any{"months": 36, "provider": "Warranty service", "contract_no": "CT-WARRANTY-36", "sla": "4h"}})
 	}
 	a := add(draft.Version)
 	b := add(a.Version)
-	version := uploadTestContract(t, f.app, manager, draft.ID, b.Version)
+	version := uploadTestContract(t, f.app, manager, draft.ID, b.Version, domain.WarrantyTerms{Months: 30, Provider: "原始服务"})
 	other := managedCreate[domain.Company](t, f.app, f.token, "/api/v1/vendor-management/companies", map[string]any{"name": "Second supplier", "type": 3})
 	expectCode(t, receivingRequest(t, f.app, "PUT", path, manager, "", map[string]any{
 		"expected_version": version,
@@ -167,7 +167,7 @@ func TestProcurementSubmissionCostAndDisclosure(t *testing.T) {
 		t.Fatal("database permitted repricing submitted order")
 	}
 	original := opened.SubmittedContractID
-	uploadTestContract(t, f.app, manager, draft.ID, opened.Version)
+	uploadTestContract(t, f.app, manager, draft.ID, opened.Version, domain.WarrantyTerms{Months: 36, Provider: "Warranty service", SLA: "4h"})
 	files := receivingOK[domain.AssetRows[domain.OrderContract]](t, f.app, "GET", path+"/contracts", manager, nil)
 	if files.Total != 2 || files.Items[0].Kind != "supplement" {
 		t.Fatalf("unexpected contract versions: %+v", files)
@@ -185,8 +185,21 @@ func TestProcurementSubmissionCostAndDisclosure(t *testing.T) {
 	if err := f.container.DB.First(&device, "serial_number=?", "WARRANTY-SNAPSHOT").Error; err != nil {
 		t.Fatal(err)
 	}
-	if device.Warranty.Months != 36 || device.Warranty.StartDate == nil || device.Warranty.EndDate == nil || device.Warranty.Provider != "Warranty service" {
+	if device.Warranty.Months != 36 || device.Warranty.StartDate == nil || device.Warranty.EndDate == nil || device.Warranty.Provider != "Warranty service" || device.Warranty.ContractNo != "CT-"+draft.ID.String() || device.Warranty.SLA != "4h" {
 		t.Fatalf("missing warranty snapshot: %+v", device.Warranty)
+	}
+	// Post-receipt supplements recalculate relative periods from receipt, not upload.
+	current = receivingOK[domain.ArrivalOrder](t, f.app, "GET", path, manager, nil)
+	uploadTestContract(t, f.app, manager, draft.ID, current.Version, domain.WarrantyTerms{Months: 18, Provider: "补充协议"})
+	detail := receivingOK[struct {
+		domain.AssetDevice
+		Contracts []domain.DeviceContract `json:"contracts"`
+	}](t, f.app, "GET", "/assets/devices/"+device.ID.String(), manager, nil)
+	if len(detail.Contracts) != 3 || !detail.Contracts[0].Current || detail.Contracts[0].Revision != 3 || detail.Contracts[0].Warranty.Months != 18 || detail.Warranty.Months != 18 || *detail.Warranty.StartDate != *device.Warranty.StartDate {
+		t.Fatalf("supplement failed to update device: %+v", detail)
+	}
+	if detail.Contracts[1].Current || detail.Contracts[2].Current {
+		t.Fatal("multiple current contracts")
 	}
 	ledger := receivingOK[domain.AssetRows[struct {
 		domain.DeviceLedgerInfo

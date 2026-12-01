@@ -15,3 +15,20 @@ func migrateWarrantyRepairs(tx *gorm.DB) error { return tx.Exec(warrantyRepairSc
 var repairTrackingSchema string
 
 func migrateRepairTracking(tx *gorm.DB) error { return tx.Exec(repairTrackingSchema).Error }
+
+//go:embed repair_handling.sql
+var repairHandlingSchema string
+
+func migrateRepairHandling(tx *gorm.DB) error { return tx.Exec(repairHandlingSchema).Error }
+
+//go:embed device_contracts.sql
+var deviceContractsSchema string
+
+//go:embed bulk_device_contracts.sql
+var bulkDeviceContractsSchema string
+
+//go:embed warranty_renewal.sql
+var warrantyRenewalSchema string
+
+//go:embed renewal_progress.sql
+var renewalProgressSchema string

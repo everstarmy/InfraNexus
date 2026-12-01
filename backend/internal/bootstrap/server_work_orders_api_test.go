@@ -1,7 +1,11 @@
 package bootstrap
 
 import (
+	"bytes"
 	"fmt"
+	"io"
+	"mime/multipart"
+	"net/http/httptest"
 	"net/url"
 	"testing"
 	"time"
@@ -229,6 +233,10 @@ func TestServerWorkOrdersUpdateCurrentLedger(t *testing.T) {
 		return total
 	}
 	before := availableStock()
+	if err := f.container.DB.Model(&domain.AssetDevice{}).Where("id=?", devices[0]).Updates(map[string]any{"warranty_start_date": "2000-01-01", "warranty_end_date": "2100-01-01", "warranty_contract_no": "SVC-123", "warranty_provider": "维保商", "warranty_sla": "4h"}).Error; err != nil {
+		t.Fatal(err)
+	}
+
 	completeChange(devices[0], direct, nil)
 	directQueue := receivingOK[response.PageData[domain.WarrantyRepairRow]](t, f.app, "GET", "/assets/warranty-replenishments", f.token, nil)
 	if directQueue.Total != 0 || availableStock() != before {
@@ -238,6 +246,74 @@ func TestServerWorkOrdersUpdateCurrentLedger(t *testing.T) {
 	repairs := receivingOK[response.PageData[domain.WarrantyRepair]](t, f.app, "GET", root, f.token, nil)
 	if repairs.Total != 1 || repairs.Items[0].RestockLocationID != nil {
 		t.Fatal("unexpected direct replacement balance")
+	}
+	list("warranty_contract_no=SVC-123", 1)
+	list("warranty_contract_no=missing", 0)
+	directRepair := repairs.Items[0]
+	if directRepair.Coverage == nil || directRepair.Coverage.Status != "active" || directRepair.Coverage.Terms.ContractNo != "SVC-123" || directRepair.Coverage.Terms.SLA != "4h" {
+		t.Fatal("missing report-time coverage snapshot")
+	}
+	handling := func(row domain.WarrantyRepair, step, token string, extra map[string]any) domain.WarrantyRepair {
+		t.Helper()
+		input := map[string]any{"expected_version": row.Version, "reference": "signed receipt 123"}
+		for k, v := range extra {
+			input[k] = v
+		}
+		return receivingOK[domain.WarrantyRepair](t, f.app, "POST", root+"/"+row.ID.String()+"/"+step, token, input)
+	}
+	sent := handling(directRepair, "send", f.token, nil)
+	returned := handling(sent, "return", f.token, map[string]any{"serial": "RMA-DISPOSAL", "location": warehouse})
+	requested := handling(returned, "request", f.token, nil)
+	base := root + "/" + requested.ID.String()
+	self := receivingRequest(t, f.app, "POST", base+"/approve", f.token, uuid.NewString(), map[string]any{"reference": "self", "expected_version": requested.Version})
+	if self.Status != 403 {
+		t.Fatalf("self approval status %d", self.Status)
+	}
+	role := managedCreate[domain.Role](t, f.app, f.token, "/api/v1/roles", map[string]any{"name": "处置审批", "code": "repair-reviewer"})
+	expectCode(t, assignRolePermissions(t, f.app, f.token, role.ID, permissionIDs(t, f.container, domain.APIPermissionCode("POST", "/api/v1/assets/devices/:id/repairs/:childID/approve"))), 200, response.CodeSuccess)
+	_, reviewer := addUserWithExistingRole(t, f, role.ID, "disposal-reviewer")
+	approved := handling(requested, "approve", reviewer, nil)
+	var upload bytes.Buffer
+	writer := multipart.NewWriter(&upload)
+	if err := writer.WriteField("expected_version", fmt.Sprint(approved.Version)); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.WriteField("reference", "handover: operator and recycler"); err != nil {
+		t.Fatal(err)
+	}
+	file, err := writer.CreateFormFile("file", "certificate.pdf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const pdf = "%PDF-1.7\n%%EOF"
+	if _, err = io.WriteString(file, pdf); err != nil {
+		t.Fatal(err)
+	}
+	if err = writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest("POST", "/api/v1"+base+"/dispose", &upload)
+	req.Header.Set("Authorization", f.token)
+	req.Header.Set("Idempotency-Key", uuid.NewString())
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	res, err := f.app.Test(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 200 {
+		t.Fatalf("disposal status %d", res.StatusCode)
+	}
+	req = httptest.NewRequest("GET", "/api/v1"+base+"/content", nil)
+	req.Header.Set("Authorization", f.token)
+	res, err = f.app.Test(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := io.ReadAll(res.Body)
+	res.Body.Close()
+	if err != nil || res.StatusCode != 200 || string(raw) != pdf {
+		t.Fatal("disposal certificate mismatch")
 	}
 	replacement := repairs.Items[0].InstalledID
 	completeChange(devices[0], []domain.WorkPartChange{{Operation: "remove", PartID: replacement, Repair: &domain.RepairPlan{Source: "stock", Vendor: "维保商", Fault: "部件异常", Disposition: "quarantined", StockPartID: &donor.ID}}, {Operation: "install", PartID: donor.ID}}, warehouse)
@@ -271,11 +347,16 @@ func TestServerWorkOrdersUpdateCurrentLedger(t *testing.T) {
 	if pendingList() != 1 {
 		t.Fatal("unsuccessful receipt cleared the outstanding repair")
 	}
+	sent = handling(pending, "send", f.token, nil)
+	returned = handling(sent, "return", f.token, map[string]any{"serial": "WARRANTY-RESTOCK-1", "location": warehouse})
+	if returned.ReturnedPartID == nil || pendingList() != 1 || availableStock() != before-1 {
+		t.Fatal("return incorrectly closed stock advance")
+	}
 	receipt := receivingOK[domain.WarrantyRepair](t, f.app, "POST", endpoint, f.token, map[string]string{"serial": "WARRANTY-RESTOCK-1"})
 	if pendingList() != 0 || availableStock() != before {
 		t.Fatal("received repair still in queue")
 	}
-	if receipt.ReceivedID == nil {
+	if receipt.ReceivedID == nil || *receipt.ReceivedID != *returned.ReturnedPartID {
 		t.Fatal("missing received part")
 	}
 	received := receivingOK[struct {
@@ -289,7 +370,7 @@ func TestServerWorkOrdersUpdateCurrentLedger(t *testing.T) {
 	warranty := createTaskOrder("批量维保续约", domain.WorkOrderTaskInput{
 		TaskType: domain.TaskDeviceWarranty, StageOrder: 1, Sequence: 1, Title: "更新 36 月维保",
 		Payload: domain.WarrantyTaskPayload{
-			Warranty: &domain.WarrantyTerms{Months: 36},
+			Warranty: &domain.WarrantyTerms{Months: 36, ContractNo: "MA-1"},
 			Items:    []domain.WarrantyTarget{{DeviceID: devices[0]}, {DeviceID: devices[1]}},
 		},
 	})
@@ -308,6 +389,40 @@ func TestServerWorkOrdersUpdateCurrentLedger(t *testing.T) {
 		list("warranty_end_from="+string(*row.Warranty.EndDate)+"&warranty_end_to="+string(*row.Warranty.EndDate), 2)
 	}
 
+	// A second maintenance contract wins even if its fixed end date is earlier.
+	start, end := domain.AssetDate("2021-01-01"), domain.AssetDate("2022-01-01")
+	renewal := createTaskOrder("第二份维保合同", domain.WorkOrderTaskInput{TaskType: domain.TaskDeviceWarranty, StageOrder: 1, Sequence: 1, Payload: domain.WarrantyTaskPayload{Warranty: &domain.WarrantyTerms{ContractNo: "MA-2", StartDate: &start, EndDate: &end}, Items: []domain.WarrantyTarget{{DeviceID: devices[0]}}}})
+	renewal = f.transition(t, renewal, "submit", f.token, domain.WorkOrderCommand{})
+	complete(approveAndStart(renewal))
+	purchase := receivingOK[domain.ArrivalOrder](t, f.app, "GET", "/arrival-orders/"+f.order.ID.String(), f.token, nil)
+	uploadTestContract(t, f.app, f.token, purchase.ID, purchase.Version, domain.WarrantyTerms{Months: 48})
+	for i, id := range devices {
+		detail := receivingOK[struct {
+			Warranty  domain.WarrantyTerms    `json:"warranty"`
+			Contracts []domain.DeviceContract `json:"contracts"`
+		}](t, f.app, "GET", "/assets/devices/"+id.String(), f.token, nil)
+		want := "MA-2"
+		if i == 1 {
+			want = "MA-1"
+		}
+		current := 0
+		purchaseDocs := 0
+		for _, c := range detail.Contracts {
+			if c.Current {
+				current++
+				if c.Category != "maintenance" || c.Number != want {
+					t.Fatalf("incorrect source: %+v", c)
+				}
+			}
+			if c.Category == "purchase" {
+				purchaseDocs++
+			}
+		}
+		if current != 1 || purchaseDocs != 2 || len(detail.Contracts) != 4-i || detail.Warranty.ContractNo != want {
+			t.Fatalf("device contract projection mismatch: %+v", detail)
+		}
+	}
+	verifyBatchContractLinks(t, f, devices, renewal.Tasks[0].ID, warranty.Tasks[0].ID)
 	offboard := createTaskOrder("下线第一台", domain.WorkOrderTaskInput{
 		TaskType: domain.TaskDeviceOffboard, StageOrder: 1, Sequence: 1, Title: "下线回库",
 		Payload: domain.OffboardTaskPayload{

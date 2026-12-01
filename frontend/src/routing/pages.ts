@@ -34,13 +34,24 @@ export const routePages = {
   "/work-orders": preloadable(() => import("@/pages/work-orders/index")),
   "/work-orders/workflows": preloadable(() => import("@/pages/work-orders/workflows")),
   "/assets/devices": deviceAssets,
-  "/assets/servers": deviceAssets,
-  "/assets/storage": deviceAssets,
-  "/assets/fc-switches": deviceAssets,
+  "/assets/servers": preloadable(() => import("@/pages/equipment/servers")),
+  "/assets/storage": preloadable(() => import("@/pages/equipment/storage")),
+  "/assets/fc-switches": preloadable(() => import("@/pages/equipment/fc-switches")),
   "/assets/components": preloadable(() => import("@/pages/assets/components")),
 }
 
 export const detailRoutePages = [
+  { path: "assets/fc-switches/operations", permission: "assets:devices:read", ...deviceAssets },
+  { path: "assets/fc-switches/:id", permission: "assets:devices:read", ...routePages["/assets/fc-switches"] },
+  { path: "assets/storage/operations", permission: "assets:devices:read", ...deviceAssets },
+  { path: "assets/storage/:id", permission: "assets:devices:read", ...routePages["/assets/storage"] },
+  { path: "assets/servers/operations", permission: "assets:devices:read", ...deviceAssets },
+  { path: "assets/servers/:id", permission: "assets:devices:read", ...routePages["/assets/servers"] },
+  {
+    path: "assets/warranty-renewals",
+    permission: "assets:devices:read",
+    ...preloadable(() => import("@/pages/assets/warranty-renewals")),
+  },
   {
     path: "work-orders/workflows/new",
     permission: "work-orders:workflow:manage",

@@ -49,6 +49,7 @@ export function WarrantyTermsEditor({
       value={value}
       onChange={(next) =>
         onChange({
+          contract_no: next.contract_no, sla: next.sla,
           months: next.months ?? 0,
           start_date: next.start_date ?? null,
           end_date: next.end_date ?? null,

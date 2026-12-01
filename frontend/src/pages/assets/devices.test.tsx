@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { addDays, format } from "date-fns"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { assetsService, type AssetDeviceDTO } from "@/services/assets"
+import { procurement } from "@/services/procurement"
 import { warehousesService } from "@/services/locations"
 import { companiesService } from "@/services/vendor-management"
 import DeviceAssetsPage from "./devices"
@@ -114,7 +115,7 @@ describe("DeviceAssetsPage", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     localStorage.clear()
-    canMock.mockImplementation(() => true)
+    canMock.mockImplementation((code) => code !== "assets:devices:link-contract")
     vi.mocked(assetsService.listDevices).mockResolvedValue({
       code: 200000,
       message: "ok",
@@ -311,6 +312,28 @@ describe("DeviceAssetsPage", () => {
       expect(headers).not.toContain("CPU")
     }
     expect(host.textContent).not.toContain(sampleDevice.configuration_name)
+  })
+
+  it("从设备台账批量关联已有采购合同，无需工单规划权限", async () => {
+    canMock.mockImplementation((code) => ["assets:devices:read", "assets:devices:link-contract"].includes(code))
+    const items = [sampleDevice, {...sampleDevice, id:"dev-2", lifecycle_state:"pre_mount"}]
+    vi.mocked(assetsService.listDevices).mockResolvedValue({code:200000,message:"ok",request_id:"devices",data:{items,page:1,page_size:20,total:2}})
+    const contract = {id:"purchase",category:"purchase" as const,number:"CT-42",source_number:"PO-42",warranty:{months:24}}
+    const choices=vi.spyOn(procurement,"contractChoices").mockResolvedValue({code:200000,message:"ok",request_id:"contracts",data:{items:[contract],page:1,page_size:10,total:1}})
+    const link=vi.spyOn(procurement,"linkDevices").mockResolvedValue({code:200000,message:"ok",request_id:"linked",data:{linked:1,existing:1}})
+    try{
+      await act(async()=>root.render(<MemoryRouter initialEntries={["/assets/devices"]}><QueryClientProvider client={queryClient}><TooltipProvider><DeviceAssetsPage/></TooltipProvider></QueryClientProvider></MemoryRouter>))
+      const rows=()=>host.querySelectorAll<HTMLElement>('[aria-label="勾选该行；按住 Shift 可连续选择"]')
+      await vi.waitFor(()=>expect(rows()).toHaveLength(2))
+      for(const i of [0,1])await act(async()=>rows()[i].click())
+      await act(async()=>host.querySelector<HTMLButtonElement>('button[aria-label$="批量操作"]')!.click())
+      const button=(label:string)=>[...document.querySelectorAll("button")].find(b=>b.textContent?.trim()===label)!
+      await act(async()=>button("关联已有合同").click())
+      await vi.waitFor(()=>expect(document.querySelector('input[name="device-contract"]')).not.toBeNull())
+      await act(async()=>document.querySelector<HTMLInputElement>('input[name="device-contract"]')!.click())
+      await act(async()=>button("确认关联 2 台").click())
+      expect(link).toHaveBeenCalledWith(contract,["dev-1","dev-2"],expect.any(String))
+    }finally{choices.mockRestore();link.mockRestore()}
   })
 
   it("applies server filters and carries selected devices into a bulk work order", async () => {

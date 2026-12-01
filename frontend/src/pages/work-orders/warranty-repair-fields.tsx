@@ -6,6 +6,8 @@ import { AssetLocationPicker } from "@/components/receiving/asset-location-picke
 import type { AssetLocation } from "@/services/receiving-metadata"
 import type { WorkPartCatalog, WorkPartChange } from "@/services/work-orders"
 
+const coverageLabels = { active: "在保", expired: "已过保", pending: "待生效", unknown: "待核实" }
+
 interface Props {
   catalog?: WorkPartCatalog
   otherParts: Set<string>
@@ -18,7 +20,9 @@ export function WarrantyRepairFields({ catalog, otherParts, initial, destination
   const original = initial.find((ch) => ch.repair)
   const [failedId, setFailed] = useState(original?.part_id ?? "")
   const [source, setSource] = useState(original?.repair?.source ?? "vendor")
-  const [vendor, setVendor] = useState(original?.repair?.vendor ?? "")
+  const [vendorOverride, setVendor] = useState(original?.repair?.vendor)
+  const warranty = catalog?.warranty
+  const vendor = vendorOverride ?? warranty?.provider ?? ""
   const [fault, setFault] = useState(original?.repair?.fault ?? "")
   const [serial, setSerial] = useState(original?.repair?.serial ?? "")
   const [stockId, setStock] = useState(original?.repair?.stock_part_id ?? "")
@@ -39,6 +43,10 @@ export function WarrantyRepairFields({ catalog, otherParts, initial, destination
     (source === "vendor" ? /^[!-~]{1,128}$/.test(serial.trim()) : spare)
   return (
     <div className="grid gap-3 overflow-y-auto text-sm">
+      <p>
+        报修维保 · {coverageLabels[catalog?.coverage?.status ?? "unknown"]} · 合同{" "}
+        {warranty?.contract_no || "未登记"} · SLA {warranty?.sla || "未登记"}
+      </p>
       <label>
         故障件
         <NativeSelect

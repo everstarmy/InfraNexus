@@ -4415,6 +4415,11 @@
             "type": "string",
             "nullable": true
           },
+          "repair_order_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
           "source_receipt_component_id": {
             "type": "string",
             "format": "uuid",
@@ -4422,11 +4427,6 @@
           },
           "quality_state": {
             "type": "string"
-          },
-          "repair_order_id": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
           }
         },
         "required": [
@@ -4894,6 +4894,11 @@
             "type": "string",
             "nullable": true
           },
+          "repair_order_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
           "source_receipt_component_id": {
             "type": "string",
             "format": "uuid",
@@ -4901,6 +4906,12 @@
           },
           "quality_state": {
             "type": "string"
+          },
+          "repairs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivingWarrantyRepair"
+            }
           },
           "placement": {
             "$ref": "#/components/schemas/ReceivingPartPlacement"
@@ -4926,17 +4937,6 @@
               }
             ],
             "nullable": true
-          },
-          "repair_order_id": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
-          "repairs": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/WarrantyRepair"
-            }
           }
         },
         "required": [
@@ -6192,6 +6192,14 @@
       "ReceivingWarrantyTerms": {
         "type": "object",
         "properties": {
+          "contract_no": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "sla": {
+            "type": "string",
+            "maxLength": 256
+          },
           "months": {
             "type": "integer"
           },
@@ -6213,6 +6221,14 @@
       "ReceivingOrderContract": {
         "type": "object",
         "properties": {
+          "warranty": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReceivingWarrantyTerms"
+              }
+            ],
+            "nullable": true
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -6426,17 +6442,15 @@
         "type": "object",
         "properties": {
           "category": {
-            "type": "string",
-            "enum": [
-              "server",
-              "storage",
-              "fc_switch",
-              "network_switch",
-              "other"
-            ]
+            "type": "string"
           },
           "physical_spec": {
-            "$ref": "#/components/schemas/ReceivingDevicePhysicalSpec"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReceivingDevicePhysicalSpec"
+              }
+            ],
+            "nullable": true
           },
           "manufacturer_name": {
             "type": "string"
@@ -6452,6 +6466,19 @@
           },
           "location_path": {
             "type": "string"
+          },
+          "current_rack_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "current_start_unit": {
+            "type": "integer",
+            "nullable": true
+          },
+          "mounted_height_u": {
+            "type": "integer",
+            "nullable": true
           },
           "receipt_id": {
             "type": "string",
@@ -6477,20 +6504,10 @@
               "$ref": "#/components/schemas/ReceivingHardwareGroup"
             }
           },
-          "current_rack_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "current_start_unit": {
-            "type": "integer"
-          },
-          "mounted_height_u": {
-            "type": "integer"
-          },
           "management_ips": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/DeviceManagementIP"
+              "$ref": "#/components/schemas/ReceivingDeviceManagementIP"
             }
           }
         },
@@ -6511,19 +6528,6 @@
       "ReceivingdeviceLedgerRow": {
         "type": "object",
         "properties": {
-          "category": {
-            "type": "string",
-            "enum": [
-              "server",
-              "storage",
-              "fc_switch",
-              "network_switch",
-              "other"
-            ]
-          },
-          "physical_spec": {
-            "$ref": "#/components/schemas/ReceivingDevicePhysicalSpec"
-          },
           "warranty": {
             "$ref": "#/components/schemas/ReceivingWarrantyTerms"
           },
@@ -6573,11 +6577,23 @@
           },
           "current_custody_location_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "nullable": true
           },
           "configuration_version": {
             "type": "integer",
             "format": "int64"
+          },
+          "category": {
+            "type": "string"
+          },
+          "physical_spec": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReceivingDevicePhysicalSpec"
+              }
+            ],
+            "nullable": true
           },
           "manufacturer_name": {
             "type": "string"
@@ -6593,6 +6609,19 @@
           },
           "location_path": {
             "type": "string"
+          },
+          "current_rack_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "current_start_unit": {
+            "type": "integer",
+            "nullable": true
+          },
+          "mounted_height_u": {
+            "type": "integer",
+            "nullable": true
           },
           "receipt_id": {
             "type": "string",
@@ -6618,16 +6647,28 @@
               "$ref": "#/components/schemas/ReceivingHardwareGroup"
             }
           },
+          "management_ips": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivingDeviceManagementIP"
+            }
+          },
           "purchase_price_cents": {
             "type": "integer",
             "format": "int64",
             "nullable": true
           },
-          "management_ips": {
+          "renewal": {
+            "$ref": "#/components/schemas/ReceivingRenewalProgress"
+          },
+          "contracts": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/DeviceManagementIP"
+              "$ref": "#/components/schemas/ReceivingDeviceContract"
             }
+          },
+          "equipment": {
+            "$ref": "#/components/schemas/ReceivingequipmentInventory"
           }
         },
         "required": [
@@ -8557,6 +8598,30 @@
             "type": "string",
             "format": "date-time",
             "nullable": true
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/RepairCoverage"
+          },
+          "handling_state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "sent",
+              "returned",
+              "requested",
+              "approved",
+              "disposed"
+            ]
+          },
+          "handling_events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RepairHandlingEvent"
+            }
+          },
+          "returned_part_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -9079,6 +9144,571 @@
           "supply",
           "replenished",
           "hours"
+        ]
+      },
+      "RepairCoverage": {
+        "type": "object",
+        "properties": {
+          "terms": {
+            "$ref": "#/components/schemas/ReceivingWarrantyTerms"
+          },
+          "checked_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "unknown",
+              "active",
+              "pending",
+              "expired"
+            ]
+          }
+        }
+      },
+      "RepairHandlingEvent": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "serial": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          }
+        }
+      },
+      "ReceivingDeviceContract": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "warranty": {
+            "$ref": "#/components/schemas/ReceivingWarrantyTerms"
+          },
+          "current": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "source_id",
+          "number",
+          "category",
+          "kind",
+          "revision",
+          "created_at",
+          "warranty",
+          "current"
+        ]
+      },
+      "ReceivingContractChoice": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "category": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "source_number": {
+            "type": "string"
+          },
+          "warranty": {
+            "$ref": "#/components/schemas/ReceivingWarrantyTerms"
+          }
+        },
+        "required": [
+          "id",
+          "category",
+          "number",
+          "source_number",
+          "warranty"
+        ]
+      },
+      "ReceivingContractBatchResult": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "device_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "linked": {
+            "type": "integer"
+          },
+          "existing": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "category",
+          "device_ids",
+          "id",
+          "linked",
+          "existing"
+        ]
+      },
+      "ReceivingRenewalCounts": {
+        "type": "object",
+        "properties": {
+          "expiring": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "expired": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unknown": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "expiring",
+          "expired",
+          "unknown"
+        ]
+      },
+      "ReceivingRenewalGroup": {
+        "type": "object",
+        "properties": {
+          "group_key": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "devices": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "first_end": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "last_end": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "remaining_days": {
+            "type": "integer",
+            "nullable": true
+          },
+          "in_progress": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "group_key",
+          "category",
+          "number",
+          "provider",
+          "devices",
+          "first_end",
+          "last_end",
+          "remaining_days",
+          "in_progress"
+        ]
+      },
+      "ReceivingDeviceManagementIP": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "role"
+        ]
+      },
+      "ReceivingRepairCoverage": {
+        "type": "object",
+        "properties": {
+          "terms": {
+            "$ref": "#/components/schemas/ReceivingWarrantyTerms"
+          },
+          "checked_on": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "terms",
+          "checked_on",
+          "status"
+        ]
+      },
+      "ReceivingRepairHandlingEvent": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actor": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "serial": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "step",
+          "at",
+          "actor",
+          "reference"
+        ]
+      },
+      "ReceivingWarrantyRepair": {
+        "type": "object",
+        "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/RepairCoverage"
+          },
+          "handling_state": {
+            "type": "string"
+          },
+          "handling_events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivingRepairHandlingEvent"
+            }
+          },
+          "returned_part_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "promised_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "follower_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "contact_note": {
+            "type": "string"
+          },
+          "contacted_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "order_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "device_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "failed_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "installed_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "supply": {
+            "type": "string"
+          },
+          "vendor": {
+            "type": "string"
+          },
+          "fault": {
+            "type": "string"
+          },
+          "disposition": {
+            "type": "string"
+          },
+          "restock_location_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "received_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "required": [
+          "handling_state",
+          "handling_events",
+          "promised_date",
+          "follower_id",
+          "contact_note",
+          "contacted_at",
+          "received_at",
+          "id",
+          "version",
+          "created_at",
+          "updated_at",
+          "order_id",
+          "device_id",
+          "failed_id",
+          "installed_id",
+          "supply",
+          "vendor",
+          "fault",
+          "disposition",
+          "restock_location_id",
+          "received_id"
+        ]
+      },
+      "ReceivingRenewalProgress": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string"
+          },
+          "order_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "ReceivingequipmentFact": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "value",
+          "unit"
+        ]
+      },
+      "ReceivingequipmentBreakdown": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "label",
+          "quantity"
+        ]
+      },
+      "ReceivingequipmentInventory": {
+        "type": "object",
+        "properties": {
+          "facts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivingequipmentFact"
+            }
+          },
+          "breakdown_title": {
+            "type": "string"
+          },
+          "breakdown": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivingequipmentBreakdown"
+            }
+          }
+        },
+        "required": [
+          "facts",
+          "breakdown_title",
+          "breakdown"
+        ]
+      },
+      "ReceivingequipmentReading": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number",
+            "format": "double"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject",
+          "value",
+          "observed_at",
+          "source"
+        ]
+      },
+      "ReceivingequipmentMetric": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "readings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivingequipmentReading"
+            }
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "unit",
+          "scope",
+          "readings"
+        ]
+      },
+      "ReceivingequipmentMonitoring": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "planned_source": {
+            "type": "string"
+          },
+          "metrics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivingequipmentMetric"
+            }
+          }
+        },
+        "required": [
+          "status",
+          "planned_source",
+          "metrics"
         ]
       }
     },
@@ -33511,6 +34141,31 @@
               "format": "date"
             },
             "description": "维保到期区间结束日期，含边界"
+          },
+          {
+            "name": "renewal_group",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "renewal_bucket",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "renewal_progress",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "pending"
+              ]
+            }
           }
         ],
         "responses": {
@@ -33809,6 +34464,18 @@
                             "baseline_id": {
                               "type": "string",
                               "format": "uuid"
+                            },
+                            "contracts": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/components/schemas/ReceivingDeviceContract"
+                              }
+                            },
+                            "equipment": {
+                              "$ref": "#/components/schemas/ReceivingequipmentInventory"
+                            },
+                            "monitoring": {
+                              "$ref": "#/components/schemas/ReceivingequipmentMonitoring"
                             }
                           }
                         }
@@ -37240,6 +37907,10 @@
                     "minLength": 1,
                     "maxLength": 128
                   },
+                  "warranty": {
+                    "type": "string",
+                    "description": "设备维保条款 JSON，指定月数或固定起止日期"
+                  },
                   "file": {
                     "type": "string",
                     "format": "binary"
@@ -37248,6 +37919,7 @@
                 "required": [
                   "expected_version",
                   "contract_no",
+                  "warranty",
                   "file"
                 ]
               }
@@ -38640,6 +39312,7 @@
                 "my_approval",
                 "my_execution",
                 "my_acceptance",
+                "expiring_reservations",
                 "my_created"
               ]
             }
@@ -39494,6 +40167,17 @@
               "format": "uuid"
             },
             "description": "设备 ID"
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "catalog"
+              ]
+            },
+            "description": "返回设备维保条款、报修日维保判断、在位组件和可用备件"
           }
         ],
         "responses": {
@@ -39512,30 +40196,66 @@
                       "type": "string"
                     },
                     "data": {
-                      "type": "object",
-                      "properties": {
-                        "items": {
-                          "type": "array",
-                          "items": {
-                            "$ref": "#/components/schemas/WorkPartOption"
-                          }
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/components/schemas/WorkPartOption"
+                              }
+                            },
+                            "total": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "page": {
+                              "type": "integer"
+                            },
+                            "page_size": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "items",
+                            "total",
+                            "page",
+                            "page_size"
+                          ]
                         },
-                        "total": {
-                          "type": "integer",
-                          "format": "int64"
-                        },
-                        "page": {
-                          "type": "integer"
-                        },
-                        "page_size": {
-                          "type": "integer"
+                        {
+                          "type": "object",
+                          "properties": {
+                            "device_id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "coverage": {
+                              "$ref": "#/components/schemas/RepairCoverage"
+                            },
+                            "warranty": {
+                              "$ref": "#/components/schemas/ReceivingWarrantyTerms"
+                            },
+                            "installed_parts": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/components/schemas/WorkPartOption"
+                              }
+                            },
+                            "compatible_models": {
+                              "type": "array",
+                              "items": {
+                                "type": "object"
+                              }
+                            }
+                          },
+                          "required": [
+                            "device_id",
+                            "installed_parts",
+                            "compatible_models"
+                          ]
                         }
-                      },
-                      "required": [
-                        "items",
-                        "total",
-                        "page",
-                        "page_size"
                       ]
                     },
                     "request_id": {
@@ -43936,6 +44656,962 @@
                 ]
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/assets/devices/{id}/repairs/{childID}/send": {
+      "post": {
+        "summary": "登记返厂交接",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "path",
+            "name": "childID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/WarrantyRepair"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-required-api-permission": "api:POST:/api/v1/assets/devices/:id/repairs/:childID/send",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expected_version": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "reference": {
+                    "type": "string",
+                    "maxLength": 512
+                  }
+                },
+                "required": [
+                  "expected_version",
+                  "reference"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets/devices/{id}/repairs/{childID}/return": {
+      "post": {
+        "summary": "登记返回件与隔离库位",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "path",
+            "name": "childID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/WarrantyRepair"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-required-api-permission": "api:POST:/api/v1/assets/devices/:id/repairs/:childID/return",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expected_version": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "reference": {
+                    "type": "string",
+                    "maxLength": 512
+                  },
+                  "serial": {
+                    "type": "string",
+                    "maxLength": 128
+                  },
+                  "location": {
+                    "type": "object",
+                    "properties": {
+                      "warehouse_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "bin_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "expected_version",
+                  "reference",
+                  "serial",
+                  "location"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets/devices/{id}/repairs/{childID}/request": {
+      "post": {
+        "summary": "申请报废",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "path",
+            "name": "childID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/WarrantyRepair"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-required-api-permission": "api:POST:/api/v1/assets/devices/:id/repairs/:childID/request",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expected_version": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "reference": {
+                    "type": "string",
+                    "maxLength": 512
+                  }
+                },
+                "required": [
+                  "expected_version",
+                  "reference"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets/devices/{id}/repairs/{childID}/approve": {
+      "post": {
+        "summary": "审批报废",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "path",
+            "name": "childID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/WarrantyRepair"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-required-api-permission": "api:POST:/api/v1/assets/devices/:id/repairs/:childID/approve",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expected_version": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "reference": {
+                    "type": "string",
+                    "maxLength": 512
+                  }
+                },
+                "required": [
+                  "expected_version",
+                  "reference"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets/devices/{id}/repairs/{childID}/reject": {
+      "post": {
+        "summary": "退回报废申请",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "path",
+            "name": "childID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/WarrantyRepair"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-required-api-permission": "api:POST:/api/v1/assets/devices/:id/repairs/:childID/reject",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expected_version": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "reference": {
+                    "type": "string",
+                    "maxLength": 512
+                  }
+                },
+                "required": [
+                  "expected_version",
+                  "reference"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets/devices/{id}/repairs/{childID}/dispose": {
+      "post": {
+        "summary": "上传处置凭证并完成报废",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "path",
+            "name": "childID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/WarrantyRepair"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-required-api-permission": "api:POST:/api/v1/assets/devices/:id/repairs/:childID/dispose",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expected_version": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "reference": {
+                    "type": "string",
+                    "maxLength": 512
+                  },
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                },
+                "required": [
+                  "expected_version",
+                  "reference",
+                  "file"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets/devices/{id}/repairs/{childID}/content": {
+      "get": {
+        "summary": "下载处置凭证",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "path",
+            "name": "childID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "x-required-api-permission": "api:GET:/api/v1/assets/devices/:id/repairs/:childID/content"
+      }
+    },
+    "/api/v1/assets/device-contracts": {
+      "get": {
+        "tags": [
+          "到货验收与实物资产"
+        ],
+        "summary": "asset.device-contracts.list",
+        "operationId": "asset_device-contracts_list",
+        "x-required-api-permission": "api:GET:/api/v1/assets/device-contracts",
+        "x-button-permission": "assets:devices:link-contract",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 200000
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/ReceivingContractChoice"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "page": {
+                          "type": "integer"
+                        },
+                        "page_size": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "total",
+                        "page",
+                        "page_size"
+                      ]
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/api/v1/assets/device-contracts/{id}/link": {
+      "post": {
+        "tags": [
+          "到货验收与实物资产"
+        ],
+        "summary": "asset.device-contracts.link",
+        "operationId": "asset_device-contracts_link",
+        "x-required-api-permission": "api:POST:/api/v1/assets/device-contracts/:id/link",
+        "x-button-permission": "assets:devices:link-contract",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 200000
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ReceivingContractBatchResult"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "category": {
+                    "type": "string",
+                    "enum": [
+                      "purchase",
+                      "maintenance"
+                    ]
+                  },
+                  "device_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "minItems": 1,
+                    "maxItems": 64
+                  }
+                },
+                "required": [
+                  "category",
+                  "device_ids"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets/warranty-renewals/summary": {
+      "get": {
+        "tags": [
+          "到货验收与实物资产"
+        ],
+        "summary": "asset.renewals.get",
+        "operationId": "asset_renewals_get",
+        "x-required-api-permission": "api:GET:/api/v1/assets/warranty-renewals/summary",
+        "x-button-permission": "assets:devices:read",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 200000
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ReceivingRenewalCounts"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/api/v1/assets/warranty-renewals": {
+      "get": {
+        "tags": [
+          "到货验收与实物资产"
+        ],
+        "summary": "asset.renewals.list",
+        "operationId": "asset_renewals_list",
+        "x-required-api-permission": "api:GET:/api/v1/assets/warranty-renewals",
+        "x-button-permission": "assets:devices:read",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "renewal_bucket",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 200000
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/ReceivingRenewalGroup"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "page": {
+                          "type": "integer"
+                        },
+                        "page_size": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "total",
+                        "page",
+                        "page_size"
+                      ]
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }

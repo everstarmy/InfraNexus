@@ -219,6 +219,7 @@ export const STATE_BADGE_MAP: Record<
   installed: { label: "已安装", variant: "default" },
   vendor: { label: "已交厂商", variant: "secondary" },
   quarantined: { label: "隔离留存", variant: "outline" },
+  disposed: { label: "已报废", variant: "outline" },
   stored: { label: "库房暂存", variant: "secondary" },
   // Lifecycle / quality
   receiving: { label: "入库/待上架", variant: "secondary" },

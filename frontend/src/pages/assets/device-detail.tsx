@@ -6,7 +6,7 @@ import { formatYuan, hasProcurementRole, warrantyLabel } from "@/lib/procurement
 import { cn } from "@/lib/utils"
 import { procurement } from "@/services/procurement"
 import { useMemo, useState } from "react"
-import { useLocation, useNavigate, useParams } from "react-router-dom"
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 import { ArrowLeft, ArrowRight, Eye, History, Info, Lock } from "lucide-react"
 import { PageHeader } from "@/components/common/page-header"
@@ -52,7 +52,7 @@ function DeviceDetail({ id }: { id: string }) {
   const { state } = useLocation()
   const previousList = state?.deviceAssetList
   const returnTo =
-    typeof previousList === "string" && Object.hasOwn(deviceAssetViews, previousList.split("?")[0])
+    typeof previousList === "string" && Object.hasOwn(deviceAssetViews, previousList.split("?")[0].replace(/\/operations$/, ""))
       ? previousList
       : "/assets/devices"
   const { can, user } = useAuth()
@@ -308,6 +308,25 @@ function DeviceDetail({ id }: { id: string }) {
         }
       />
 
+      {device && canRead && <Card>
+        <CardHeader><CardTitle>关联合同</CardTitle></CardHeader>
+        <CardContent className="space-y-3 text-sm">
+          {!device.contracts?.length && <p>暂无关联合同</p>}
+          {device.contracts?.map((contract) => <div key={contract.id} className="grid grid-cols-12 gap-2 border-b pb-2">
+            <div className="col-span-12 md:col-span-5">
+              <strong>{contract.category === "purchase" ? (contract.kind === "supplement" ? "采购补充合同" : "采购合同") : "维保合同"} · {contract.number || "合同号未登记"}</strong>
+              {contract.category === "purchase" && ` · v${contract.revision}`}
+              <span className="ml-2 text-muted-foreground">{formatDateTime(contract.created_at,"yyyy-MM-dd")}</span>
+              {contract.current && <Badge className="ml-2" variant="secondary">当前维保依据</Badge>}
+            </div>
+            <div className="col-span-12 md:col-span-5">{warrantyLabel(contract.warranty)}</div>
+            <div className="col-span-12 md:col-span-2">
+              {contract.category === "maintenance" && canReadMountHistory && <Link className="text-primary" to={`/work-orders/${contract.source_id}`}>查看登记工单</Link>}
+              {contract.category === "purchase" && hasProcurementRole(user) && can("arrival-orders:contract-read") && <a className="text-primary" href={procurement.downloadUrl(contract.source_id,contract.id)} download>下载合同</a>}
+            </div>
+          </div>)}
+        </CardContent>
+      </Card>}
       {device && canRead && <DeviceRepairs device={id} />}
       <VersionConflictAlert
         conflict={conflict}

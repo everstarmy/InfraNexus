@@ -250,7 +250,7 @@ afterEach(async () => {
   container = null
 })
 
-function renderEditor() {
+function renderEditor(initialTasks?: WorkOrderCommand["tasks"]) {
   container = document.createElement("div")
   document.body.appendChild(container)
   root = createRoot(container)
@@ -261,7 +261,7 @@ function renderEditor() {
       <QueryClientProvider client={client}>
         <ConfirmProvider>
           <MemoryRouter>
-            <MountDraftEditor canSubmit canChange onSaved={onSaved} />
+            <MountDraftEditor canSubmit canChange initialTasks={initialTasks} onSaved={onSaved} />
           </MemoryRouter>
         </ConfirmProvider>
       </QueryClientProvider>,
@@ -764,4 +764,21 @@ it("快速选设备弹窗支持按所在机柜与安全域筛选，并以型号�
         params?.task_type === "device.relocate",
     ),
   )
+})
+
+it("续保撞单后可保留合同条款并仅重试剩余设备", async () => {
+  const [a,b]=stockDevices
+  const warranty={months:24,provider:"原厂维保"}
+  const create=vi.spyOn(mountsService,"create").mockRejectedValueOnce({
+    isAxiosError:true,response:{status:409,data:{message:"已有续保工单",data:[{code:"RENEWAL_IN_PROGRESS",device_id:a.id,message:"设备已在办理"}]}},
+  }).mockResolvedValueOnce(ok({id:"renewal",version:1} as MountOrder))
+  renderEditor([{id:crypto.randomUUID(),task_type:"device.warranty",title:"批量续保",stage_order:1,sequence:1,payload:{warranty,items:[{device_id:a.id},{device_id:b.id}]}}])
+  await waitFor(()=>Boolean(container?.querySelector("#mount-workflow")?.textContent?.includes("标准单级审批流程")))
+  act(()=>setValue(container!.querySelector("#mount-title")!, "续保工单"))
+  await click(buttonByText("保存草稿",container!))
+  await waitFor(()=>Boolean(buttonByText("移除已在办理的设备",container!)))
+  await click(buttonByText("移除已在办理的设备",container!))
+  await click(buttonByText("保存草稿",container!))
+  await waitFor(()=>create.mock.calls.length===2)
+  expect(create.mock.calls[1][0].tasks?.[0].payload).toMatchObject({warranty,items:[{device_id:b.id}]})
 })

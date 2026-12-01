@@ -232,6 +232,20 @@ func TestWorkOrderAcceptanceRolesAntiSelfAcceptAndScopes(t *testing.T) {
 		t.Fatal("my_execution scope mismatch while executing")
 	}
 
+	for _, tc := range []struct {
+		offset time.Duration
+		want   bool
+	}{{25 * time.Hour, false}, {-time.Minute, false}, {time.Hour, true}} {
+		err := f.container.DB.Model(&domain.MountOrder{}).Where("id = ?", order.ID).
+			UpdateColumn("reservation_expires_at", time.Now().UTC().Add(tc.offset)).Error
+		if err != nil {
+			t.Fatal(err)
+		}
+		if containsOrder(opsTok, "expiring_reservations") != tc.want {
+			t.Fatalf("unexpected expiring reservations for offset %s", tc.offset)
+		}
+	}
+
 	did := f.devices[0].ID
 	order = f.transition(t, order, "execution", opsTok, domain.WorkOrderCommand{
 		Facts: []domain.WorkOrderFactInput{{

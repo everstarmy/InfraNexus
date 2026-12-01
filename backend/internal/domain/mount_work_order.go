@@ -502,6 +502,7 @@ type MountRepository interface {
 	PartClaimsByParts(ctx context.Context, partIDs []uuid.UUID) (map[uuid.UUID]WorkPartClaim, error)
 	DeviceSpecSummaries(ctx context.Context, deviceIDs []uuid.UUID) (map[uuid.UUID]AssetDevice, error)
 
+	ConflictingRenewals(ctx context.Context, orderID uuid.UUID, devices []uuid.UUID) ([]AssetDevice, error)
 	CreateOrder(ctx context.Context, order *MountOrder, tasks []WorkOrderTask) error
 	UpdateDraft(ctx context.Context, order *MountOrder, expectedVersion int64, tasks []WorkOrderTask) error
 	UpdateOrderState(ctx context.Context, order *MountOrder, expectedVersion int64, fields map[string]any) error
@@ -538,7 +539,7 @@ type MountRepository interface {
 	AppendIPHistory(ctx context.Context, events ...MountIPEvent) error
 	ExpiredApprovedOrders(ctx context.Context, now time.Time, limit int) ([]uuid.UUID, error)
 	SetDevicesLifecycle(ctx context.Context, deviceIDs []uuid.UUID, fromState, toState string, clearCustody bool, custodyID *uuid.UUID, expectedVersions map[uuid.UUID]int64) error
-	UpdateDeviceWarranty(ctx context.Context, deviceID uuid.UUID, terms WarrantyTerms, expectedVersion int64) error
+	UpdateDeviceWarranty(ctx context.Context, deviceID, contractID, orderID uuid.UUID, terms WarrantyTerms, expectedVersion int64) error
 	BumpDeviceVersion(ctx context.Context, deviceID uuid.UUID, expectedVersion int64) error
 }
 

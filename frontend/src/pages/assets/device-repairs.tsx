@@ -11,6 +11,8 @@ import { queryKeys } from "@/lib/query-keys"
 import { mountQueries } from "@/pages/work-orders/mount-query"
 import { getErrorMessage } from "@/lib/api-error"
 
+import { RepairHandling } from "./repair-handling"
+
 function FollowRepair({ repair }: { repair: WarrantyRepairListItem }) {
   const [draft, setDraft] = useState<{
     date: string
@@ -198,7 +200,7 @@ export function DeviceRepairs({ device }: { device?: string }) {
           </p>
           <p>
             装机件 {r.installed_label} · 故障件 {r.failed_label}{" "}
-            {r.disposition === "vendor" ? "已交厂商" : "隔离留存"}
+            {r.disposition === "vendor" ? "换件时已交厂商" : "换件时隔离留存"}
           </p>
           <p>
             维修工单{" "}
@@ -216,6 +218,7 @@ export function DeviceRepairs({ device }: { device?: string }) {
               </>
             )}
           </p>
+          {device && <RepairHandling repair={r} />}
           <div className="flex gap-3 text-primary">
             {!device && can("assets:devices:read") && (
               <Link to={`/assets/devices/${r.device_id}`}>维修设备</Link>

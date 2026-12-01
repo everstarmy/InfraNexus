@@ -61,6 +61,11 @@ func TestDeviceLedgerCategoryBeforePagination(t *testing.T) {
 	receiveLedgerDevices(t, ledgerCategoryReceivingPlan(t, f, "fc_switch", "FC 64"), "LEDGER-FC-01")
 
 	type ledgerRow struct {
+		Equipment *struct {
+			Facts []struct {
+				Key string `json:"key"`
+			} `json:"facts"`
+		} `json:"equipment"`
 		domain.AssetDevice
 		domain.DeviceLedgerInfo
 	}
@@ -91,6 +96,28 @@ func TestDeviceLedgerCategoryBeforePagination(t *testing.T) {
 		page := list("category=" + category + "&lifecycle_state=in_stock")
 		if page.Total != 1 || len(page.Items) != 1 || page.Items[0].Category != category {
 			t.Fatalf("wrong count or classification for %s", category)
+		}
+	}
+	for _, category := range []string{"server", "storage", "fc_switch"} {
+		page := list("category=" + category)
+		row := page.Items[0]
+		detail := receivingOK[struct {
+			ledgerRow
+			Monitoring struct {
+				Status  string `json:"status"`
+				Metrics []struct {
+					Key      string `json:"key"`
+					Readings []any  `json:"readings"`
+				} `json:"metrics"`
+			} `json:"monitoring"`
+		}](t, f.app, "GET", "/assets/devices/"+row.ID.String(), f.token, nil)
+		if row.Equipment == nil || detail.Equipment == nil || len(row.Equipment.Facts) == 0 || row.Equipment.Facts[0].Key != detail.Equipment.Facts[0].Key || detail.Monitoring.Status != "not_connected" || len(detail.Monitoring.Metrics) != 3 {
+			t.Fatalf("incorrect specialty API for %s: %+v", category, detail)
+		}
+		for _, metric := range detail.Monitoring.Metrics {
+			if metric.Readings == nil || len(metric.Readings) != 0 {
+				t.Fatalf("unexpected observed data for %s", metric.Key)
+			}
 		}
 	}
 	if mismatch := list("category=server&search=LEDGER-FC"); mismatch.Total != 0 || len(mismatch.Items) != 0 {

@@ -55,6 +55,12 @@ func applyWarranty(line *domain.ArrivalLine, w *domain.WarrantyTerms) error {
 			return assetErr("VALIDATION_FAILED", "维保结束日期无效")
 		}
 	}
+	if err := assetText(w.ContractNo, 128, false); err != nil {
+		return err
+	}
+	if err := assetText(w.SLA, 256, false); err != nil {
+		return err
+	}
 	if e := assetText(w.Provider, 128, false); e != nil {
 		return e
 	}
@@ -148,8 +154,9 @@ func orderPricing(ctx context.Context, r domain.ReceivingRepositories, id uuid.U
 }
 
 type contractUpload struct {
-	ExpectedVersion int64  `json:"expected_version"`
-	ContractNo      string `json:"contract_no"`
+	Warranty        *domain.WarrantyTerms `json:"warranty"`
+	ExpectedVersion int64                 `json:"expected_version"`
+	ContractNo      string                `json:"contract_no"`
 }
 type uploadedContract struct {
 	Contract     domain.OrderContract `json:"contract"`
@@ -200,7 +207,17 @@ func orderContract(ctx context.Context, r domain.ReceivingRepositories, c domain
 	if order.State != "draft" {
 		kind = "supplement"
 	}
-	file := domain.OrderContract{PurchaseBatchID: order.ID, Revision: len(files) + 1, Kind: kind, Filename: c.Filename, Content: c.File, UploadedBy: c.ActorID}
+	if in.Warranty == nil {
+		return nil, workOrderParamError("请填写合同约定的设备维保周期")
+	}
+	if err := validateWarrantyInput(in.Warranty); err != nil {
+		return nil, err
+	}
+	if in.Warranty.Months == 0 && in.Warranty.StartDate == nil {
+		return nil, workOrderParamError("请填写合同维保月数或起止日期")
+	}
+	in.Warranty.ContractNo = number
+	file := domain.OrderContract{Warranty: in.Warranty, PurchaseBatchID: order.ID, Revision: len(files) + 1, Kind: kind, Filename: c.Filename, Content: c.File, UploadedBy: c.ActorID}
 	if e = r.OrderContracts.Create(ctx, &file); e != nil {
 		return nil, e
 	}

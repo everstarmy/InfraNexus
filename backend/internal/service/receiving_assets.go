@@ -64,6 +64,9 @@ func partDetails(ctx context.Context, r domain.ReceivingRepositories, p domain.A
 }
 
 type deviceLedgerRow struct {
+	Equipment *equipmentInventory     `json:"equipment,omitempty"`
+	Contracts []domain.DeviceContract `json:"contracts,omitempty"`
+	Renewal   *domain.RenewalProgress `json:"renewal,omitempty"`
 	domain.AssetDevice
 	domain.DeviceLedgerInfo
 	PurchasePriceCents *int64 `json:"purchase_price_cents,omitempty"`
@@ -82,6 +85,47 @@ type configurationDifference struct {
 
 func (s *receivingService) asset(ctx context.Context, r domain.ReceivingRepositories, c domain.ReceivingCall) (any, error) {
 	op := strings.TrimPrefix(c.Operation, "asset.")
+	if op == "renewals.get" {
+		return r.Procurement.RenewalCounts(ctx)
+	}
+	if op == "renewals.list" {
+		bucket := c.Query["renewal_bucket"]
+		if !validRenewalBucket(bucket) {
+			return nil, assetErr("VALIDATION_FAILED", "无效的续保筛选")
+		}
+		q, e := assetPage(c)
+		if e != nil {
+			return nil, e
+		}
+		return r.Procurement.RenewalGroups(ctx, bucket, q)
+	}
+	if op == "device-contracts.list" {
+		q, e := assetPage(c)
+		if e != nil {
+			return nil, e
+		}
+		if category := c.Query["category"]; category != "" {
+			if category != "maintenance" && category != "purchase" {
+				return nil, assetErr("VALIDATION_FAILED", "无效的合同类型")
+			}
+			q.Filters = append(q.Filters, domain.AssetFilter{Field: "category", Value: category})
+		}
+		return r.Procurement.ContractChoices(ctx, q)
+	}
+	if op == "device-contracts.link" {
+		in, e := assetDecode[struct {
+			Category  string      `json:"category"`
+			DeviceIDs []uuid.UUID `json:"device_ids"`
+		}](c.Body)
+		if e != nil {
+			return nil, e
+		}
+		if (in.Category != "purchase" && in.Category != "maintenance") || len(in.DeviceIDs) == 0 || len(in.DeviceIDs) > 64 || slices.Contains(in.DeviceIDs, uuid.Nil) {
+			return nil, assetErr("VALIDATION_FAILED", "请选择合同和 1 至 64 台设备")
+		}
+		slices.SortFunc(in.DeviceIDs, func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
+		return r.Procurement.LinkContract(ctx, in.Category, c.ID, slices.Compact(in.DeviceIDs))
+	}
 	if op == "repairs.list" || op == "replenishments.list" {
 		q, e := assetPage(c)
 		if e != nil {
@@ -97,6 +141,9 @@ func (s *receivingService) asset(ctx context.Context, r domain.ReceivingReposito
 	}
 	if op == "replenishments.follow" {
 		return followWarrantyRepair(ctx, r, c)
+	}
+	if step, ok := strings.CutPrefix(op, "handling."); ok {
+		return handleFailedPart(ctx, r, c, step)
 	}
 	if op == "repairs.receive" {
 		return receiveWarrantyPart(ctx, r, c)
@@ -138,9 +185,26 @@ func (s *receivingService) asset(ctx context.Context, r domain.ReceivingReposito
 		if err != nil {
 			return nil, err
 		}
+		var contracts map[uuid.UUID][]domain.DeviceContract
+		if c.Query["renewal_bucket"] == "unknown" {
+			contracts, err = r.Procurement.ContractsForDevices(ctx, ids)
+			if err != nil {
+				return nil, err
+			}
+		}
+		var progress map[uuid.UUID]*domain.RenewalProgress
+		if c.Query["renewal_bucket"] != "" {
+			progress, err = r.Procurement.RenewalProgress(ctx, ids, c.RenewalViewer)
+			if err != nil {
+				return nil, err
+			}
+		}
 		out := domain.AssetRows[deviceLedgerRow]{Items: make([]deviceLedgerRow, 0, len(ids)), Total: page.Total, Page: page.Page, PageSize: page.PageSize}
 		for _, d := range page.Items {
-			row := deviceLedgerRow{AssetDevice: d, DeviceLedgerInfo: info[d.ID]}
+			row := deviceLedgerRow{Contracts: contracts[d.ID], Renewal: progress[d.ID], AssetDevice: d, DeviceLedgerInfo: info[d.ID]}
+			if c.Query["category"] != "" {
+				row.Equipment = equipmentConfiguration(info[d.ID])
+			}
 			if c.CanReadCost {
 				row.PurchasePriceCents = d.AcquisitionCents
 			}
@@ -261,6 +325,10 @@ func (s *receivingService) asset(ctx context.Context, r domain.ReceivingReposito
 		if err != nil {
 			return nil, err
 		}
+		contracts, err := r.Procurement.DeviceContracts(ctx, d.ID)
+		if err != nil {
+			return nil, err
+		}
 		var loc *domain.AssetLocation
 		if d.CurrentCustodyLocationID != nil {
 			loc, e = assetLocationView(ctx, r, *d.CurrentCustodyLocationID)
@@ -268,9 +336,12 @@ func (s *receivingService) asset(ctx context.Context, r domain.ReceivingReposito
 		return struct {
 			domain.AssetDevice
 			domain.DeviceLedgerInfo
-			Location   *domain.AssetLocation `json:"location"`
-			BaselineID uuid.UUID             `json:"baseline_id"`
-		}{*d, info[d.ID], loc, base.ID}, e
+			Equipment  *equipmentInventory     `json:"equipment,omitempty"`
+			Monitoring *equipmentMonitoring    `json:"monitoring,omitempty"`
+			Contracts  []domain.DeviceContract `json:"contracts"`
+			Location   *domain.AssetLocation   `json:"location"`
+			BaselineID uuid.UUID               `json:"baseline_id"`
+		}{*d, info[d.ID], equipmentConfiguration(info[d.ID]), monitoringPlan(info[d.ID].Category), contracts, loc, base.ID}, e
 	case "devices.history":
 		q, e := assetPage(c)
 		if e != nil {

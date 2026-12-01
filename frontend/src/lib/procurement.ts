@@ -29,6 +29,8 @@ export function warrantyLabel(w?: Warranty) {
           ? "验收起 " + w.months + " 个月"
           : "",
       w?.provider,
+      w?.contract_no && `合同 ${w.contract_no}`,
+      w?.sla && `SLA ${w.sla}`,
     ]
       .filter(Boolean)
       .join(" · ") || "未约定"

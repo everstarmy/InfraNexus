@@ -62,6 +62,7 @@ func receivingRepositories(db *gorm.DB) domain.ReceivingRepositories {
 		CountScans:           newAssetRepository[domain.CountScan](db, "ast_disk_count_scan"),
 		CountReader:          stocktakeReader{db},
 		Repairs:              newAssetRepository[domain.WarrantyRepair](db, "ast_warranty_repair"),
+		RepairCertificates:   newAssetRepository[domain.RepairCertificate](db, "ast_repair_certificate"),
 		QuickEvidence:        &quickEvidenceRepository{db},
 		QuickItems:           newAssetRepository[domain.QuickItem](db, "ast_quick_item"),
 		QuickPhotos:          newAssetRepository[domain.QuickPhoto](db, "ast_quick_photo"),

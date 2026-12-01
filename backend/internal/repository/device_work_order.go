@@ -21,19 +21,19 @@ func formatIPInt(ip int64) string {
 }
 
 type workPartScan struct {
-	ID                  uuid.UUID                             `gorm:"column:id"`
-	InternalCode        string                                `gorm:"column:internal_code"`
-	SerialNumber        *string                               `gorm:"column:serial_number"`
-	PartModelRevisionID uuid.UUID                             `gorm:"column:part_model_revision_id"`
-	ModelName           string                                `gorm:"column:model_name"`
-	ManufacturerName    string                                `gorm:"column:manufacturer_name"`
-	Kind                string                                `gorm:"column:kind"`
-	Spec                datatypes.JSONType[domain.AssetSpec]  `gorm:"column:spec"`
-	Placement           string                                `gorm:"column:placement"`
-	DeviceID            *uuid.UUID                            `gorm:"column:device_id"`
-	SlotKey             *string                               `gorm:"column:slot_key"`
-	CustodyPath         string                                `gorm:"column:custody_path"`
-	ClaimedByOrderID    *uuid.UUID                            `gorm:"column:claimed_by_order_id"`
+	ID                  uuid.UUID                            `gorm:"column:id"`
+	InternalCode        string                               `gorm:"column:internal_code"`
+	SerialNumber        *string                              `gorm:"column:serial_number"`
+	PartModelRevisionID uuid.UUID                            `gorm:"column:part_model_revision_id"`
+	ModelName           string                               `gorm:"column:model_name"`
+	ManufacturerName    string                               `gorm:"column:manufacturer_name"`
+	Kind                string                               `gorm:"column:kind"`
+	Spec                datatypes.JSONType[domain.AssetSpec] `gorm:"column:spec"`
+	Placement           string                               `gorm:"column:placement"`
+	DeviceID            *uuid.UUID                           `gorm:"column:device_id"`
+	SlotKey             *string                              `gorm:"column:slot_key"`
+	CustodyPath         string                               `gorm:"column:custody_path"`
+	ClaimedByOrderID    *uuid.UUID                           `gorm:"column:claimed_by_order_id"`
 }
 
 func (s workPartScan) toOption() domain.WorkPartOption {
@@ -78,12 +78,13 @@ func workPartQuery(db *gorm.DB) *gorm.DB {
 func (r *mountRepository) WorkPartCatalog(ctx context.Context, deviceID uuid.UUID) (*domain.WorkPartCatalog, error) {
 	db := r.DB(ctx)
 	type devModelRow struct {
-		DeviceModelID uuid.UUID `gorm:"column:device_model_id"`
+		Warranty      domain.WarrantyTerms `gorm:"embedded;embeddedPrefix:warranty_"`
+		DeviceModelID uuid.UUID            `gorm:"column:device_model_id"`
 	}
 	var devModel devModelRow
 	if err := db.Table("ast_device d").
 		Joins("JOIN ast_device_model_revision rev ON rev.id = d.device_model_revision_id").
-		Select("rev.model_id AS device_model_id").
+		Select("rev.model_id AS device_model_id, d.warranty_contract_no, d.warranty_sla, d.warranty_start_date, d.warranty_end_date, d.warranty_months, d.warranty_provider").
 		Where("d.id = ?", deviceID).
 		Scan(&devModel).Error; err != nil {
 		return nil, err
@@ -163,6 +164,7 @@ func (r *mountRepository) WorkPartCatalog(ctx context.Context, deviceID uuid.UUI
 	}
 
 	return &domain.WorkPartCatalog{
+		Warranty:         devModel.Warranty,
 		DeviceID:         deviceID,
 		InstalledParts:   installed,
 		CompatibleModels: models,

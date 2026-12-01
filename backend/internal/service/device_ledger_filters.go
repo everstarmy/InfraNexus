@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/hex"
 	"net/netip"
 	"strconv"
 	"time"
@@ -11,12 +12,34 @@ import (
 	"infranexus/internal/domain"
 )
 
+func validRenewalBucket(bucket string) bool {
+	return bucket == "expiring" || bucket == "expired" || bucket == "unknown"
+}
+
 func deviceLedgerQuery(c domain.ReceivingCall) (domain.AssetQuery, error) {
 	q, err := assetFilterQuery(c, "category", "manufacturer_id", "supplier_id", "lifecycle_state",
-		"device_model_id", "warehouse_id", "room_id", "rack_id", "source_receipt_id", "receipt_number", "purchase_batch_id",
+		"device_model_id", "warehouse_id", "room_id", "rack_id", "source_receipt_id", "warranty_contract_no", "receipt_number", "purchase_batch_id",
 		"cpu_model_id", "memory_model_id", "disk_model_id", "nic_model_id", "hba_model_id", "controller_model_id")
 	if err != nil {
 		return q, err
+	}
+	if bucket, key := c.Query["renewal_bucket"], c.Query["renewal_group"]; bucket != "" || key != "" {
+		if !validRenewalBucket(bucket) {
+			return q, assetErr("VALIDATION_FAILED", "无效的续保筛选")
+		}
+		q.Filters = append(q.Filters, domain.AssetFilter{Field: "renewal_bucket", Value: bucket})
+		if key != "" {
+			if _, err := hex.DecodeString(key); len(key) != 32 || err != nil {
+				return q, assetErr("VALIDATION_FAILED", "无效的续保分组")
+			}
+			q.Filters = append(q.Filters, domain.AssetFilter{Field: "renewal_group", Value: key})
+		}
+	}
+	if progress := c.Query["renewal_progress"]; progress != "" {
+		if !validRenewalBucket(c.Query["renewal_bucket"]) || (progress != "pending" && progress != "active") {
+			return q, assetErr("VALIDATION_FAILED", "无效的续保办理进度")
+		}
+		q.Filters = append(q.Filters, domain.AssetFilter{Field: "renewal_progress", Value: progress == "active"})
 	}
 	if raw := c.Query["management_ip"]; raw != "" {
 		ip, err := netip.ParseAddr(raw)

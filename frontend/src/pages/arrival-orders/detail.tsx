@@ -1,8 +1,6 @@
 import { QuickStation } from "@/pages/receipts/quick-station"
 import { OrderCommercial } from "./commercial"
-import { WarrantyFields, validWarranty } from "@/components/receiving/warranty-fields"
 import { hasProcurementRole, warrantyLabel } from "@/lib/procurement"
-import type { Warranty } from "@/services/procurement"
 import { SearchPicker } from "@/components/receiving/search-picker"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
 import { useEffect, useMemo, useState } from "react"
@@ -515,7 +513,7 @@ export default function ArrivalOrderDetailPage() {
                     </div>
                     <div className="text-xs text-muted-foreground">
                       计划 {line.planned_quantity} 台 · 已收 {line.accepted_quantity} 台 · 剩余 {line.remaining_quantity} 台
-                       · 维保：{warrantyLabel(line.warranty)}
+                      {(line.warranty?.months || line.warranty?.start_date) ? ` · 历史订单行维保：${warrantyLabel(line.warranty)}` : ""}
                       {line.note ? ` · 备注：${line.note}` : ""}
                     </div>
                   </div>
@@ -711,7 +709,6 @@ function AddArrivalLineDialog({
   const deviceModelId = selectedModel?.id ?? ""
   const [deviceRevId, setDeviceRevId] = useState("")
   const [plannedQty, setPlannedQty] = useState(1)
-  const [warranty, setWarranty] = useState<Warranty>({})
   const [note, setNote] = useState("")
   const [idemKey, setIdemKey] = useState(() => createIdempotencyKey("arr-line"))
 
@@ -760,7 +757,6 @@ function AddArrivalLineDialog({
     setModelPage(1)
     setDeviceRevId("")
     setPlannedQty(1)
-    setWarranty({})
     setNote("")
     setIdemKey(createIdempotencyKey("arr-line"))
   }, [open])
@@ -774,7 +770,6 @@ function AddArrivalLineDialog({
           device_model_revision_id: deviceRevId,
           planned_quantity: plannedQty,
           configuration_source: "model",
-          warranty,
           note: note.trim(),
         },
         idemKey,
@@ -811,7 +806,6 @@ function AddArrivalLineDialog({
               notify.warning("请选择设备型号、设备配置并输入有效计划数量")
               return
             }
-            if (!validWarranty(warranty)) return notify.warning("请填写有效的维保期限")
             mutation.mutate()
           }}
         >
@@ -930,7 +924,6 @@ function AddArrivalLineDialog({
             </div>
           </div>
 
-          <WarrantyFields value={warranty} onChange={setWarranty}/>
         </form>
         <DialogFooter className="shrink-0">
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
@@ -979,7 +972,6 @@ function EditArrivalLineDialog({
   const componentKinds = metadataQuery.data?.data.component_kinds ?? []
 
   const [plannedQty, setPlannedQty] = useState(1)
-  const [warranty, setWarranty] = useState<Warranty>({})
   const [note, setNote] = useState("")
   const [components, setComponents] = useState<EditableArrivalComponent[]>([])
   const [kindFilter, setKindFilter] = useState("")
@@ -1009,7 +1001,6 @@ function EditArrivalLineDialog({
   useEffect(() => {
     if (!line) return
     setPlannedQty(line.planned_quantity)
-    setWarranty(line.warranty?.months || line.warranty?.start_date ? line.warranty : {})
     setNote(line.note ?? "")
     setKindFilter("")
     setSearchFilter("")
@@ -1029,7 +1020,6 @@ function EditArrivalLineDialog({
       arrivalOrdersService.updateLine(orderId, line!.id, orderVersion, {
         planned_quantity: plannedQty,
         note: note.trim(),
-        warranty,
         expected_components: components.map((c) => ({
           ...(c.id ? { id: c.id } : {}),
           part_model_revision_id: c.part_model_revision_id,
@@ -1051,7 +1041,6 @@ function EditArrivalLineDialog({
   })
 
   const handleSubmit = () => {
-    if (!validWarranty(warranty)) return notify.warning("请填写有效的维保期限")
     for (let i = 0; i < components.length; i += 1) {
       const comp = components[i]
       if (!comp.part_model_revision_id) {
@@ -1095,7 +1084,6 @@ function EditArrivalLineDialog({
             </div>
           </div>
 
-          <WarrantyFields value={warranty} onChange={setWarranty}/>
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Label className="text-xs font-medium">每台计划组件明细</Label>

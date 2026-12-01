@@ -324,7 +324,12 @@ func (s *workOrderService) WorkParts(ctx context.Context, q domain.ManagedQuery,
 }
 
 func (s *workOrderService) WorkPartCatalog(ctx context.Context, deviceID uuid.UUID) (*domain.WorkPartCatalog, error) {
-	return s.repo.WorkPartCatalog(ctx, deviceID)
+	catalog, err := s.repo.WorkPartCatalog(ctx, deviceID)
+	if err != nil {
+		return nil, err
+	}
+	catalog.Coverage = coverageOn(catalog.Warranty, time.Now().In(time.FixedZone("CST", 8*3600)).Format(time.DateOnly))
+	return catalog, nil
 }
 
 // =============================================================================
@@ -381,7 +386,7 @@ func (s *workOrderService) Create(ctx context.Context, actor uuid.UUID, key stri
 		}
 		now := time.Now().UTC()
 		orderID := newServiceUUID()
-		tasks, kind, requiresChange, err := s.buildTasks(ctx, orderID, actor, cmd.Tasks, tmpl, now, take != nil)
+		tasks, kind, requiresChange, err := s.buildTasks(ctx, orderID, actor, cmd.Tasks, tmpl, now, take != nil, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -411,6 +416,9 @@ func (s *workOrderService) Create(ctx context.Context, actor uuid.UUID, key stri
 			Version:            1,
 			CreatedAt:          now,
 			UpdatedAt:          now,
+		}
+		if err := s.checkRenewalConflicts(ctx, orderID, tasks); err != nil {
+			return nil, err
 		}
 		if err := s.repo.CreateOrder(ctx, order, tasks); err != nil {
 			return nil, err
@@ -480,7 +488,7 @@ func (s *workOrderService) Update(ctx context.Context, actor, id uuid.UUID, key 
 			}
 		}
 		now := time.Now().UTC()
-		tasks, kind, requiresChange, err := s.buildTasks(ctx, order.ID, actor, cmd.Tasks, &tmpl, now, order.StocktakeID != nil)
+		tasks, kind, requiresChange, err := s.buildTasks(ctx, order.ID, actor, cmd.Tasks, &tmpl, now, order.StocktakeID != nil, existingTasks)
 		if err != nil {
 			return nil, err
 		}
@@ -501,6 +509,9 @@ func (s *workOrderService) Update(ctx context.Context, actor, id uuid.UUID, key 
 		order.Notes = strings.TrimSpace(cmd.Notes)
 		order.WorkflowTemplateID = tmpl.ID
 		order.WorkflowSnapshot = datatypes.NewJSONType(tmpl)
+		if err := s.checkRenewalConflicts(ctx, order.ID, tasks); err != nil {
+			return nil, err
+		}
 		if err := s.repo.UpdateDraft(ctx, order, cmd.ExpectedVersion, tasks); err != nil {
 			return nil, err
 		}
@@ -528,6 +539,9 @@ func (s *workOrderService) Submit(ctx context.Context, actor, id uuid.UUID, key 
 		}
 		if s.requiresChange(tasks) && !cmd.CanChange {
 			return nil, coreerrors.ErrPermissionDenied
+		}
+		if err := s.checkRenewalConflicts(ctx, order.ID, tasks); err != nil {
+			return nil, err
 		}
 		snap := order.WorkflowSnapshot.Data()
 		now := time.Now().UTC()
@@ -1986,7 +2000,7 @@ func actorMatchesAnyRole(actorRoles, allowed []string) bool {
 	return false
 }
 
-func (s *workOrderService) buildTasks(ctx context.Context, orderID, actor uuid.UUID, inputs []domain.WorkOrderTaskInput, tmpl *domain.WorkflowTemplate, now time.Time, fromStocktake bool) ([]domain.WorkOrderTask, string, bool, error) {
+func (s *workOrderService) buildTasks(ctx context.Context, orderID, actor uuid.UUID, inputs []domain.WorkOrderTaskInput, tmpl *domain.WorkflowTemplate, now time.Time, fromStocktake bool, existingTasks []domain.WorkOrderTask) ([]domain.WorkOrderTask, string, bool, error) {
 	if len(inputs) == 0 || (!fromStocktake && len(inputs) > 64) {
 		return nil, "", false, workOrderParamError("工单至少须包含 1 个且不超过 64 个子任务")
 	}
@@ -2013,6 +2027,12 @@ func (s *workOrderService) buildTasks(ctx context.Context, orderID, actor uuid.U
 		normalized, _, _, err := h.NormalizeInput(in.Payload)
 		if err != nil {
 			return nil, "", false, err
+		}
+		if in.TaskType == domain.TaskDeviceConfiguration {
+			normalized, err = s.captureRepairCoverage(ctx, normalized, now, existingTasks)
+			if err != nil {
+				return nil, "", false, err
+			}
 		}
 		cleanRoles, err := s.validateTaskAssignment(ctx, in.AssigneeID, in.ExecutorRoles)
 		if err != nil {
@@ -2860,4 +2880,35 @@ func (s *workOrderService) notifyCancel(ctx context.Context, actor uuid.UUID, or
 			),
 		})
 	}
+}
+
+func (s *workOrderService) checkRenewalConflicts(ctx context.Context, orderID uuid.UUID, tasks []domain.WorkOrderTask) error {
+	var ids []uuid.UUID
+	for _, task := range tasks {
+		if task.TaskType != domain.TaskDeviceWarranty || task.State == domain.TaskCanceled {
+			continue
+		}
+		p, _, err := marshalTaskPayload[domain.WarrantyTaskPayload](task.Payload)
+		if err != nil {
+			return err
+		}
+		for _, item := range p.Items {
+			ids = append(ids, item.DeviceID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	devices, err := s.repo.ConflictingRenewals(ctx, orderID, ids)
+	if err != nil {
+		return err
+	}
+	if len(devices) == 0 {
+		return nil
+	}
+	issues := make([]domain.MountIssue, 0, len(devices))
+	for _, d := range devices {
+		issues = append(issues, domain.MountIssue{DeviceID: &d.ID, TaskType: domain.TaskDeviceWarranty, Field: "device_id", Code: "RENEWAL_IN_PROGRESS", Message: d.AssetCode + " 已有续保工单正在办理"})
+	}
+	return issueConflictError(issues)
 }

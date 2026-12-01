@@ -118,7 +118,7 @@ expected_components 每项为 `{id?,part_model_revision_id,quantity,required}`�
 
 | 方法和路径 | 输入或响应 |
 |---|---|
-| POST `/arrival-orders/:id/contracts` | multipart：`expected_version`、`contract_no`、`file`。PDF，最大 10 MiB。返回 `{contract,order_version}`。草稿上传 original；正式提交后仅可追加 supplement，已取消单不可追加。 |
+| POST `/arrival-orders/:id/contracts` | multipart：`expected_version`、`contract_no`、`warranty`（JSON 字符串，指定月数或固定起止日期）、`file`。PDF，最大 10 MiB。返回 `{contract,order_version}`。草稿上传 original；正式提交后仅可追加 supplement，已取消单不可追加。 |
 | GET `/arrival-orders/:id/contracts` | 分页合同版本列表，包含文件 ID、revision、kind、filename、uploaded_by 与时间。 |
 | GET `/arrival-orders/:id/contracts/:childID/content` | 校验订单与文件归属后下载 PDF，attachment、private/no-store。 |
 | POST `/arrival-orders/:id/submit` | 含明细的草稿、已上传合同；完整覆盖本订单所有行。返回普通订单 DTO，含 `submitted_by`、`opened_at` 和冻结的 `submitted_contract_id`。 |
@@ -440,3 +440,15 @@ LEFT JOIN ast_supplier_device_model s ON s.supplier_id = b.supplier_id
 WHERE b.state = 'draft' AND s.id IS NULL
 ORDER BY b.supplier_id, r.model_id;
 ```
+
+### 三类设备专项详情和监控预留
+
+按 server、fc_switch、storage 类别查询设备列表时，列表行的 equipment 提供基于当前在位组件的汇总。设备详情也返回该汇总，以及 monitoring 指标定义。接口沿用设备读取权限；原始验收基线独立保留。汇总按组件型号规格乘以在位数量计算；同类组件缺失必要规格或累计超出整数范围时，该总量返回 null。分布中的未知规格单列。
+
+| 类型 | 在位配置与分布 | 待接入的观测指标 |
+| --- | --- | --- |
+| 服务器 | 物理核心、硬件线程、网卡与 HBA 端口数、内存代际 | 进风温度、整机功耗、风扇转速 |
+| 光纤交换机 | 光模块、电源、风扇件数、模块标称速率分布 | 在线 FC 端口、端口接收速率、端口 CRC 错误累计 |
+| 存储 | 在位磁盘原始容量、控制器标称缓存总量、磁盘介质分布 | 存储池可用容量、阵列 IOPS、平均 I/O 时延 |
+
+监控定义携带指标键、单位和对象范围。当前状态为 not_connected，各指标的 readings 为空数组。后续接入的每条读数携带对象、数值、采样时间与实际来源；同一阵列或交换机的不同存储池、端口可分别显示。计划来源只表示拟接入的接口。本阶段只读展示，不创建采集任务。

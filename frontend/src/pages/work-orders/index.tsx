@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react"
-import { Link, useNavigate } from "react-router-dom"
+import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 import { ClipboardList, ExternalLink, Plus } from "lucide-react"
 import { PageHeader } from "@/components/common/page-header"
@@ -80,6 +80,7 @@ const scopeTabs: { value: WorkOrderScope; label: string }[] = [
   { value: "my_approval", label: "待我审批" },
   { value: "my_execution", label: "待我执行" },
   { value: "my_acceptance", label: "待我验收" },
+  { value: "expiring_reservations", label: "24 小时内预占到期" },
   { value: "my_created", label: "我发起的" },
 ]
 
@@ -104,7 +105,8 @@ export function MountOrdersPage() {
   const { can } = useAuth()
   const canPlan = can("work-orders:plan")
 
-  const [scope, setScope] = useState<WorkOrderScope>("all")
+  const [params, setParams] = useSearchParams()
+  const scope = scopeTabs.find((tab) => tab.value === params.get("scope"))?.value ?? "all"
   const [stateFilter, setStateFilter] = useState<string>(ALL_VALUE)
   const [taskTypeFilter, setTaskTypeFilter] = useState<string>(ALL_VALUE)
   const [page, setPage] = useState({ pageIndex: 0, pageSize: 20 })
@@ -290,7 +292,11 @@ export function MountOrdersPage() {
               onValueChange={(vals) => {
                 const next = vals[0] as WorkOrderScope | undefined
                 if (!next) return
-                setScope(next)
+                setParams((prev) => {
+                  if (next === "all") prev.delete("scope")
+                  else prev.set("scope", next)
+                  return prev
+                })
                 setPage((p) => ({ ...p, pageIndex: 0 }))
               }}
             >

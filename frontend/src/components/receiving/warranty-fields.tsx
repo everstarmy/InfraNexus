@@ -14,11 +14,13 @@ export function WarrantyFields({
   monthsLabel = "按验收日计算",
   datesLabel = "合同固定日期",
   disabled,
+  showContractNumber = true,
 }: {
   value: Warranty
   onChange: (value: Warranty) => void
   monthsLabel?: string
   datesLabel?: string
+  showContractNumber?: boolean
   disabled?: boolean
 }) {
   const mode = w.start_date != null ? "dates" : w.months != null ? "months" : "none"
@@ -32,9 +34,9 @@ export function WarrantyFields({
           onChange={(e) =>
             onChange(
               e.target.value === "months"
-                ? { provider: w.provider, months: 12 }
+                ? { provider: w.provider, contract_no: w.contract_no, sla: w.sla, months: 12 }
                 : e.target.value === "dates"
-                  ? { provider: w.provider, start_date: "", end_date: "" }
+                  ? { provider: w.provider, contract_no: w.contract_no, sla: w.sla, start_date: "", end_date: "" }
                   : {},
             )
           }
@@ -54,6 +56,10 @@ export function WarrantyFields({
           />
         </label>
       )}
+      {mode !== "none" && <>
+        {showContractNumber && <label>维保合同号<Input maxLength={128} value={w.contract_no ?? ""} onChange={(e) => onChange({ ...w, contract_no: e.target.value })} /></label>}
+        <label>服务时限（SLA）<Input maxLength={256} value={w.sla ?? ""} onChange={(e) => onChange({ ...w, sla: e.target.value })} /></label>
+      </>}
       {mode === "months" && (
         <label className="grid gap-1 text-xs">
           期限（月）

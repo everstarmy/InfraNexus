@@ -347,13 +347,26 @@ export function MountDraftEditor({
       } catch (cause) {
         const parsed = extractWorkOrderIssues(cause)
         if (parsed.length) setIssues(parsed)
-        setVersionConflict(getErrorStatus(cause) === 409)
+        setVersionConflict(getErrorStatus(cause) === 409 && !parsed.some((issue) => issue.code === "RENEWAL_IN_PROGRESS"))
         throw cause
       }
     },
   })
 
   const tasks = useStore(form.store, (s) => s.values.tasks)
+  const conflictingDevices = new Set(
+    issues.filter((issue) => issue.code === "RENEWAL_IN_PROGRESS").map((issue) => issue.device_id),
+  )
+  function removeConflictingRenewals() {
+    const next = tasks.map((task) => {
+      if (task.task_type !== "device.warranty") return task
+      const payload = task.payload as unknown as WarrantyTaskPayload
+      const items = payload.items.filter((item) => !conflictingDevices.has(item.device_id))
+      return { ...task, payload: { ...task.payload, items } }
+    })
+    form.setFieldValue("tasks", next)
+    setIssues([])
+  }
   const titleValue = useStore(form.store, (s) => s.values.title)
   const workflowTemplateId = useStore(form.store, (s) => s.values.workflow_template_id)
   const submissionAttempts = useStore(form.store, (s) => s.submissionAttempts)
@@ -648,7 +661,11 @@ export function MountDraftEditor({
           const plugin = taskPluginRegistry[task.task_type]
           const Icon = plugin.icon
           const selected = selectionByTask[idx] ?? new Set<string>()
-          const taskIssues = issues.filter((i) => !i.task_id || i.task_id === task.id)
+          const taskIssues = issues.filter((issue) =>
+            issue.code === "RENEWAL_IN_PROGRESS"
+              ? task.task_type === "device.warranty" && collectTaskDeviceIds(task).some((id) => id === issue.device_id)
+              : !issue.task_id || issue.task_id === task.id,
+          )
           const devIds = collectTaskDeviceIds(task)
           const reusableForTask = orderDevicePool.filter((d) => !devIds.includes(d.id))
           const planItems: MountPlanItem[] = plugin.supportsDeviceSelection
@@ -1481,6 +1498,11 @@ export function MountDraftEditor({
                 <AlertCircle />
                 <AlertDescription className="flex flex-col gap-2 text-xs">
                   <span>{formError}</span>
+                  {conflictingDevices.size > 0 && (
+                    <Button type="button" size="xs" variant="outline" onClick={removeConflictingRenewals}>
+                      移除已在办理的设备
+                    </Button>
+                  )}
                   {versionConflict && onReload && (
                     <Button type="button" size="xs" variant="outline" onClick={onReload}>
                       刷新服务器版本

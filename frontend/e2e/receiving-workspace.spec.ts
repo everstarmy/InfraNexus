@@ -293,6 +293,7 @@ test("合同上传后核价提交，冻结零元价格", async ({ page }) => {
   await page.goto("/arrival-orders/order")
   await expect(page.getByRole("button",{name:"正式提交订单"})).toBeDisabled()
   await page.getByLabel("合同编号").fill("PO-CONTRACT")
+  await page.locator("form").filter({has:page.getByLabel("合同编号")}).getByLabel("期限类型").selectOption("months")
   await page.locator('input[type="file"]').setInputFiles({name:"signed.pdf",mimeType:"application/pdf",buffer:Buffer.from("%PDF-1.4\n%%EOF")})
   await page.getByRole("button",{name:"上传合同"}).click()
   await expect(page.getByRole("link",{name:"signed.pdf"})).toBeVisible()

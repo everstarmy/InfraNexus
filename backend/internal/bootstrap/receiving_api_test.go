@@ -67,10 +67,21 @@ func testPrices(version int64, lines ...uuid.UUID) map[string]any {
 	return map[string]any{"expected_version": version, "prices": prices}
 }
 
-func uploadTestContract(t *testing.T, app *fiber.App, token string, order uuid.UUID, version int64) int64 {
+func uploadTestContract(t *testing.T, app *fiber.App, token string, order uuid.UUID, version int64, period ...domain.WarrantyTerms) int64 {
 	t.Helper()
 	var body bytes.Buffer
 	w := multipart.NewWriter(&body)
+	terms := domain.WarrantyTerms{Months: 12}
+	if len(period) > 0 {
+		terms = period[0]
+	}
+	rawTerms, err := json.Marshal(terms)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = w.WriteField("warranty", string(rawTerms)); err != nil {
+		t.Fatal(err)
+	}
 	for k, v := range map[string]string{"expected_version": strconv.FormatInt(version, 10), "contract_no": "CT-" + order.String()} {
 		if err := w.WriteField(k, v); err != nil {
 			t.Fatal(err)

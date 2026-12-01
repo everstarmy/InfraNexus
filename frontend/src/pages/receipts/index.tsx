@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import { useNavigate } from "react-router-dom"
+import { useNavigate, useSearchParams } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ClipboardCheck, Eye, History, Plus } from "lucide-react"
 import {
@@ -31,7 +31,7 @@ import { formatDateTime } from "@/lib/format"
 import { notify } from "@/lib/notify"
 import { queryKeys } from "@/lib/query-keys"
 import { arrivalOrdersService } from "@/services/arrival-orders"
-import { receiptsService, type ReceiptDTO, type ReceiptState } from "@/services/receipts"
+import { receiptsService, type ReceiptDTO, type ReceiptListParams } from "@/services/receipts"
 import { createIdempotencyKey } from "@/services/receiving-metadata"
 import { useAuth } from "@/stores/auth-context"
 
@@ -47,7 +47,9 @@ export default function ReceiptsPage() {
 
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 20 })
   const [search, setSearch] = useState("")
-  const [stateFilter, setStateFilter] = useState<"all" | ReceiptState>("all")
+  const [params, setParams] = useSearchParams()
+  const state = params.get("state")
+  const stateFilter = state === "draft" || state === "completed" || state === "canceled" ? state : "all"
   const [orderFilter, setOrderFilter] = useState("all")
   const [createdFromDate, setCreatedFromDate] = useState("")
   const [createdToDate, setCreatedToDate] = useState("")
@@ -86,7 +88,7 @@ export default function ReceiptsPage() {
       created_to: createdToDate ? `${createdToDate}T23:59:59Z` : undefined,
       page: pagination.pageIndex + 1,
       page_size: pagination.pageSize,
-    }),
+    } satisfies ReceiptListParams),
     [debouncedSearch, stateFilter, orderFilter, createdFromDate, createdToDate, pagination],
   )
 
@@ -247,7 +249,12 @@ export default function ReceiptsPage() {
                 aria-label="按验收单状态筛选"
                 value={stateFilter}
                 onChange={(e) => {
-                  setStateFilter(e.target.value as "all" | ReceiptState)
+                  const next = e.target.value
+                  setParams((prev) => {
+                    if (next === "all") prev.delete("state")
+                    else prev.set("state", next)
+                    return prev
+                  })
                   setPagination((p) => ({ ...p, pageIndex: 0 }))
                 }}
               >

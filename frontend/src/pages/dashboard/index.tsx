@@ -1,3 +1,4 @@
+import { WarrantyReminders } from "./warranty-reminders"
 import { useMemo } from "react"
 import { Link } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
@@ -29,6 +30,8 @@ import { DiskShortageReminder } from "@/pages/assets/disk-stock-policies"
 import { WarehouseReminder } from "@/pages/assets/device-repairs"
 import { SyncStatusBadge } from "@/pages/ldap/components/sync-status"
 import { useAuth } from "@/stores/auth-context"
+
+import { OperationsSummary } from "./operations-summary"
 
 interface Segment {
   key: string
@@ -169,6 +172,8 @@ export default function DashboardPage() {
         </div>
       </div>
 
+      <OperationsSummary />
+      {can("assets:devices:read") && <WarrantyReminders />}
       {can("assets:components:read") && <><DiskShortageReminder /><WarehouseReminder /></>}
       {query.isError && data && !overviewForbidden && (
         <QueryErrorState error={query.error} label="工作台数据" onRetry={() => void query.refetch()} retrying={query.isFetching} />

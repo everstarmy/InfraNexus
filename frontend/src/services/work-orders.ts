@@ -304,6 +304,7 @@ export type WorkOrderScope =
   | "my_approval"
   | "my_execution"
   | "my_acceptance"
+  | "expiring_reservations"
   | "my_created"
 
 export interface WorkOrderTask<T = Record<string, unknown>> {
@@ -530,6 +531,8 @@ export interface CompatiblePartModelOption {
 }
 
 export interface WorkPartCatalog {
+  coverage?: {status:"active"|"expired"|"pending"|"unknown";checked_on:string;terms:WarrantyTerms}
+  warranty?: WarrantyTerms
   device_id: string
   installed_parts: WorkPartOption[]
   compatible_models: CompatiblePartModelOption[]

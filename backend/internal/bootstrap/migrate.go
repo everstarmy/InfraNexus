@@ -57,6 +57,11 @@ var migrations = []migration{
 	}},
 	{version: "20261130_v28_disk_stock_policy", apply: migrateDiskStockPolicies},
 	{version: "20261130_v29_repair_tracking", apply: migrateRepairTracking},
+	{version: "20261130_v30_repair_handling", apply: migrateRepairHandling},
+	{version: "20261130_v31_device_contracts", apply: func(tx *gorm.DB) error { return tx.Exec(deviceContractsSchema).Error }},
+	{version: "20261201_v32_bulk_device_contracts", apply: func(tx *gorm.DB) error { return tx.Exec(bulkDeviceContractsSchema).Error }},
+	{version: "20261201_v33_warranty_renewal", apply: func(tx *gorm.DB) error { return tx.Exec(warrantyRenewalSchema).Error }},
+	{version: "20261201_v34_renewal_progress", apply: func(tx *gorm.DB) error { return tx.Exec(renewalProgressSchema).Error }},
 }
 
 var legacyIndexes = []legacyIndex{

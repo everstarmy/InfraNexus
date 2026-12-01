@@ -6,10 +6,11 @@ import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { getErrorMessage, isVersionConflict } from "@/lib/api-error"
 import { notify } from "@/lib/notify"
-import { formatYuan, parseUnitPrice } from "@/lib/procurement"
+import { formatYuan, parseUnitPrice, warrantyLabel } from "@/lib/procurement"
 import { queryKeys } from "@/lib/query-keys"
 import type { ArrivalOrderDTO, ArrivalLineDTO } from "@/services/arrival-orders"
-import { procurement } from "@/services/procurement"
+import { WarrantyFields, validWarranty } from "@/components/receiving/warranty-fields"
+import { procurement, type Warranty } from "@/services/procurement"
 import { createIdempotencyKey } from "@/services/receiving-metadata"
 import { useAuth } from "@/stores/auth-context"
 
@@ -26,6 +27,8 @@ export function OrderCommercial({ order, lines, ready, dirty, names }: Props) {
   const confirm = useConfirm()
   const [page, setPage] = useState(1)
   const [number, setNumber] = useState(order.contract_no ?? "")
+  const [warranty, setWarranty] = useState<Warranty>({})
+  const hasPeriod = Boolean(warranty.months || warranty.start_date) && validWarranty(warranty)
   const [file, setFile] = useState<File | null>(null)
   const [values, setValues] = useState<Record<string, string>>({})
   const fileInput = useRef<HTMLInputElement>(null)
@@ -58,7 +61,9 @@ export function OrderCommercial({ order, lines, ready, dirty, names }: Props) {
   const upload = useMutation({
     mutationFn: () => {
       if (!file || !(order.contract_no || number.trim())) throw new Error("请选择合同并填写编号")
+      if (!hasPeriod) throw new Error("请填写合同约定的设备维保周期")
       const form = new FormData()
+      form.set("warranty", JSON.stringify(warranty))
       form.set("file", file)
       form.set("contract_no", order.contract_no || number.trim())
       form.set("expected_version", String(order.version))
@@ -74,7 +79,11 @@ export function OrderCommercial({ order, lines, ready, dirty, names }: Props) {
       if (fileInput.current) fileInput.current.value = ""
       setPage(1)
       uploadKey.current = ""
-      await invalidate()
+      await Promise.all([
+        invalidate(),
+        client.invalidateQueries({ queryKey: queryKeys.assetDevicesAll }),
+        client.invalidateQueries({ queryKey: ["work-orders", "options"] }),
+      ])
       notify.success("合同已上传")
     },
     onError,
@@ -155,10 +164,18 @@ export function OrderCommercial({ order, lines, ready, dirty, names }: Props) {
                     }}
                   />
                 </label>
+                <WarrantyFields
+                  value={warranty}
+                  showContractNumber={false}
+                  onChange={(next) => {
+                    setWarranty(next)
+                    uploadKey.current = ""
+                  }}
+                />
                 <Button
                   className="justify-self-start"
                   disabled={
-                    dirty || !file || (!number.trim() && !order.contract_no) || upload.isPending
+                    dirty || !file || !hasPeriod || (!number.trim() && !order.contract_no) || upload.isPending
                   }
                   variant="outline"
                   type="submit"
@@ -196,6 +213,7 @@ export function OrderCommercial({ order, lines, ready, dirty, names }: Props) {
                       >
                         {f.filename}
                       </a>
+                      <span>{f.warranty ? warrantyLabel(f.warranty) : "沿用原维保条款"}</span>
                     </div>
                   ))}
                   {contracts.data.data.total > 10 && (

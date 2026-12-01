@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/datatypes"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
@@ -432,6 +433,9 @@ func (r *mountRepository) List(ctx context.Context, q domain.ManagedQuery, filte
 	}
 	switch filter.Scope {
 	case "", "all":
+	case "expiring_reservations":
+		now := time.Now().UTC()
+		db = expirableOrders(db).Where("reservation_expires_at > ? AND reservation_expires_at <= ?", now, now.Add(24*time.Hour))
 	case "my_created":
 		db = db.Where("ast_ticket.created_by = ?", filter.ActorID)
 	case "my_approval":
@@ -645,7 +649,7 @@ func deviceProfileQuery(db *gorm.DB) *gorm.DB {
 			pos.start_unit,
 			rz.security_zone_id, coalesce(z.name, '') AS security_zone_name,
 			cl.order_id AS claimed_by_order_id, coalesce(co.number, '') AS claimed_order_number,
-			d.warranty_months, d.warranty_start_date, d.warranty_end_date, d.warranty_provider,
+			d.warranty_months, d.warranty_start_date, d.warranty_end_date, d.warranty_provider, d.warranty_contract_no, d.warranty_sla,
 			d.version, d.configuration_version`)
 }
 
@@ -1464,13 +1468,15 @@ func (r *mountRepository) AppendIPHistory(ctx context.Context, events ...domain.
 	return r.DB(ctx).Create(&events).Error
 }
 
+func expirableOrders(db *gorm.DB) *gorm.DB {
+	return db.Where(`(state IN ? OR (state = ? AND NOT EXISTS (SELECT 1 FROM ast_execution_fact f WHERE f.order_id = ast_ticket.id)))`,
+		[]string{domain.MountSubmitted, domain.MountApproved}, domain.MountExecuting)
+}
+
 func (r *mountRepository) ExpiredApprovedOrders(ctx context.Context, now time.Time, limit int) ([]uuid.UUID, error) {
 	ids := make([]uuid.UUID, 0)
-	err := r.DB(ctx).Model(&domain.MountOrder{}).
-		Where(`reservation_expires_at IS NOT NULL AND reservation_expires_at <= ? AND (
-			state IN ?
-			OR (state = ? AND NOT EXISTS (SELECT 1 FROM ast_execution_fact f WHERE f.order_id = ast_ticket.id))
-		)`, now, []string{domain.MountSubmitted, domain.MountApproved}, domain.MountExecuting).
+	err := expirableOrders(r.DB(ctx).Model(&domain.MountOrder{})).
+		Where("reservation_expires_at <= ?", now).
 		Order("reservation_expires_at ASC").Limit(max(1, limit)).Pluck("id", &ids).Error
 	return ids, err
 }
@@ -1504,17 +1510,27 @@ func (r *mountRepository) SetDevicesLifecycle(ctx context.Context, deviceIDs []u
 	return nil
 }
 
-func (r *mountRepository) UpdateDeviceWarranty(ctx context.Context, deviceID uuid.UUID, terms domain.WarrantyTerms, expectedVersion int64) error {
+func (r *mountRepository) UpdateDeviceWarranty(ctx context.Context, deviceID, contractID, orderID uuid.UUID, terms domain.WarrantyTerms, expectedVersion int64) error {
 	now := time.Now().UTC()
+	db := r.DB(ctx)
+	if err := db.Exec("INSERT INTO ast_maintenance_contract(id,order_id,registered_at,warranty) VALUES(?,?,?,?::jsonb) ON CONFLICT(id) DO NOTHING", contractID, orderID, now, datatypes.NewJSONType(terms)).Error; err != nil {
+		return err
+	}
+	if err := db.Exec("INSERT INTO ast_device_maintenance_contract(device_id,contract_id) VALUES(?,?)", deviceID, contractID).Error; err != nil {
+		return err
+	}
 	res := r.DB(ctx).Model(&domain.AssetDevice{}).
 		Where("id = ? AND version = ?", deviceID, expectedVersion).
 		Updates(map[string]any{
-			"warranty_months":     terms.Months,
-			"warranty_start_date": terms.StartDate,
-			"warranty_end_date":   terms.EndDate,
-			"warranty_provider":   terms.Provider,
-			"version":             gorm.Expr("version + 1"),
-			"updated_at":          now,
+			"current_maintenance_contract_id": contractID,
+			"warranty_months":                 terms.Months,
+			"warranty_start_date":             terms.StartDate,
+			"warranty_end_date":               terms.EndDate,
+			"warranty_provider":               terms.Provider,
+			"warranty_contract_no":            terms.ContractNo,
+			"warranty_sla":                    terms.SLA,
+			"version":                         gorm.Expr("version + 1"),
+			"updated_at":                      now,
 		})
 	if res.Error != nil {
 		return res.Error
@@ -1540,4 +1556,12 @@ func (r *mountRepository) BumpDeviceVersion(ctx context.Context, deviceID uuid.U
 		return domain.ErrEditRevisionConflict
 	}
 	return nil
+}
+
+// Work-order writes already serialize through managedUnitOfWork.Write. Read inside that transaction.
+func (r *mountRepository) ConflictingRenewals(ctx context.Context, orderID uuid.UUID, ids []uuid.UUID) ([]domain.AssetDevice, error) {
+	db := r.DB(ctx)
+	var rows []domain.AssetDevice
+	err := db.Table("ast_device").Select("id,asset_code").Where("id IN ? AND id IN (SELECT device_id FROM active_device_renewals WHERE order_id<>?)", ids, orderID).Order("asset_code,id").Scan(&rows).Error
+	return rows, err
 }

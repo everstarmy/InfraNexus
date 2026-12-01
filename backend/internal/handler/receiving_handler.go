@@ -71,6 +71,19 @@ func RegisterReceivingRoutes(router fiber.Router, svc domain.ReceivingService, a
 				c.Set("Cache-Control", "private, no-store")
 			}
 			call := domain.ReceivingCall{Operation: route.Operation, CanReadCost: includeCost, ActorID: actor, Key: strings.Clone(c.Get("Idempotency-Key")), Query: map[string]string{}}
+			if route.Operation == "asset.devices.list" && c.Query("renewal_bucket") != "" {
+				p, err := currentPrincipal(c)
+				if err != nil {
+					return err
+				}
+				codes, admin, err := authz.EffectivePermissions(c.Context(), p.Roles)
+				if err != nil {
+					return err
+				}
+				if admin || slices.Contains(codes, domain.APIPermissionCode("GET", "/api/v1/work-orders/:id")) {
+					call.RenewalViewer = &domain.WorkOrderViewer{ActorID: actor, ActorRoles: p.Roles, IsAdmin: admin, CanApprove: slices.Contains(codes, "work-orders:approve"), CanExecute: slices.Contains(codes, "work-orders:execute"), CanAccept: slices.Contains(codes, "work-orders:accept")}
+				}
+			}
 			for name, ptr := range map[string]*uuid.UUID{"id": &call.ID, "childID": &call.ChildID, "itemID": &call.ItemID, "componentID": &call.ComponentID} {
 				if raw := c.Params(name); raw != "" {
 					id, e := uuid.Parse(raw)
@@ -80,13 +93,13 @@ func RegisterReceivingRoutes(router fiber.Router, svc domain.ReceivingService, a
 					*ptr = id
 				}
 			}
-			for _, key := range []string{"page", "page_size", "month", "vendor", "search", "counterpart_ids", "selectable", "status", "state", "kind", "category", "manufacturer_id", "supplier_id", "purchase_batch_id", "device_model_id", "part_model_id", "source_device_id", "current_device_id", "warehouse_id", "lifecycle_state", "source_receipt_id", "receipt_number", "serial_status", "serial_number", "line_id", "operator_id", "item_ids", "placement_kind", "expected_version", "expected_configuration_version", "include_current_identity", "filter", "created_from", "created_to"} {
+			for _, key := range []string{"renewal_progress", "renewal_bucket", "renewal_group", "page", "page_size", "month", "vendor", "search", "counterpart_ids", "selectable", "status", "state", "kind", "category", "manufacturer_id", "supplier_id", "purchase_batch_id", "device_model_id", "part_model_id", "source_device_id", "current_device_id", "warehouse_id", "lifecycle_state", "source_receipt_id", "receipt_number", "serial_status", "serial_number", "line_id", "operator_id", "item_ids", "placement_kind", "expected_version", "expected_configuration_version", "include_current_identity", "filter", "created_from", "created_to"} {
 				if v := c.Query(key); v != "" {
 					call.Query[key] = strings.Clone(v)
 				}
 			}
 			if route.Operation == "asset.devices.list" || route.Operation == "asset.devices.filter-options" {
-				for _, key := range []string{"option_id", "room_id", "rack_id", "cpu_model_id", "memory_model_id", "disk_model_id", "nic_model_id", "hba_model_id", "controller_model_id", "management_ip", "warranty_state", "warranty_months", "warranty_end_from", "warranty_end_to"} {
+				for _, key := range []string{"option_id", "room_id", "rack_id", "cpu_model_id", "memory_model_id", "disk_model_id", "nic_model_id", "hba_model_id", "controller_model_id", "management_ip", "warranty_contract_no", "warranty_state", "warranty_months", "warranty_end_from", "warranty_end_to"} {
 					if v := c.Query(key); v != "" {
 						call.Query[key] = strings.Clone(v)
 					}
@@ -96,7 +109,7 @@ func RegisterReceivingRoutes(router fiber.Router, svc domain.ReceivingService, a
 			if requireKey && call.Key == "" {
 				return coreerrors.ErrParamInvalid.WithMessage("请提供 Idempotency-Key")
 			}
-			if route.Operation == "quick.photo" || route.Operation == "receipt.photos.create" || route.Operation == "order.contracts.create" {
+			if route.Operation == "asset.handling.dispose" || route.Operation == "quick.photo" || route.Operation == "receipt.photos.create" || route.Operation == "order.contracts.create" {
 				v, e := strconv.ParseInt(c.FormValue("expected_version"), 10, 64)
 				if route.Operation != "quick.photo" && (e != nil || v < 1) {
 					return coreerrors.ErrParamInvalid.WithMessage("缺少 expected_version")
@@ -108,10 +121,26 @@ func RegisterReceivingRoutes(router fiber.Router, svc domain.ReceivingService, a
 					return e
 				}
 				if route.Operation == "order.contracts.create" {
+					var terms *domain.WarrantyTerms
+					if field := c.FormValue("warranty"); field != "" {
+						if e = json.Unmarshal([]byte(field), &terms); e != nil || terms == nil {
+							return coreerrors.ErrParamInvalid.WithMessage("合同维保字段无效")
+						}
+					}
+					raw, e = json.Marshal(struct {
+						ExpectedVersion int64                 `json:"expected_version"`
+						ContractNo      string                `json:"contract_no"`
+						Warranty        *domain.WarrantyTerms `json:"warranty,omitempty"`
+					}{v, c.FormValue("contract_no"), terms})
+					if e != nil {
+						return e
+					}
+				}
+				if route.Operation == "asset.handling.dispose" {
 					raw, e = json.Marshal(struct {
 						ExpectedVersion int64  `json:"expected_version"`
-						ContractNo      string `json:"contract_no"`
-					}{v, c.FormValue("contract_no")})
+						Reference       string `json:"reference"`
+					}{v, c.FormValue("reference")})
 					if e != nil {
 						return e
 					}
@@ -168,6 +197,9 @@ func RegisterReceivingRoutes(router fiber.Router, svc domain.ReceivingService, a
 				c.Set("Content-Type", file.MIME)
 				c.Set("Cache-Control", "private, no-store")
 				c.Set("X-Content-Type-Options", "nosniff")
+				if route.Operation == "asset.handling.content" {
+					c.Set("Content-Disposition", `attachment; filename="disposal.pdf"`)
+				}
 				if route.Operation == "order.contracts.content" {
 					c.Set("Content-Disposition", `attachment; filename="contract.pdf"`)
 				}

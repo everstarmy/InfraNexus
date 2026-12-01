@@ -35,6 +35,8 @@ def typ(go):
         return {'allOf': [inner], 'nullable': True} if '$ref' in inner else {**inner, 'nullable': True}
     if go.startswith('[]'):
         return {'type': 'array', 'items': typ(go[2:])}
+    if go.startswith('datatypes.JSONSlice['):
+        return {'type': 'array', 'items': typ(go[len('datatypes.JSONSlice['):-1])}
     if go.startswith('datatypes.JSONType['):
         return typ(go[len('datatypes.JSONType['):-1])
     if go.startswith('map[string]'):
@@ -94,6 +96,7 @@ def selected(name, fields, required):
 
 
 def request(op):
+    if op=='asset.device-contracts.link': return obj({'category':{'type':'string','enum':['purchase','maintenance']},'device_ids':{'type':'array','items':uuid,'minItems':1,'maxItems':64}},['category','device_ids'])
     if op=='quick.scans.batch': return ref('quickBatchScan')
     if op=='quick.scan': return ref('quickScan')
     if op in ('quick.submit','quick.submit.batch'): return obj({'items':{'type':'array','minItems':1,'maxItems':50,'items':ref('quickSelection')}}, ['items'])
@@ -103,7 +106,7 @@ def request(op):
         line = obj({'line_id': uuid, 'unit_price_cents': {'type':'integer','format':'int64','minimum':0,'maximum':900000000}}, ['line_id','unit_price_cents'])
         return obj({'expected_version': version,'prices':{'type':'array','minItems':1,'maxItems':1000,'items':line}}, ['expected_version','prices'])
     if op == 'order.contracts.create':
-        return obj({'expected_version':version,'contract_no':{'type':'string','minLength':1,'maxLength':128},'file':{'type':'string','format':'binary'}}, ['expected_version','contract_no','file'])
+        return obj({'expected_version':version,'contract_no':{'type':'string','minLength':1,'maxLength':128},'warranty':{'type':'string','description':'设备维保条款 JSON，指定月数或固定起止日期'},'file':{'type':'string','format':'binary'}}, ['expected_version','contract_no','warranty','file'])
     if op.startswith('supply.'):
         if op.endswith('.create'):
             key = 'supplier_ids' if op.startswith('supply.model.') else 'device_model_ids'
@@ -161,6 +164,10 @@ def page(item):
 
 
 def result(op):
+    if op=='asset.renewals.get': return ref('RenewalCounts')
+    if op=='asset.renewals.list': return page(ref('RenewalGroup'))
+    if op=='asset.device-contracts.list': return page(ref('ContractChoice'))
+    if op=='asset.device-contracts.link': return ref('ContractBatchResult')
     if op=='quick.items.list': return page(ref('QuickItem'))
     if op=='quick.progress.get': return ref('QuickProgress')
     if op=='quick.scan': return ref('quickScanResult')
@@ -214,7 +221,7 @@ def result(op):
     if op.startswith('receipt.'):
         return page(ref('receiptView')) if op.endswith('.list') else ref('receiptView') if op.endswith('.get') else ref('Receipt')
     if op == 'asset.devices.list': return page(ref('deviceLedgerRow'))
-    if op == 'asset.devices.get': return {'allOf':[ref('AssetDevice'),ref('DeviceLedgerInfo'),obj({'location':ref('AssetLocation'),'baseline_id':uuid})]}
+    if op == 'asset.devices.get': return {'allOf':[ref('AssetDevice'),ref('DeviceLedgerInfo'),obj({'equipment':ref('equipmentInventory'),'monitoring':ref('equipmentMonitoring'),'location':ref('AssetLocation'),'baseline_id':uuid,'contracts':{'type':'array','items':ref('DeviceContract')}})]}
     if op == 'asset.devices.original.get': return {'allOf':[ref('ReceiptBaseline'),obj({'hardware':{'type':'array','items':ref('HardwareGroup')},'component_count':{'type':'integer'},'photos':{'type':'array','items':ref('AssetAttachment')}})]}
     if op == 'asset.devices.original.items.list': return page({'allOf':[ref('ReceiptBaselineItem'),obj({'current_identity':ref('AssetPart')})]})
     if op == 'asset.devices.current.get': return obj({'configuration_version':version,'component_count':{'type':'integer'},'unknown_slot_count':{'type':'integer'},'confirmed_at':{'type':'string','format':'date-time'}})
@@ -246,7 +253,9 @@ for method, path, op, permission in routes:
         elif op=='quick.items.list': filters=['search','state','line_id','operator_id','serial_number','item_ids']
         elif op=='order.list': filters=['state','supplier_id','search','created_from','created_to']
         elif op=='receipt.list': filters=['state','purchase_batch_id','search','created_from','created_to']
-        elif op=='asset.devices.list': filters=['manufacturer_id','supplier_id','lifecycle_state','device_model_id','warehouse_id','source_receipt_id','receipt_number','include_cost','search']
+        elif op=='asset.renewals.list': filters=['renewal_bucket']
+        elif op=='asset.device-contracts.list': filters=['search','category']
+        elif op=='asset.devices.list': filters=['renewal_progress','renewal_group','renewal_bucket','manufacturer_id','supplier_id','lifecycle_state','device_model_id','warehouse_id','source_receipt_id','receipt_number','include_cost','search']
         elif op=='asset.components.list': filters=['part_model_id','source_device_id','current_device_id','warehouse_id','placement_kind','serial_status','search']
         elif op=='receipt.components.list': filters=['serial_status','kind','placement_kind']
         elif op=='model.device.revisions.compatible.list': filters=['kind','search']

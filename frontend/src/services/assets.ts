@@ -1,4 +1,4 @@
-import type { Warranty } from "./procurement"
+import type { Warranty,DeviceContract } from "./procurement"
 import { api } from "./api"
 import {
   idempotencyHeaders,
@@ -20,7 +20,33 @@ export interface HardwareGroup {
   quantity: number
   spec: AssetSpec
 }
+export interface EquipmentFact {
+  key: string
+  label: string
+  value: number | null
+  unit: string
+}
+export interface EquipmentInventory {
+  facts: EquipmentFact[]
+  breakdown_title: string
+  breakdown: { label: string; quantity: number }[]
+}
+export interface EquipmentMonitoring {
+  status: "not_connected" | "connected"
+  planned_source: string
+  metrics: {
+    key: string
+    label: string
+    unit: string
+    scope: "device" | "sensor" | "fan" | "port" | "pool" | "array"
+    readings: { subject: string; value: number; observed_at: string; source: string }[]
+  }[]
+}
 export interface AssetDeviceDTO {
+  equipment?: EquipmentInventory
+  monitoring?: EquipmentMonitoring
+  renewal?: { state: import("./work-orders").MountState; order_id?: string; number?: string }
+  contracts?: DeviceContract[]
   category?: AssetDeviceCategory
   physical_spec?: DevicePhysicalSpec
   management_ips?: { address: string; role: "primary_management" | "backup_management" }[]
@@ -151,7 +177,7 @@ export interface AssetPartDetailDTO extends AssetPartDTO {
   placement: {
     id: string
     part_item_id: string
-    kind: PlacementKind | "vendor" | "quarantined"
+    kind: PlacementKind | "vendor" | "quarantined" | "disposed"
     allocation_id: string | null
     custody_location_id: string | null
     last_action_id: string
@@ -184,6 +210,10 @@ export interface AssetDeviceListParams {
   hba_model_id?: string
   controller_model_id?: string
   management_ip?: string
+  warranty_contract_no?: string
+  renewal_bucket?: string
+  renewal_progress?: string
+  renewal_group?: string
   warranty_state?: string
   warranty_months?: string
   warranty_end_from?: string
@@ -208,7 +238,13 @@ export interface AssetComponentListParams {
   created_to?: string
 }
 
+export type RepairStep = "send" | "return" | "request" | "approve" | "reject" | "dispose"
 export interface WarrantyRepair {
+  coverage?: { terms: Warranty; status: "active" | "expired" | "pending" | "unknown"; checked_on: string }
+  handling_state?: "open" | "sent" | "returned" | "requested" | "approved" | "disposed"
+  handling_events?: { step: RepairStep; reference: string; at: string; actor: string; serial?: string }[]
+  returned_part_id?: string
+
   version: number
   promised_date: string | null
   contact_note: string
@@ -237,6 +273,10 @@ export interface WarrantyRepairListItem extends WarrantyRepair {
 }
 
 export const assetsService = {
+  repairCertificateUrl: (repair: WarrantyRepair) => api.getUri({url:`/assets/devices/${repair.device_id}/repairs/${repair.id}/content`}),
+  handleRepair: (repair: WarrantyRepair, step: RepairStep, body: FormData | {expected_version:number;reference:string;serial?:string;location?:AssetLocation | null}, key: string) =>
+    api.post(`/assets/devices/${repair.device_id}/repairs/${repair.id}/${step}`, body, {headers:body instanceof FormData ? {...idempotencyHeaders(key), "Content-Type":"multipart/form-data"} : idempotencyHeaders(key)}) as Promise<Envelope<WarrantyRepair>>,
+
   repairs: (id: string | undefined, page: number, signal?: AbortSignal) =>
     api.get(id ? `/assets/devices/${id}/repairs` : "/assets/warranty-replenishments", { params: {page}, signal }) as Promise<Envelope<PageData<WarrantyRepairListItem>>>,
   followRepair: (id: string, expected_version: number, promised_date: string | null, note: string, key: string) =>

@@ -1,3 +1,4 @@
+import { warrantyLabel } from "@/lib/procurement"
 import { useEffect, useMemo, useState } from "react"
 import { createPortal } from "react-dom"
 import { Printer } from "lucide-react"
@@ -280,8 +281,7 @@ function renderPrintInstructions(
       const p = task.payload as unknown as WarrantyTaskPayload
       return (
         <div>
-          更新维保期限：<strong>{p.warranty?.months ?? "—"} 个月</strong>
-          {p.warranty?.provider ? `（服务商：${p.warranty.provider}）` : ""}
+          更新维保期限：<strong>{warrantyLabel(p.warranty)}</strong>
         </div>
       )
     }

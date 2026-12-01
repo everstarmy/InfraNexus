@@ -318,7 +318,7 @@ export default function ComponentAssetsPage() {
               >
                 <NativeSelectOption value="all">全部放置状态</NativeSelectOption>
                 <NativeSelectOption value="installed">已安装到设备</NativeSelectOption>
-                <NativeSelectOption value="vendor">已交厂商</NativeSelectOption><NativeSelectOption value="quarantined">隔离留存</NativeSelectOption>
+                <NativeSelectOption value="vendor">已交厂商</NativeSelectOption><NativeSelectOption value="quarantined">隔离留存</NativeSelectOption><NativeSelectOption value="disposed">已报废</NativeSelectOption>
                 <NativeSelectOption value="stored">库房暂存</NativeSelectOption>
               </NativeSelect>
 

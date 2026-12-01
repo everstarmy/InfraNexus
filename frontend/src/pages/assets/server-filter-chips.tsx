@@ -123,6 +123,7 @@ export function ServerFilterChips({
       {filters.management_ip && (
         <AppliedFilterChip label="管理 IP" value={filters.management_ip} onClear={onClearIP} />
       )}
+      {filters.warranty_contract_no && <AppliedFilterChip label="维保合同号" value={filters.warranty_contract_no} onClear={()=>onChange({warranty_contract_no:""})} />}
       {filters.warranty_state && (
         <AppliedFilterChip
           label="维保状态"

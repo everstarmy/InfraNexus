@@ -349,6 +349,9 @@ func (warrantyTaskHandler) NormalizeInput(raw any) (datatypes.JSON, int, []uuid.
 	if payload.Warranty == nil {
 		return nil, 0, nil, workOrderParamError("必须提供维保条款")
 	}
+	if payload.Warranty != nil && payload.Warranty.Months == 0 && payload.Warranty.StartDate == nil {
+		return nil, 0, nil, workOrderParamError("维保合同须指定维保月数或固定日期")
+	}
 	if err := validateWarrantyInput(payload.Warranty); err != nil {
 		return nil, 0, nil, err
 	}
@@ -548,7 +551,7 @@ func (warrantyTaskHandler) Apply(ctx context.Context, repo domain.MountRepositor
 	for _, item := range payload.Items {
 		dp := proj.Devices[item.DeviceID]
 		prev := env.Devices[item.DeviceID].Warranty
-		if err := repo.UpdateDeviceWarranty(ctx, item.DeviceID, terms, dp.DeviceVersion); err != nil {
+		if err := repo.UpdateDeviceWarranty(ctx, item.DeviceID, task.ID, order.ID, terms, dp.DeviceVersion); err != nil {
 			return err
 		}
 		dp.DeviceVersion++
@@ -1065,6 +1068,12 @@ func validateWarrantyInput(w *domain.WarrantyTerms) error {
 		if err != nil || end.Before(start) {
 			return workOrderParamError("维保结束日期无效")
 		}
+	}
+	if err := assetText(w.ContractNo, 128, false); err != nil {
+		return err
+	}
+	if err := assetText(w.SLA, 256, false); err != nil {
+		return err
 	}
 	if utf8.RuneCountInString(w.Provider) > 128 {
 		return workOrderParamError("维保服务商名称不能超过 128 字符")
