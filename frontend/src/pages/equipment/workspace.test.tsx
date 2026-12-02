@@ -9,6 +9,8 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import { queryKeys } from "@/lib/query-keys"
 import { routePages, detailRoutePages } from "@/routing/pages"
 
+vi.mock("@/stores/auth-context", () => ({ useAuth: () => ({ user: null, can: () => false }) }))
+
 const examples = [
   {
     path: "/assets/servers",
@@ -49,6 +51,7 @@ it.each(examples)("$title 使用独立列表和详情，按类别查询并保留
     receipt_id: "receipt",
     receipt_number: "R1",
     order_number: "P1",
+    purchase_batch_id: "order-1",
     contract_number: "C1",
     accepted_at: null,
     version: 1,
@@ -88,6 +91,10 @@ it.each(examples)("$title 使用独立列表和详情，按类别查询并保留
     ],
   }
   const envelope = { code: 200000, message: "ok", request_id: "1", timestamp: 0 }
+  vi.spyOn(assetsService, "listCurrentConfigurationItems").mockResolvedValue({
+    ...envelope,
+    data: { items: [], total: 0, page: 1, page_size: 10 },
+  })
   const list = vi
     .spyOn(assetsService, "listDevices")
     .mockResolvedValue({ ...envelope, data: { items: [d], page: 1, total: 1, page_size: 20 } })
@@ -133,6 +140,15 @@ it.each(examples)("$title 使用独立列表和详情，按类别查询并保留
     await wait(() => expect(host.textContent).toContain(example.section))
     expect(host.textContent).toContain(example.value)
     expect(host.textContent).toContain("在位分布")
+    const procurementTab = Array.from(host.querySelectorAll<HTMLElement>('[role="tab"]')).find(
+      (tab) => tab.textContent === "采购与验收",
+    )
+    await act(async () => procurementTab!.click())
+    await wait(() => expect(host.textContent).toContain("采购来源"))
+    expect(host.textContent).toContain("P1")
+    expect(host.textContent).toContain("R1")
+    expect(host.querySelector('a[href="/arrival-orders/order-1"]')).toBeNull()
+    expect(host.querySelector('a[href="/receipts/receipt"]')).toBeNull()
     const monitoringTab = Array.from(host.querySelectorAll<HTMLElement>('[role="tab"]')).find(
       (tab) => tab.textContent === "运行监控",
     )
@@ -141,7 +157,8 @@ it.each(examples)("$title 使用独立列表和详情，按类别查询并保留
     await wait(() => expect(host.textContent).toContain("暂无采样"))
     expect(host.textContent).toContain("待接入采集")
     expect(host.textContent).toContain("测试只读接口")
-    expect(host.querySelector("h1")?.textContent).toBe("A001")
+    expect(host.querySelector("h1")?.textContent).toBe("型号 A")
+    expect(host.textContent).toContain("A001")
     expect(
       host.querySelector('a[href="' + example.path + '?lifecycle_state=in_service"]'),
     ).toBeTruthy()

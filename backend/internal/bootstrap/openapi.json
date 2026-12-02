@@ -6509,6 +6509,10 @@
             "items": {
               "$ref": "#/components/schemas/ReceivingDeviceManagementIP"
             }
+          },
+          "purchase_batch_id": {
+            "type": "string",
+            "format": "uuid"
           }
         },
         "required": [
@@ -6669,6 +6673,10 @@
           },
           "equipment": {
             "$ref": "#/components/schemas/ReceivingequipmentInventory"
+          },
+          "purchase_batch_id": {
+            "type": "string",
+            "format": "uuid"
           }
         },
         "required": [
@@ -9709,6 +9717,103 @@
           "status",
           "planned_source",
           "metrics"
+        ]
+      },
+      "ReceivingEquipmentAlert": {
+        "type": "object",
+        "properties": {
+          "level": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "level",
+          "subject",
+          "message"
+        ]
+      },
+      "ReceivingLogicalObject": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "context": {
+            "type": "string"
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "attributes": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "context",
+          "members"
+        ]
+      },
+      "ReceivingEquipmentObservation": {
+        "type": "object",
+        "properties": {
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string"
+          },
+          "health": {
+            "type": "string"
+          },
+          "alerts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivingEquipmentAlert"
+            },
+            "nullable": true
+          },
+          "logical_config": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivingLogicalObject"
+            },
+            "nullable": true
+          }
+        },
+        "required": [
+          "observed_at",
+          "source",
+          "health"
+        ]
+      },
+      "ReceivingobservationReceipt": {
+        "type": "object",
+        "properties": {
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "observed_at"
         ]
       }
     },
@@ -34458,6 +34563,15 @@
                         {
                           "type": "object",
                           "properties": {
+                            "observation": {
+                              "$ref": "#/components/schemas/ReceivingEquipmentObservation"
+                            },
+                            "equipment": {
+                              "$ref": "#/components/schemas/ReceivingequipmentInventory"
+                            },
+                            "monitoring": {
+                              "$ref": "#/components/schemas/ReceivingequipmentMonitoring"
+                            },
                             "location": {
                               "$ref": "#/components/schemas/ReceivingAssetLocation"
                             },
@@ -34470,12 +34584,6 @@
                               "items": {
                                 "$ref": "#/components/schemas/ReceivingDeviceContract"
                               }
-                            },
-                            "equipment": {
-                              "$ref": "#/components/schemas/ReceivingequipmentInventory"
-                            },
-                            "monitoring": {
-                              "$ref": "#/components/schemas/ReceivingequipmentMonitoring"
                             }
                           }
                         }
@@ -45612,6 +45720,106 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/api/v1/assets/devices/{id}/observations": {
+      "post": {
+        "tags": [
+          "到货验收与实物资产"
+        ],
+        "summary": "asset.devices.observe",
+        "operationId": "asset_devices_observe",
+        "x-required-api-permission": "api:POST:/api/v1/assets/devices/:id/observations",
+        "x-button-permission": "assets:devices:observe",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 200000
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ReceivingobservationReceipt"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceivingEquipmentObservation"
+              }
+            }
           }
         }
       }

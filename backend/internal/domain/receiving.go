@@ -374,6 +374,7 @@ type DeviceLedgerInfo struct {
 	MountedHeightU    *int                                    `json:"mounted_height_u,omitempty"`
 	ReceiptID         uuid.UUID                               `json:"receipt_id"`
 	ReceiptNumber     string                                  `json:"receipt_number"`
+	PurchaseBatchID   *uuid.UUID                              `json:"purchase_batch_id,omitempty"`
 	OrderNumber       string                                  `json:"order_number"`
 	ContractNumber    string                                  `json:"contract_number"`
 	AcceptedAt        *time.Time                              `json:"accepted_at"`
@@ -399,7 +400,28 @@ type DeviceFilterQuery struct {
 	RoomID *uuid.UUID
 }
 
+type EquipmentAlert struct {
+	Level   string `json:"level"`
+	Subject string `json:"subject"`
+	Message string `json:"message"`
+}
+type LogicalObject struct {
+	Attributes map[string]string `json:"attributes,omitempty"`
+	Kind       string            `json:"kind"`
+	Name       string            `json:"name"`
+	Context    string            `json:"context"`
+	Members    []string          `json:"members"`
+}
+type EquipmentObservation struct {
+	ObservedAt    time.Time         `json:"observed_at"`
+	Source        string            `json:"source"`
+	Health        string            `json:"health"`
+	Alerts        *[]EquipmentAlert `json:"alerts,omitempty"`
+	LogicalConfig *[]LogicalObject  `json:"logical_config,omitempty"`
+}
 type DeviceLedgerRepository interface {
+	Observation(context.Context, uuid.UUID) (*EquipmentObservation, error)
+	StoreObservation(context.Context, uuid.UUID, EquipmentObservation) (bool, error)
 	OriginalHardware(context.Context, uuid.UUID) ([]HardwareGroup, error)
 	Info(context.Context, []uuid.UUID) (map[uuid.UUID]DeviceLedgerInfo, error)
 	FilterOptions(context.Context, DeviceFilterQuery) (AssetRows[DeviceFilterOption], error)

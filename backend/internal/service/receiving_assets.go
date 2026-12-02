@@ -306,6 +306,9 @@ func (s *receivingService) asset(ctx context.Context, r domain.ReceivingReposito
 	if e != nil {
 		return nil, e
 	}
+	if op == "devices.observe" {
+		return storeEquipmentObservation(ctx, r, c)
+	}
 	if raw := c.Query["expected_configuration_version"]; raw != "" {
 		v, e := strconv.ParseInt(raw, 10, 64)
 		if e != nil {
@@ -329,6 +332,10 @@ func (s *receivingService) asset(ctx context.Context, r domain.ReceivingReposito
 		if err != nil {
 			return nil, err
 		}
+		observation, err := r.DeviceLedger.Observation(ctx, d.ID)
+		if err != nil {
+			return nil, err
+		}
 		var loc *domain.AssetLocation
 		if d.CurrentCustodyLocationID != nil {
 			loc, e = assetLocationView(ctx, r, *d.CurrentCustodyLocationID)
@@ -336,12 +343,13 @@ func (s *receivingService) asset(ctx context.Context, r domain.ReceivingReposito
 		return struct {
 			domain.AssetDevice
 			domain.DeviceLedgerInfo
-			Equipment  *equipmentInventory     `json:"equipment,omitempty"`
-			Monitoring *equipmentMonitoring    `json:"monitoring,omitempty"`
-			Contracts  []domain.DeviceContract `json:"contracts"`
-			Location   *domain.AssetLocation   `json:"location"`
-			BaselineID uuid.UUID               `json:"baseline_id"`
-		}{*d, info[d.ID], equipmentConfiguration(info[d.ID]), monitoringPlan(info[d.ID].Category), contracts, loc, base.ID}, e
+			Observation *domain.EquipmentObservation `json:"observation,omitempty"`
+			Equipment   *equipmentInventory          `json:"equipment,omitempty"`
+			Monitoring  *equipmentMonitoring         `json:"monitoring,omitempty"`
+			Contracts   []domain.DeviceContract      `json:"contracts"`
+			Location    *domain.AssetLocation        `json:"location"`
+			BaselineID  uuid.UUID                    `json:"baseline_id"`
+		}{*d, info[d.ID], observation, equipmentConfiguration(info[d.ID]), monitoringPlan(info[d.ID].Category), contracts, loc, base.ID}, e
 	case "devices.history":
 		q, e := assetPage(c)
 		if e != nil {

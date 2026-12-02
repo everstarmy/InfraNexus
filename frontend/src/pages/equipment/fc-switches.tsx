@@ -8,7 +8,7 @@ import {
   type Device,
   type EquipmentProfile,
 } from "./equipment-data"
-import { EquipmentWorkspace, Facts, Parts } from "./workspace"
+import { EquipmentWorkspace } from "./workspace"
 
 function optics(d: Device) {
   return components(d, "optical_module")
@@ -35,26 +35,15 @@ const profile: EquipmentProfile = {
     equipmentColumn("connector", "光接口类型", (d) => opticSpec(d, "connector")),
     equipmentColumn("mgmt", "管理地址", addresses),
   ],
-  overview: (d) => (
-    <>
-      <Facts
-        values={[
-          ["在位光模块", quantity(optics(d))],
-          ["模块标称速率", opticSpec(d, "speed_mbps")],
-          ["光接口类型", opticSpec(d, "connector")],
-          ["模块协议", opticSpec(d, "protocol")],
-        ]}
-      />
-      <div className="grid grid-cols-12 gap-4">
-        <div className="col-span-12 lg:col-span-8">
-          <Parts title="光模块规格与数量" groups={optics(d)} />
-        </div>
-        <div className="col-span-12 lg:col-span-4">
-          <Parts title="电源与散热" groups={components(d, "power_supply", "fan")} />
-        </div>
-      </div>
-    </>
-  ),
+  metrics: (d) => [
+    ["模块标称速率", opticSpec(d, "speed_mbps")],
+    ["光接口类型", opticSpec(d, "connector")],
+    ["模块协议", opticSpec(d, "protocol")],
+  ],
+  groups: (d) => [
+    ["光模块规格与数量", optics(d)],
+    ["电源与散热", components(d, "power_supply", "fan")],
+  ],
 }
 export default function FCSwitches() {
   return <EquipmentWorkspace profile={profile} />

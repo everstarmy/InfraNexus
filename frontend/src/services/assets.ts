@@ -1,4 +1,4 @@
-import type { Warranty,DeviceContract } from "./procurement"
+import type { Warranty, DeviceContract } from "./procurement"
 import { api } from "./api"
 import {
   idempotencyHeaders,
@@ -42,7 +42,21 @@ export interface EquipmentMonitoring {
     readings: { subject: string; value: number; observed_at: string; source: string }[]
   }[]
 }
+export interface EquipmentObservation {
+  source: string
+  observed_at: string
+  health: "healthy" | "degraded" | "critical" | "offline" | "unknown"
+  alerts?: { level: "critical" | "warning" | "info"; subject: string; message: string }[]
+  logical_config?: {
+    attributes?: Record<string, string>
+    kind: string
+    name: string
+    context: string
+    members: string[]
+  }[]
+}
 export interface AssetDeviceDTO {
+  observation?: EquipmentObservation
   equipment?: EquipmentInventory
   monitoring?: EquipmentMonitoring
   renewal?: { state: import("./work-orders").MountState; order_id?: string; number?: string }
@@ -57,6 +71,7 @@ export interface AssetDeviceDTO {
   location_path: string
   receipt_id: string
   receipt_number: string
+  purchase_batch_id?: string
   order_number: string
   contract_number: string
   accepted_at: string | null
@@ -240,9 +255,19 @@ export interface AssetComponentListParams {
 
 export type RepairStep = "send" | "return" | "request" | "approve" | "reject" | "dispose"
 export interface WarrantyRepair {
-  coverage?: { terms: Warranty; status: "active" | "expired" | "pending" | "unknown"; checked_on: string }
+  coverage?: {
+    terms: Warranty
+    status: "active" | "expired" | "pending" | "unknown"
+    checked_on: string
+  }
   handling_state?: "open" | "sent" | "returned" | "requested" | "approved" | "disposed"
-  handling_events?: { step: RepairStep; reference: string; at: string; actor: string; serial?: string }[]
+  handling_events?: {
+    step: RepairStep
+    reference: string
+    at: string
+    actor: string
+    serial?: string
+  }[]
   returned_part_id?: string
 
   version: number
@@ -273,16 +298,51 @@ export interface WarrantyRepairListItem extends WarrantyRepair {
 }
 
 export const assetsService = {
-  repairCertificateUrl: (repair: WarrantyRepair) => api.getUri({url:`/assets/devices/${repair.device_id}/repairs/${repair.id}/content`}),
-  handleRepair: (repair: WarrantyRepair, step: RepairStep, body: FormData | {expected_version:number;reference:string;serial?:string;location?:AssetLocation | null}, key: string) =>
-    api.post(`/assets/devices/${repair.device_id}/repairs/${repair.id}/${step}`, body, {headers:body instanceof FormData ? {...idempotencyHeaders(key), "Content-Type":"multipart/form-data"} : idempotencyHeaders(key)}) as Promise<Envelope<WarrantyRepair>>,
+  repairCertificateUrl: (repair: WarrantyRepair) =>
+    api.getUri({ url: `/assets/devices/${repair.device_id}/repairs/${repair.id}/content` }),
+  handleRepair: (
+    repair: WarrantyRepair,
+    step: RepairStep,
+    body:
+      | FormData
+      | {
+          expected_version: number
+          reference: string
+          serial?: string
+          location?: AssetLocation | null
+        },
+    key: string,
+  ) =>
+    api.post(`/assets/devices/${repair.device_id}/repairs/${repair.id}/${step}`, body, {
+      headers:
+        body instanceof FormData
+          ? { ...idempotencyHeaders(key), "Content-Type": "multipart/form-data" }
+          : idempotencyHeaders(key),
+    }) as Promise<Envelope<WarrantyRepair>>,
 
   repairs: (id: string | undefined, page: number, signal?: AbortSignal) =>
-    api.get(id ? `/assets/devices/${id}/repairs` : "/assets/warranty-replenishments", { params: {page}, signal }) as Promise<Envelope<PageData<WarrantyRepairListItem>>>,
-  followRepair: (id: string, expected_version: number, promised_date: string | null, note: string, key: string) =>
-    api.post(`/assets/warranty-replenishments/${id}/follow`,{expected_version,promised_date,note},{headers:idempotencyHeaders(key)}) as Promise<Envelope<WarrantyRepair>>,
+    api.get(id ? `/assets/devices/${id}/repairs` : "/assets/warranty-replenishments", {
+      params: { page },
+      signal,
+    }) as Promise<Envelope<PageData<WarrantyRepairListItem>>>,
+  followRepair: (
+    id: string,
+    expected_version: number,
+    promised_date: string | null,
+    note: string,
+    key: string,
+  ) =>
+    api.post(
+      `/assets/warranty-replenishments/${id}/follow`,
+      { expected_version, promised_date, note },
+      { headers: idempotencyHeaders(key) },
+    ) as Promise<Envelope<WarrantyRepair>>,
   receiveRepair: (device: string, repair: string, serial: string, key: string) =>
-    api.post(`/assets/devices/${device}/repairs/${repair}/receive`, {serial}, {headers: idempotencyHeaders(key)}) as Promise<Envelope<WarrantyRepair>>,
+    api.post(
+      `/assets/devices/${device}/repairs/${repair}/receive`,
+      { serial },
+      { headers: idempotencyHeaders(key) },
+    ) as Promise<Envelope<WarrantyRepair>>,
   listDevices: (params?: AssetDeviceListParams, signal?: AbortSignal) =>
     api.get("/assets/devices", { params, signal }) as Promise<Envelope<PageData<AssetDeviceDTO>>>,
   deviceFilterOptions: (

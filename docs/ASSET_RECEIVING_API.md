@@ -452,3 +452,25 @@ ORDER BY b.supplier_id, r.model_id;
 | 存储 | 在位磁盘原始容量、控制器标称缓存总量、磁盘介质分布 | 存储池可用容量、阵列 IOPS、平均 I/O 时延 |
 
 监控定义携带指标键、单位和对象范围。当前状态为 not_connected，各指标的 readings 为空数组。后续接入的每条读数携带对象、数值、采样时间与实际来源；同一阵列或交换机的不同存储池、端口可分别显示。计划来源只表示拟接入的接口。本阶段只读展示，不创建采集任务。
+
+### 设备运行快照
+
+采集器使用已授权账号向 `POST /api/v1/assets/devices/:id/observations` 上报一次完整快照。接口权限为 `api:POST:/api/v1/assets/devices/:id/observations`，每次新采集使用新的 `Idempotency-Key`，重试复用原键。设备详情 GET 接口的 `observation` 返回该设备最近一次被接受的快照。迟到或相同采集时间的另一份快照返回 409。
+
+以下为光纤交换机的上报示例。
+
+```json
+{
+  "source": "SAN 采集器",
+  "observed_at": "2026-12-01T08:05:00Z",
+  "health": "degraded",
+  "alerts": [{"level":"warning","subject":"FC 端口 12","message":"链路降级"}],
+  "logical_config": [{"kind":"zone","name":"app01_storage","context":"Fabric A / 生产 Zone Set","members":["app01_hba0","array01_port0"],"attributes":{"分区模式":"标准","生效状态":"已启用"}}]
+}
+```
+
+- `health` 支持 healthy、degraded、critical、offline、unknown。活动告警级别支持 critical、warning、info。
+- 交换机对象支持 fabric、vsan、zone_set、zone、alias、port。存储对象支持 pool、volume、host、host_group、mapping。context 表示所属范围，members 列出该对象的成员或映射端点。
+- `alerts` 和 `logical_config` 省略表示本次未采集，空数组表示采集成功且没有记录。每次上报整体替换该设备的上一份快照。单份请求上限为 1 MiB。
+
+逻辑对象可用可选的 `attributes` 字符串字典上报逐项设置，键为字段名，值包含实际值及适用单位。例如交换机端口的 WWPN、模式、协商速率，或存储卷的标识、容量、精简配置及映射 LUN 号。详情页逐字段展示。

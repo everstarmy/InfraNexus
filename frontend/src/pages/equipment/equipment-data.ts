@@ -12,7 +12,8 @@ export interface EquipmentProfile {
   path: string
   icon: LucideIcon
   columns: ColumnDef<Device>[]
-  overview: (device: Device) => ReactNode
+  metrics: (device: Device) => [string, string | number][]
+  groups: (device: Device) => [string, HardwareGroup[]][]
 }
 
 export function formatEquipmentValue(value: number | null, unit: string) {

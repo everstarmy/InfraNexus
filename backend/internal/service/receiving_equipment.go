@@ -1,9 +1,13 @@
 package service
 
 import (
+	"context"
+	"github.com/google/uuid"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"infranexus/internal/domain"
@@ -155,4 +159,58 @@ func monitoringPlan(category string) *equipmentMonitoring {
 		return nil
 	}
 	return &plan
+}
+
+type observationReceipt struct {
+	ObservedAt time.Time `json:"observed_at"`
+}
+
+func storeEquipmentObservation(ctx context.Context, r domain.ReceivingRepositories, c domain.ReceivingCall) (any, error) {
+	if len(c.Body) > 1024*1024 {
+		return nil, assetErr("LIMIT_EXCEEDED", "采集快照超过 1 MiB")
+	}
+	v, err := assetDecode[domain.EquipmentObservation](c.Body)
+	if err != nil {
+		return nil, err
+	}
+	info, err := r.DeviceLedger.Info(ctx, []uuid.UUID{c.ID})
+	if err != nil {
+		return nil, err
+	}
+	if err = validateObservation(v, info[c.ID].Category); err != nil {
+		return nil, err
+	}
+	stored, err := r.DeviceLedger.StoreObservation(ctx, c.ID, v)
+	if err != nil {
+		return nil, err
+	}
+	if !stored {
+		return nil, assetErr("RESOURCE_CONFLICT", "该设备已存在相同或更新采集时间的快照")
+	}
+	return observationReceipt{v.ObservedAt}, nil
+}
+
+func validateObservation(v domain.EquipmentObservation, category string) error {
+	if !slices.Contains([]string{"server", "fc_switch", "storage"}, category) || v.ObservedAt.IsZero() || v.ObservedAt.After(time.Now()) || strings.TrimSpace(v.Source) == "" || !slices.Contains([]string{"healthy", "degraded", "critical", "offline", "unknown"}, v.Health) {
+		return assetErr("VALIDATION_FAILED", "请提供有效的设备类型、采集时间、来源和运行状态")
+	}
+	if v.Alerts != nil {
+		for _, alert := range *v.Alerts {
+			if !slices.Contains([]string{"critical", "warning", "info"}, alert.Level) || strings.TrimSpace(alert.Message) == "" {
+				return assetErr("VALIDATION_FAILED", "告警级别或消息无效")
+			}
+		}
+	}
+	if v.LogicalConfig != nil {
+		kinds := map[string][]string{"fc_switch": {"fabric", "vsan", "zone_set", "zone", "alias", "port"}, "storage": {"pool", "volume", "host", "host_group", "mapping"}}
+		if kinds[category] == nil {
+			return assetErr("VALIDATION_FAILED", "该设备不支持逻辑配置")
+		}
+		for _, obj := range *v.LogicalConfig {
+			if !slices.Contains(kinds[category], obj.Kind) || strings.TrimSpace(obj.Name) == "" {
+				return assetErr("VALIDATION_FAILED", "逻辑对象类型或名称无效")
+			}
+		}
+	}
+	return nil
 }

@@ -20,7 +20,7 @@ function waitForWrite(page: Page, method: string, path: string | RegExp) {
   })
 }
 
-test('real purchase order, partial receiving and idempotent asset creation', async ({ page, context, baseURL }) => {
+test('real purchase order, partial receiving and idempotent asset creation', async ({ page, context, baseURL }, testInfo) => {
   test.setTimeout(120_000)
   const suffix = randomUUID().slice(0, 8)
   await page.goto('/login')
@@ -41,7 +41,7 @@ test('real purchase order, partial receiving and idempotent asset creation', asy
     type: 'datacenter', name: `联调中心 ${suffix}`, ext: { address: '测试地址', contact: { name: '测试联系人' } },
   })
   const warehouseName = `联调库房 ${suffix}`
-  const warehouse = await write<RecordVersion>('/locations/warehouses', { name: warehouseName, datacenter_id: center.uid })
+  await write<RecordVersion>('/locations/warehouses', { name: warehouseName, datacenter_id: center.uid })
   const memory = await write<RecordVersion>('/model-management/component-models', {
     manufacturer_id: supplier.id, part_no: `MEM-${suffix}`, name: '32GB DDR5', kind: 'memory',
   })
@@ -78,6 +78,7 @@ test('real purchase order, partial receiving and idempotent asset creation', asy
 
   await page.goto(orderPath)
   await page.getByLabel('合同编号').fill(`CT-${suffix}`)
+  await page.getByLabel('期限类型').selectOption('months')
   await page.locator('input[type=file]').setInputFiles({ name: 'contract.pdf', mimeType: 'application/pdf',
     buffer: Buffer.from('%PDF-1.7\n%%EOF') })
   const uploaded = waitForWrite(page, 'POST', `${orderPath}/contracts`)
@@ -108,7 +109,8 @@ test('real purchase order, partial receiving and idempotent asset creation', asy
     await expect(page.getByLabel(/设备序列号 \(SN\)/)).toHaveValue(serial)
     await expect(page.getByText('与计划配置一致', { exact: true })).toBeVisible()
     await page.getByLabel('验收判定 *').selectOption('pass')
-    await page.getByLabel('选择库房').selectOption(warehouse.id)
+    await page.getByRole('button', { name: '库房', exact: true }).click()
+    await page.getByRole('option', { name: warehouseName, exact: true }).click()
     await page.locator('#field-configuration_confirmed').getByRole('checkbox').check()
     if (i === 1) {
       await write(receiptPath, { expected_version: receiptVersion, data: { note: '另一会话更新了整单备注' } }, 'PUT')
@@ -118,7 +120,7 @@ test('real purchase order, partial receiving and idempotent asset creation', asy
       await page.getByRole('button', { name: '重新加载最新状态', exact: true }).click()
       await expect(page.getByRole('button', { name: '重新加载最新状态', exact: true })).toHaveCount(0)
       await expect(page.getByLabel('验收判定 *')).toHaveValue('pass')
-      await expect(page.getByLabel('选择库房')).toHaveValue(warehouse.id)
+      await expect(page.getByRole('button', { name: '库房', exact: true })).toHaveText(warehouseName)
       await expect(page.locator('#field-configuration_confirmed').getByRole('checkbox')).toBeChecked()
     }
     const saved = waitForWrite(page, 'PUT', itemPath)
@@ -160,4 +162,103 @@ test('real purchase order, partial receiving and idempotent asset creation', asy
   await expect(page.getByText(warehouseName, { exact: true })).toBeVisible()
   await page.getByRole('tab', { name: /到货原始配置/ }).click()
   await expect(page.getByText('到货原始组件基线 (16 件)', { exact: true })).toBeVisible()
+
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  const devicePath = '/assets/servers/' + devices.items[0].id
+  await page.goto(devicePath)
+  await page.getByRole('tab', { name: '采购与验收' }).click()
+  const orderLink = page.locator(`a[href="${orderPath}"]`)
+  await expect(orderLink).toBeVisible()
+  await expect(page.locator(`a[href="${receiptPath}"]`)).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('procurement.png') })
+  await orderLink.click()
+  await expect(page).toHaveURL(new RegExp(orderPath + '$'))
+  await page.goBack()
+  await expect(page.getByRole('tab', { name: '采购与验收' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  await page.getByRole('tab', { name: '位置与维保' }).click()
+  const coverage = page.getByRole('tabpanel')
+  await expect(coverage.getByText(warehouseName, { exact: true })).toBeVisible()
+  await expect(coverage.getByText('当前维保依据')).toBeVisible()
+
+  type Permission = { id: string; code: string; children?: Permission[] }
+  const flatten = (nodes: Permission[]): Permission[] =>
+    nodes.flatMap(node => [node, ...flatten(node.children ?? [])])
+  const permissions = flatten(await read<Permission[]>('/permissions'))
+  const review = async (action: 'approve' | 'accept', path: string, version: number) => {
+    const username = action + '-' + suffix
+    const password = 'Uat!' + randomUUID()
+    const role = await write<{ id: string; edit_revision: number }>('/roles', { name: username, code: username })
+    const codes = ['api:POST:/api/v1/work-orders/:id/' + action, 'work-orders:change']
+    const grants = permissions.filter(p => codes.includes(p.code))
+    expect(grants).toHaveLength(codes.length)
+    await write('/roles/' + role.id + '/permissions', {
+      permission_ids: grants.map(p => p.id), expected_revision: role.edit_revision,
+    })
+    await write('/users', { username, password, email: username + '@example.test', role_ids: [role.id] })
+    const token = await write<{ access_token: string }>('/auth/token', { username, password })
+    return readData<RecordVersion>(await context.request.post('/api/v1' + path + '/' + action, {
+      data: { expected_version: version },
+      headers: { Authorization: 'Bearer ' + token.access_token, 'Idempotency-Key': randomUUID(), Origin: baseURL! },
+    }))
+  }
+  const maintenanceNumber = 'MA-' + suffix
+  const maintenance = await write<RecordVersion>('/work-orders', {
+    title: '设备续保 ' + suffix,
+    tasks: [
+      {
+        task_type: 'device.warranty',
+        title: '登记维保',
+        stage_order: 1,
+        sequence: 1,
+        payload: {
+          warranty: { months: 24, contract_no: maintenanceNumber, provider: '联调服务商' },
+          items: [{ device_id: devices.items[0].id }],
+        },
+      },
+    ],
+  })
+  const workPath = '/work-orders/' + maintenance.id
+  const pending = await write<RecordVersion>(workPath + '/submit', {
+    expected_version: maintenance.version,
+  })
+  const approved = await review('approve', workPath, pending.version)
+  const awaitingAcceptance = await write<RecordVersion>(workPath + '/submit-acceptance', {
+    expected_version: approved.version,
+  })
+  await review('accept', workPath, awaitingAcceptance.version)
+  await page.reload()
+  await expect(coverage.getByText('采购合同 · CT-' + suffix, { exact: false })).toBeVisible()
+  await expect(coverage.getByText('维保合同 · ' + maintenanceNumber, { exact: true })).toBeVisible()
+  await expect(coverage.getByRole('link', { name: '查看登记工单' })).toHaveAttribute(
+    'href',
+    workPath,
+  )
+  await expect(coverage.getByText('当前维保依据')).toHaveCount(1)
+  await expect(coverage.getByText('当前维保依据').locator('..')).toContainText(maintenanceNumber)
+  await page.screenshot({ path: testInfo.outputPath('contracts.png') })
+  const observations = '/assets/devices/' + devices.items[0].id + '/observations'
+  const snapshot = { observed_at: new Date(Date.now()-60_000).toISOString(), source: '联调采集器',
+    health: 'degraded', alerts: [{level:'warning',subject:'风扇 1',message:'转速低于设备告警阈值'}] }
+  await write(observations, snapshot)
+  const stale = await context.request.post('/api/v1'+observations, {
+    data:{...snapshot,observed_at:'2020-01-01T00:00:00Z'}, headers:{Origin:baseURL!, 'Idempotency-Key':randomUUID()},
+  })
+  expect(stale.status()).toBe(409)
+  await page.goto(devicePath)
+  await expect(page.getByText('降级',{exact:true})).toBeVisible()
+  await expect(page.getByText(/转速低于设备告警阈值/)).toBeVisible()
+  const unitsPath = '/assets/devices/'+devices.items[0].id+'/current-configuration/items'
+  const unitPage = (pageNumber:number) => read<{items:{part:{internal_code:string}}[]}>(unitsPath+'?page_size=10&page='+pageNumber)
+  const firstCode = (await unitPage(1)).items[0].part.internal_code
+  await expect(page.getByText(firstCode,{exact:true})).toBeVisible()
+  await page.getByTitle('下一页', {exact:true}).click()
+  await expect(page.getByText((await unitPage(2)).items[0].part.internal_code,{exact:true})).toBeVisible()
+  await expect(page.getByText(firstCode,{exact:true})).toHaveCount(0)
+  await page.getByTitle('上一页', {exact:true}).click()
+  await expect(page.getByText(firstCode,{exact:true})).toBeVisible()
+  await page.screenshot({path:testInfo.outputPath('operations.png')})
+
 })

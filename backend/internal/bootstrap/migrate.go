@@ -62,6 +62,9 @@ var migrations = []migration{
 	{version: "20261201_v32_bulk_device_contracts", apply: func(tx *gorm.DB) error { return tx.Exec(bulkDeviceContractsSchema).Error }},
 	{version: "20261201_v33_warranty_renewal", apply: func(tx *gorm.DB) error { return tx.Exec(warrantyRenewalSchema).Error }},
 	{version: "20261201_v34_renewal_progress", apply: func(tx *gorm.DB) error { return tx.Exec(renewalProgressSchema).Error }},
+	{version: "20261202_v35_equipment_observation", apply: func(tx *gorm.DB) error {
+		return tx.Exec(`CREATE TABLE ast_equipment_observation (device_id uuid PRIMARY KEY REFERENCES ast_device(id), observed_at timestamptz NOT NULL, snapshot jsonb NOT NULL)`).Error
+	}},
 }
 
 var legacyIndexes = []legacyIndex{

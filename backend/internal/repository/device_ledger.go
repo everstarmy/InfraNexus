@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"gorm.io/datatypes"
 	"gorm.io/gorm"
 	"infranexus/internal/domain"
 )
@@ -28,7 +29,7 @@ func (r *deviceLedgerRepository) Info(ctx context.Context, ids []uuid.UUID) (map
                 ELSE 'U' || installed.start_unit || '–U' || (installed.start_unit + installed.height_u - 1) END) END AS location_path,
  installed.rack_id AS current_rack_id, installed.start_unit AS current_start_unit, installed.height_u AS mounted_height_u,
  r.id receipt_id,r.number receipt_number,
- o.number order_number,coalesce(o.contract_no,'') contract_number,bl.accepted_at
+ o.id purchase_batch_id,o.number order_number,coalesce(o.contract_no,'') contract_number,bl.accepted_at
  FROM ast_device d
  LEFT JOIN org_company manufacturer ON manufacturer.id=d.manufacturer_id
  LEFT JOIN org_company supplier ON supplier.id=d.supplier_id
@@ -96,4 +97,22 @@ func (r *deviceLedgerRepository) OriginalHardware(ctx context.Context, baseline 
  GROUP BY i.part_model_revision_id,m.kind,i.snapshot->>'name',i.snapshot->'spec'
  ORDER BY m.kind,name,i.part_model_revision_id`, baseline).Scan(&groups).Error
 	return groups, err
+}
+
+func (r *deviceLedgerRepository) Observation(ctx context.Context, id uuid.UUID) (*domain.EquipmentObservation, error) {
+	var rows []struct {
+		Snapshot datatypes.JSONType[domain.EquipmentObservation]
+	}
+	err := r.db.WithContext(ctx).Table("ast_equipment_observation").Select("snapshot").Where("device_id = ?", id).Find(&rows).Error
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	observation := rows[0].Snapshot.Data()
+	return &observation, nil
+}
+func (r *deviceLedgerRepository) StoreObservation(ctx context.Context, id uuid.UUID, v domain.EquipmentObservation) (bool, error) {
+	result := r.db.WithContext(ctx).Exec(`INSERT INTO ast_equipment_observation(device_id,observed_at,snapshot) VALUES (?,?,?)
+ ON CONFLICT(device_id) DO UPDATE SET observed_at=excluded.observed_at,snapshot=excluded.snapshot
+ WHERE ast_equipment_observation.observed_at < excluded.observed_at`, id, v.ObservedAt, datatypes.NewJSONType(v))
+	return result.RowsAffected == 1, result.Error
 }

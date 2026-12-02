@@ -7,7 +7,7 @@ import {
   quantity,
   type EquipmentProfile,
 } from "./equipment-data"
-import { EquipmentWorkspace, Facts, Parts } from "./workspace"
+import { EquipmentWorkspace } from "./workspace"
 
 const profile: EquipmentProfile = {
   title: "存储设备",
@@ -23,26 +23,18 @@ const profile: EquipmentProfile = {
     equipmentColumn("disks", "在位磁盘", (d) => quantity(components(d, "disk"))),
     equipmentColumn("raw", "磁盘原始容量", (d) => capacity(components(d, "disk"))),
   ],
-  overview: (d) => (
-    <>
-      <Facts
-        values={[
-          ["磁盘原始容量", capacity(components(d, "disk"))],
-          ["在位磁盘", quantity(components(d, "disk"))],
-          ["控制器", quantity(components(d, "controller"))],
-          ["配置版本", d.configuration_version],
-        ]}
-      />
-      <div className="grid grid-cols-12 gap-4">
-        <div className="col-span-12 lg:col-span-7">
-          <Parts title="磁盘型号与介质" groups={components(d, "disk")} />
-        </div>
-        <div className="col-span-12 lg:col-span-5">
-          <Parts title="阵列控制器与接口卡" groups={components(d, "controller", "hba", "nic")} />
-        </div>
-      </div>
-    </>
-  ),
+  metrics: (d) => [
+    ...(!d.equipment?.facts.some((f) => f.key === "disk_raw_bytes")
+      ? [["在位磁盘原始容量", capacity(components(d, "disk"))] as [string, string]]
+      : []),
+    ["配置版本", d.configuration_version],
+    ["在位磁盘", quantity(components(d, "disk"))],
+    ["控制器", quantity(components(d, "controller"))],
+  ],
+  groups: (d) => [
+    ["磁盘型号与介质", components(d, "disk")],
+    ["阵列控制器与接口卡", components(d, "controller", "hba", "nic")],
+  ],
 }
 export default function Storage() {
   return <EquipmentWorkspace profile={profile} />

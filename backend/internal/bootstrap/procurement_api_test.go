@@ -209,7 +209,7 @@ func TestProcurementSubmissionCostAndDisclosure(t *testing.T) {
 		t.Fatalf("unexpected ledger: %+v", ledger)
 	}
 	row := ledger.Items[0]
-	if row.Price == nil || *row.Price != 0 || row.ReceiptID != rec.ID || row.OrderNumber != opened.Number || row.LocationPath != f.warehouse.Name || row.ModelName == "" || len(row.Hardware) != 1 || row.Hardware[0].Quantity != 16 {
+	if row.Price == nil || *row.Price != 0 || row.ReceiptID != rec.ID || row.PurchaseBatchID == nil || *row.PurchaseBatchID != opened.ID || row.OrderNumber != opened.Number || row.LocationPath != f.warehouse.Name || row.ModelName == "" || len(row.Hardware) != 1 || row.Hardware[0].Quantity != 16 {
 		t.Fatalf("incomplete device ledger: %+v", row)
 	}
 	assetPath := "/assets/devices/" + device.ID.String()

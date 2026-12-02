@@ -11,16 +11,9 @@ import (
 )
 
 type stubDeviceLedgerRepo struct {
+	domain.DeviceLedgerRepository
 	lastQuery domain.DeviceFilterQuery
 	called    bool
-}
-
-func (s *stubDeviceLedgerRepo) OriginalHardware(context.Context, uuid.UUID) ([]domain.HardwareGroup, error) {
-	return nil, nil
-}
-
-func (s *stubDeviceLedgerRepo) Info(context.Context, []uuid.UUID) (map[uuid.UUID]domain.DeviceLedgerInfo, error) {
-	return nil, nil
 }
 
 func (s *stubDeviceLedgerRepo) FilterOptions(_ context.Context, q domain.DeviceFilterQuery) (domain.AssetRows[domain.DeviceFilterOption], error) {

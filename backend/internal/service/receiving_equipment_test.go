@@ -5,6 +5,7 @@ import (
 	"infranexus/internal/domain"
 	"math"
 	"testing"
+	"time"
 )
 
 func TestEquipmentProjection(t *testing.T) {
@@ -58,5 +59,21 @@ func TestEquipmentProjection(t *testing.T) {
 	}
 	if equipmentConfiguration(domain.DeviceLedgerInfo{Category: "other"}) != nil || monitoringPlan("other") != nil {
 		t.Error("unsupported category given a profile")
+	}
+}
+
+func TestLogicalObservationMatchesDevice(t *testing.T) {
+	for _, tc := range []struct {
+		category, kind string
+		valid          bool
+	}{
+		{"storage", "mapping", true}, {"fc_switch", "zone", true}, {"storage", "zone", false}, {"fc_switch", "volume", false}, {"server", "pool", false},
+	} {
+		t.Run(tc.category+"_"+tc.kind, func(t *testing.T) {
+			obs := domain.EquipmentObservation{Source: "collector", ObservedAt: time.Now().Add(-time.Minute), Health: "healthy", LogicalConfig: &[]domain.LogicalObject{{Kind: tc.kind, Name: "app01"}}}
+			if err := validateObservation(obs, tc.category); (err == nil) != tc.valid {
+				t.Fatalf("unexpected validation result: %v", err)
+			}
+		})
 	}
 }

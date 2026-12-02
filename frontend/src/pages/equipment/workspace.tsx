@@ -1,56 +1,17 @@
+import { OperationsSummary, LogicalConfiguration } from "./observation"
 import { useQuery } from "@tanstack/react-query"
-import { Link, useLocation, useParams, useSearchParams } from "react-router-dom"
-import type { ReactNode } from "react"
-import { PageHeader } from "@/components/common/page-header"
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom"
+import { Coverage, Procurement } from "./device-records"
+import { EquipmentHeader } from "./equipment-header"
 import { DataTable, type ColumnDef } from "@/components/data-table"
-import { AssetStatusBadge, getSpecHighlightTokens } from "@/components/receiving/receiving-meta"
+import { AssetStatusBadge } from "@/components/receiving/receiving-meta"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { Button } from "@/components/ui/button"
-import { assetsService, type HardwareGroup } from "@/services/assets"
+import { assetsService } from "@/services/assets"
 import { queryKeys } from "@/lib/query-keys"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
-import { addresses, equipmentColumn, type EquipmentProfile, type Device } from "./equipment-data"
+import { equipmentColumn, type EquipmentProfile, type Device } from "./equipment-data"
 import { InventorySummary, MonitoringPanel } from "./operating-profile"
-import { warrantyLabel } from "@/lib/procurement"
-
-export function Facts({ values }: { values: [string, ReactNode][] }) {
-  return (
-    <dl className="grid grid-cols-12 gap-3">
-      {values.map(([name, value]) => (
-        <div key={name} className="col-span-6 rounded-lg border bg-card p-3 lg:col-span-3">
-          <dt className="text-xs text-muted-foreground">{name}</dt>
-          <dd className="mt-1 break-words font-medium">{value}</dd>
-        </div>
-      ))}
-    </dl>
-  )
-}
-
-export function Parts({ title, groups }: { title: string; groups: HardwareGroup[] }) {
-  return (
-    <section className="min-w-0 rounded-xl border bg-card p-4">
-      <h2 className="mb-3 font-semibold">{title}</h2>
-      {groups.length ? (
-        <ul className="divide-y">
-          {groups.map((group) => (
-            <li key={group.revision_id} className="flex justify-between gap-3 py-2">
-              <div>
-                {group.name}
-                <p className="text-xs text-muted-foreground">
-                  {getSpecHighlightTokens(group.spec).join(" · ")}
-                </p>
-              </div>
-              <span className="shrink-0 tabular-nums">× {group.quantity}</span>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="text-sm text-muted-foreground">暂无在位组件记录</p>
-      )}
-    </section>
-  )
-}
-
 function Inventory({ profile }: { profile: EquipmentProfile }) {
   const [params, setParams] = useSearchParams()
   const search = params.get("search") ?? ""
@@ -117,9 +78,9 @@ function Inventory({ profile }: { profile: EquipmentProfile }) {
   const columns: ColumnDef<Device>[] = [
     equipmentColumn("identity", "设备 / 型号", (d) => (
       <Link className="text-primary hover:underline" to={profile.path + "/" + d.id + suffix}>
-        {d.asset_code}
+        {d.model_name || d.asset_code}
         <span className="block text-xs text-muted-foreground">
-          {d.model_name} · {d.serial_number}
+          {d.serial_number} · {d.asset_code}
         </span>
       </Link>
     )),
@@ -129,19 +90,7 @@ function Inventory({ profile }: { profile: EquipmentProfile }) {
   ]
   return (
     <div className="space-y-4">
-      <PageHeader
-        title={profile.title}
-        icon={profile.icon}
-        description={profile.description}
-        actions={
-          <Link
-            className="text-sm text-primary hover:underline"
-            to={profile.path + "/operations" + suffix}
-          >
-            高级筛选与批量操作
-          </Link>
-        }
-      />
+      <EquipmentHeader profile={profile} search={suffix} />
       <div className="flex flex-wrap gap-2" aria-label="生命周期筛选">
         {[
           ["", "全部"],
@@ -184,9 +133,21 @@ function Inventory({ profile }: { profile: EquipmentProfile }) {
 }
 
 function Detail({ profile, id }: { profile: EquipmentProfile; id: string }) {
-  const { search } = useLocation()
+  const { search, hash } = useLocation()
+  const navigate = useNavigate()
+  const selected = hash.slice(1)
+  const supportsLogical = profile.category !== "server"
+  const tab = [
+    supportsLogical ? "logical" : "configuration",
+    "procurement",
+    "coverage",
+    "monitoring",
+  ].includes(selected)
+    ? selected
+    : "configuration"
   const query = useQuery({
     queryKey: queryKeys.assetDevice(id),
+    refetchInterval: tab === "configuration" || tab === "logical" ? 60_000 : false,
     queryFn: ({ signal }) => assetsService.getDevice(id, signal),
   })
   const d = query.data?.data
@@ -208,59 +169,41 @@ function Detail({ profile, id }: { profile: EquipmentProfile; id: string }) {
         <p>该设备不属于{profile.title}。</p>
       ) : (
         <>
-          <PageHeader
-            title={d.asset_code}
-            icon={profile.icon}
-            description={[d.manufacturer_name, d.model_name, d.serial_number]
-              .filter(Boolean)
-              .join(" · ")}
-            badge={<AssetStatusBadge state={d.lifecycle_state} />}
-            actions={
-              <Link
-                to={"/assets/devices/" + id}
-                state={{ deviceAssetList: profile.path + search }}
-                className="text-sm text-primary hover:underline"
-              >
-                资产档案与业务记录
-              </Link>
+          <EquipmentHeader profile={profile} device={d} search={search} />
+          <Tabs
+            value={tab}
+            onValueChange={(value) =>
+              navigate(
+                { search, hash: value === "configuration" ? "" : String(value) },
+                { replace: true },
+              )
             }
-          />
-          <Tabs defaultValue="configuration">
-            <TabsList aria-label="设备详情分区">
-              <TabsTrigger value="configuration">硬件配置</TabsTrigger>
+          >
+            <TabsList
+              variant="line"
+              className="mb-3 max-w-full flex-wrap gap-0 border-b group-data-horizontal/tabs:h-auto sm:gap-3"
+              aria-label="设备详情分区"
+            >
+              <TabsTrigger value="configuration">运行概览</TabsTrigger>
+              {supportsLogical && <TabsTrigger value="logical">逻辑配置</TabsTrigger>}
+              <TabsTrigger value="procurement">采购与验收</TabsTrigger>
               <TabsTrigger value="coverage">位置与维保</TabsTrigger>
               <TabsTrigger value="monitoring">运行监控</TabsTrigger>
             </TabsList>
             <TabsContent value="configuration" className="space-y-4">
-              {d.equipment && <InventorySummary inventory={d.equipment} />}
-              {profile.overview(d)}
+              <OperationsSummary device={d} />
+              <InventorySummary device={d} profile={profile} />
             </TabsContent>
-            <TabsContent value="coverage" className="space-y-4">
-              <Facts
-                values={[
-                  ["当前位置", d.location_path || "未登记"],
-                  ["管理地址", addresses(d)],
-                  ["维保条款", warrantyLabel(d.warranty)],
-                  ["当前合同", d.contracts?.find((c) => c.current)?.number || "未登记"],
-                ]}
-              />
-              {Boolean(d.contracts?.length) && (
-                <section className="rounded-xl border bg-card p-4">
-                  <h2 className="mb-2 font-semibold">关联合同</h2>
-                  <ul className="divide-y">
-                    {d.contracts?.map((c) => (
-                      <li className="py-2" key={c.id}>
-                        <strong>
-                          {c.category === "purchase" ? "采购合同" : "维保合同"} ·{" "}
-                          {c.number || "未登记合同号"}
-                        </strong>
-                        {c.current && " · 当前适用"}
-                        <p className="text-muted-foreground">{warrantyLabel(c.warranty)}</p>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
+            {supportsLogical && (
+              <TabsContent value="logical">
+                <LogicalConfiguration device={d} />
+              </TabsContent>
+            )}
+            <TabsContent value="procurement">
+              <Procurement device={d} />
+            </TabsContent>
+            <TabsContent value="coverage">
+              <Coverage device={d} />
             </TabsContent>
             <TabsContent value="monitoring">
               {d.monitoring ? (
