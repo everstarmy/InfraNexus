@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -166,4 +167,105 @@ func TestServerRackFilterOptionsByRoom(t *testing.T) {
 	}
 	expectCode(t, receivingRequest(t, app, "GET", path+"&room_id=invalid", token, "", nil),
 		400, response.CodeParamInvalid)
+}
+
+func TestEquipmentAlertHandlingAndTelemetryIntegration(t *testing.T) {
+	f := newReceivingFixture(t, 1)
+	receiveLedgerDevices(t, f, "ALERT-SERVER-01")
+	list := receivingOK[response.PageData[struct {
+		domain.AssetDevice
+	}]](t, f.app, "GET", "/assets/devices?category=server", f.token, nil)
+	if len(list.Items) != 1 {
+		t.Fatalf("expected 1 server, got %d", len(list.Items))
+	}
+	deviceID := list.Items[0].ID.String()
+
+	t1 := time.Now().UTC().Add(-2 * time.Minute).Format(time.RFC3339)
+	receivingOK[map[string]any](t, f.app, "POST", "/assets/devices/"+deviceID+"/observations", f.token, map[string]any{
+		"source":      "Redfish Collector",
+		"observed_at": t1,
+		"health":      "degraded",
+		"firmware":    "iDRAC 7.10.30.00",
+		"alerts": []map[string]any{
+			{"code": "TEMP_HIGH", "level": "critical", "subject": "CPU 1", "message": "进风温度超过阈值"},
+		},
+		"metrics": []map[string]any{
+			{"key": "inlet_temperature", "subject": "Front", "value": 37.2},
+		},
+	})
+
+	type detailView struct {
+		Observation  *domain.EquipmentObservation   `json:"observation"`
+		AlertHistory []domain.EquipmentAlertHandling `json:"alert_history"`
+		Monitoring   struct {
+			Status  string `json:"status"`
+			Metrics []struct {
+				Key      string `json:"key"`
+				Readings []struct {
+					Subject string  `json:"subject"`
+					Value   float64 `json:"value"`
+				} `json:"readings"`
+			} `json:"metrics"`
+		} `json:"monitoring"`
+	}
+	detail := receivingOK[detailView](t, f.app, "GET", "/assets/devices/"+deviceID, f.token, nil)
+	if detail.Observation == nil || detail.Observation.Alerts == nil || len(*detail.Observation.Alerts) != 1 {
+		t.Fatalf("expected 1 alert in observation, got %+v", detail.Observation)
+	}
+	fp := (*detail.Observation.Alerts)[0].Fingerprint
+	if fp == "" {
+		t.Fatal("expected backend to populate alert fingerprint")
+	}
+	if detail.Monitoring.Status != "connected" || len(detail.Monitoring.Metrics[0].Readings) != 1 || detail.Monitoring.Metrics[0].Readings[0].Value != 37.2 {
+		t.Fatalf("expected connected telemetry reading, got %+v", detail.Monitoring)
+	}
+
+	ack := receivingOK[domain.EquipmentAlertHandling](t, f.app, "POST", "/assets/devices/"+deviceID+"/alerts/handle", f.token, map[string]any{
+		"fingerprint": fp,
+		"status":      "acknowledged",
+		"note":        "值班人员已接单排查",
+	})
+	if ack.Status != "acknowledged" || len(ack.History) != 1 || ack.HandledByName == "" {
+		t.Fatalf("unexpected ack handling result: %+v", ack)
+	}
+	resolved := receivingOK[domain.EquipmentAlertHandling](t, f.app, "POST", "/assets/devices/"+deviceID+"/alerts/handle", f.token, map[string]any{
+		"fingerprint": fp,
+		"status":      "resolved",
+		"note":        "已调整冷通道风阀",
+	})
+	if resolved.Status != "resolved" || len(resolved.History) != 2 {
+		t.Fatalf("unexpected resolved handling result: %+v", resolved)
+	}
+
+	listAfter := receivingOK[response.PageData[struct {
+		ObservationSummary *domain.ObservationSummary `json:"observation_summary"`
+	}]](t, f.app, "GET", "/assets/devices?category=server", f.token, nil)
+	if listAfter.Items[0].ObservationSummary == nil ||
+		listAfter.Items[0].ObservationSummary.ActiveAlertCount != 1 ||
+		listAfter.Items[0].ObservationSummary.UnhandledAlertCount != 0 {
+		t.Fatalf("unexpected list observation_summary: %+v", listAfter.Items[0].ObservationSummary)
+	}
+
+	t2 := time.Now().UTC().Add(-1 * time.Minute).Format(time.RFC3339)
+	receivingOK[map[string]any](t, f.app, "POST", "/assets/devices/"+deviceID+"/observations", f.token, map[string]any{
+		"source":      "Redfish Collector",
+		"observed_at": t2,
+		"health":      "healthy",
+		"alerts":      []any{},
+	})
+	detailRecovered := receivingOK[detailView](t, f.app, "GET", "/assets/devices/"+deviceID, f.token, nil)
+	if len(detailRecovered.AlertHistory) != 1 || detailRecovered.AlertHistory[0].Fingerprint != fp {
+		t.Fatalf("expected resolved alert to move to alert_history, got %+v", detailRecovered.AlertHistory)
+	}
+
+	manual := receivingOK[domain.EquipmentAlertHandling](t, f.app, "POST", "/assets/devices/"+deviceID+"/alerts/handle", f.token, map[string]any{
+		"level":   "warning",
+		"subject": "前部面板指示灯",
+		"message": "巡检发现定位灯常亮",
+		"status":  "in_progress",
+		"note":    "现场巡检登记并跟进",
+	})
+	if manual.Fingerprint == "" || manual.Status != "in_progress" {
+		t.Fatalf("unexpected manual alert result: %+v", manual)
+	}
 }

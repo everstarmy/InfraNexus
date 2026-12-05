@@ -2,13 +2,18 @@ package service
 
 import (
 	"context"
-	"github.com/google/uuid"
+	"crypto/sha256"
+	"encoding/hex"
 	"math"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+	"gorm.io/datatypes"
 
 	"infranexus/internal/domain"
 )
@@ -161,6 +166,236 @@ func monitoringPlan(category string) *equipmentMonitoring {
 	return &plan
 }
 
+func monitoringWithObservation(category string, obs *domain.EquipmentObservation) *equipmentMonitoring {
+	plan := monitoringPlan(category)
+	if plan == nil || obs == nil || obs.Metrics == nil || len(*obs.Metrics) == 0 {
+		return plan
+	}
+	byKey := make(map[string][]equipmentReading)
+	for _, m := range *obs.Metrics {
+		observedAt := obs.ObservedAt
+		if m.ObservedAt != nil && !m.ObservedAt.IsZero() {
+			observedAt = *m.ObservedAt
+		}
+		byKey[m.Key] = append(byKey[m.Key], equipmentReading{
+			Subject:    m.Subject,
+			Value:      m.Value,
+			ObservedAt: observedAt,
+			Source:     obs.Source,
+		})
+	}
+	connected := false
+	for i := range plan.Metrics {
+		if readings, ok := byKey[plan.Metrics[i].Key]; ok && len(readings) > 0 {
+			plan.Metrics[i].Readings = readings
+			connected = true
+		}
+	}
+	if connected {
+		plan.Status = "connected"
+	}
+	return plan
+}
+
+func alertFingerprint(a domain.EquipmentAlert) string {
+	keyPart := strings.TrimSpace(a.Message)
+	if code := strings.TrimSpace(a.Code); code != "" {
+		keyPart = code
+	}
+	sum := sha256.Sum256([]byte(strings.TrimSpace(a.Level) + "\x00" + strings.TrimSpace(a.Subject) + "\x00" + keyPart))
+	return hex.EncodeToString(sum[:])[:24]
+}
+
+func enrichObservation(obs *domain.EquipmentObservation, handlings []domain.EquipmentAlertHandling) (*domain.EquipmentObservation, []domain.EquipmentAlertHandling) {
+	byFP := make(map[string]domain.EquipmentAlertHandling, len(handlings))
+	for _, h := range handlings {
+		byFP[h.Fingerprint] = h
+	}
+	activeFPs := make(map[string]bool)
+	var out *domain.EquipmentObservation
+	if obs != nil {
+		cloned := *obs
+		if obs.Alerts != nil {
+			alerts := make([]domain.EquipmentAlert, len(*obs.Alerts))
+			for i, a := range *obs.Alerts {
+				fp := strings.TrimSpace(a.Fingerprint)
+				if fp == "" {
+					fp = alertFingerprint(a)
+				}
+				a.Fingerprint = fp
+				activeFPs[fp] = true
+				if h, ok := byFP[fp]; ok {
+					hc := h
+					a.Handling = &hc
+				}
+				alerts[i] = a
+			}
+			cloned.Alerts = &alerts
+		}
+		out = &cloned
+	}
+	var history []domain.EquipmentAlertHandling
+	for _, h := range handlings {
+		if !activeFPs[h.Fingerprint] {
+			history = append(history, h)
+		}
+	}
+	return out, history
+}
+
+func alertIsHandled(status string) bool {
+	return status == "resolved" || status == "suppressed"
+}
+
+func buildObservationSummary(obs *domain.EquipmentObservation, handlings []domain.EquipmentAlertHandling) *domain.ObservationSummary {
+	if obs == nil && len(handlings) == 0 {
+		return nil
+	}
+	if obs == nil {
+		summary := &domain.ObservationSummary{Health: "unknown"}
+		for _, h := range handlings {
+			if !alertIsHandled(h.Status) {
+				summary.ActiveAlertCount++
+				summary.UnhandledAlertCount++
+				if h.Level == "critical" {
+					summary.CriticalAlertCount++
+				}
+			}
+		}
+		return summary
+	}
+	byFP := make(map[string]domain.EquipmentAlertHandling, len(handlings))
+	for _, h := range handlings {
+		byFP[h.Fingerprint] = h
+	}
+	observedAt := obs.ObservedAt
+	summary := &domain.ObservationSummary{
+		ObservedAt: &observedAt,
+		Source:     obs.Source,
+		Health:     obs.Health,
+	}
+	if obs.LogicalConfig != nil {
+		summary.LogicalObjectCount = len(*obs.LogicalConfig)
+	}
+	if obs.Alerts != nil {
+		summary.ActiveAlertCount = len(*obs.Alerts)
+		for _, a := range *obs.Alerts {
+			fp := strings.TrimSpace(a.Fingerprint)
+			if fp == "" {
+				fp = alertFingerprint(a)
+			}
+			if h, ok := byFP[fp]; !ok || !alertIsHandled(h.Status) {
+				summary.UnhandledAlertCount++
+			}
+			if a.Level == "critical" {
+				summary.CriticalAlertCount++
+			}
+		}
+	}
+	return summary
+}
+
+type equipmentAlertHandleInput struct {
+	Fingerprint string     `json:"fingerprint,omitempty"`
+	Level       string     `json:"level,omitempty"`
+	Subject     string     `json:"subject,omitempty"`
+	Message     string     `json:"message,omitempty"`
+	Status      string     `json:"status"`
+	Note        string     `json:"note"`
+	WorkOrderID *uuid.UUID `json:"work_order_id,omitempty"`
+}
+
+func handleEquipmentAlert(ctx context.Context, r domain.ReceivingRepositories, c domain.ReceivingCall) (any, error) {
+	in, err := assetDecode[equipmentAlertHandleInput](c.Body)
+	if err != nil {
+		return nil, err
+	}
+	if !slices.Contains([]string{"open", "acknowledged", "in_progress", "resolved", "suppressed"}, in.Status) {
+		return nil, assetErr("VALIDATION_FAILED", "告警处理状态无效")
+	}
+	note := strings.TrimSpace(in.Note)
+	if utf8.RuneCountInString(note) > 1024 {
+		return nil, assetErr("VALIDATION_FAILED", "处理说明不能超过 1024 个字符")
+	}
+	obs, err := r.DeviceLedger.Observation(ctx, c.ID)
+	if err != nil {
+		return nil, err
+	}
+	handlings, err := r.DeviceLedger.ListAlertHandlings(ctx, c.ID)
+	if err != nil {
+		return nil, err
+	}
+	byFP := make(map[string]domain.EquipmentAlertHandling, len(handlings))
+	for _, h := range handlings {
+		byFP[h.Fingerprint] = h
+	}
+	fp := strings.TrimSpace(in.Fingerprint)
+	var level, subject, message string
+	matched := false
+	if fp != "" && obs != nil && obs.Alerts != nil {
+		for _, a := range *obs.Alerts {
+			afp := strings.TrimSpace(a.Fingerprint)
+			if afp == "" {
+				afp = alertFingerprint(a)
+			}
+			if afp == fp {
+				level, subject, message = a.Level, a.Subject, a.Message
+				matched = true
+				break
+			}
+		}
+	}
+	if !matched && fp != "" {
+		if existing, ok := byFP[fp]; ok {
+			level, subject, message = existing.Level, existing.Subject, existing.Message
+			matched = true
+		}
+	}
+	if !matched && fp == "" && slices.Contains([]string{"critical", "warning", "info"}, in.Level) && strings.TrimSpace(in.Message) != "" {
+		level = in.Level
+		subject = strings.TrimSpace(in.Subject)
+		message = strings.TrimSpace(in.Message)
+		fp = alertFingerprint(domain.EquipmentAlert{Level: level, Subject: subject, Message: message})
+		matched = true
+	}
+	if !matched {
+		return nil, assetErr("VALIDATION_FAILED", "未找到对应的告警记录，或告警信息不完整")
+	}
+	actorName, err := r.DeviceLedger.ActorDisplayName(ctx, c.ActorID)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now().UTC()
+	var history []domain.EquipmentAlertHistoryEntry
+	if existing, ok := byFP[fp]; ok {
+		history = append(history, existing.History...)
+	}
+	history = append(history, domain.EquipmentAlertHistoryEntry{
+		Status:      in.Status,
+		Note:        note,
+		WorkOrderID: in.WorkOrderID,
+		ActorID:     c.ActorID,
+		ActorName:   actorName,
+		At:          now,
+	})
+	rec := domain.EquipmentAlertHandling{
+		DeviceID:      c.ID,
+		Fingerprint:   fp,
+		Level:         level,
+		Subject:       subject,
+		Message:       message,
+		Status:        in.Status,
+		Note:          note,
+		WorkOrderID:   in.WorkOrderID,
+		HandledBy:     c.ActorID,
+		HandledByName: actorName,
+		HandledAt:     now,
+		UpdatedAt:     now,
+		History:       datatypes.NewJSONSlice(history),
+	}
+	return r.DeviceLedger.UpsertAlertHandling(ctx, rec)
+}
+
 type observationReceipt struct {
 	ObservedAt time.Time `json:"observed_at"`
 }
@@ -209,6 +444,13 @@ func validateObservation(v domain.EquipmentObservation, category string) error {
 		for _, obj := range *v.LogicalConfig {
 			if !slices.Contains(kinds[category], obj.Kind) || strings.TrimSpace(obj.Name) == "" {
 				return assetErr("VALIDATION_FAILED", "逻辑对象类型或名称无效")
+			}
+		}
+	}
+	if v.Metrics != nil {
+		for _, m := range *v.Metrics {
+			if strings.TrimSpace(m.Key) == "" || math.IsNaN(m.Value) || math.IsInf(m.Value, 0) {
+				return assetErr("VALIDATION_FAILED", "采集指标键或数值无效")
 			}
 		}
 	}

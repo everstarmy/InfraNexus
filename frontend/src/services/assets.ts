@@ -42,11 +42,73 @@ export interface EquipmentMonitoring {
     readings: { subject: string; value: number; observed_at: string; source: string }[]
   }[]
 }
+export type EquipmentAlertStatus =
+  | "open"
+  | "acknowledged"
+  | "in_progress"
+  | "resolved"
+  | "suppressed"
+
+export interface EquipmentAlertHistoryEntry {
+  status: EquipmentAlertStatus
+  note?: string
+  work_order_id?: string | null
+  actor_id: string
+  actor_name: string
+  at: string
+}
+
+export interface EquipmentAlertHandling {
+  id: string
+  device_id: string
+  fingerprint: string
+  level: "critical" | "warning" | "info"
+  subject: string
+  message: string
+  status: EquipmentAlertStatus
+  note: string
+  work_order_id?: string | null
+  handled_by: string
+  handled_by_name: string
+  handled_at: string
+  updated_at: string
+  history: EquipmentAlertHistoryEntry[]
+}
+
+export interface EquipmentObservationAlert {
+  fingerprint?: string
+  code?: string
+  level: "critical" | "warning" | "info"
+  subject: string
+  message: string
+  occurred_at?: string
+  handling?: EquipmentAlertHandling
+}
+
+export interface ObservedMetricReading {
+  key: string
+  subject: string
+  value: number
+  observed_at?: string
+}
+
+export interface ObservationSummary {
+  observed_at?: string
+  source?: string
+  health: "healthy" | "degraded" | "critical" | "offline" | "unknown"
+  active_alert_count: number
+  unhandled_alert_count: number
+  critical_alert_count: number
+  logical_object_count: number
+}
+
 export interface EquipmentObservation {
   source: string
   observed_at: string
   health: "healthy" | "degraded" | "critical" | "offline" | "unknown"
-  alerts?: { level: "critical" | "warning" | "info"; subject: string; message: string }[]
+  firmware?: string
+  system_info?: Record<string, string>
+  alerts?: EquipmentObservationAlert[]
   logical_config?: {
     attributes?: Record<string, string>
     kind: string
@@ -54,9 +116,12 @@ export interface EquipmentObservation {
     context: string
     members: string[]
   }[]
+  metrics?: ObservedMetricReading[]
 }
 export interface AssetDeviceDTO {
   observation?: EquipmentObservation
+  observation_summary?: ObservationSummary
+  alert_history?: EquipmentAlertHandling[]
   equipment?: EquipmentInventory
   monitoring?: EquipmentMonitoring
   renewal?: { state: import("./work-orders").MountState; order_id?: string; number?: string }
@@ -354,6 +419,22 @@ export const assetsService = {
     >,
   getDevice: (id: string, signal?: AbortSignal) =>
     api.get(`/assets/devices/${id}`, { signal }) as Promise<Envelope<AssetDeviceDTO>>,
+  handleDeviceAlert: (
+    deviceId: string,
+    body: {
+      fingerprint?: string
+      level?: "critical" | "warning" | "info"
+      subject?: string
+      message?: string
+      status: EquipmentAlertStatus
+      note: string
+      work_order_id?: string | null
+    },
+    idempotencyKey: string,
+  ) =>
+    api.post(`/assets/devices/${deviceId}/alerts/handle`, body, {
+      headers: idempotencyHeaders(idempotencyKey),
+    }) as Promise<Envelope<EquipmentAlertHandling>>,
   getDeviceHistory: (
     id: string,
     params?: { page?: number; page_size?: number },

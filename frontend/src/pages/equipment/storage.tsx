@@ -1,12 +1,5 @@
 import { Database } from "lucide-react"
-import {
-  capacity,
-  components,
-  equipmentColumn,
-  equipmentValue,
-  quantity,
-  type EquipmentProfile,
-} from "./equipment-data"
+import { capacity, components, quantity, type EquipmentProfile } from "./equipment-data"
 import { EquipmentWorkspace } from "./workspace"
 
 const profile: EquipmentProfile = {
@@ -15,14 +8,6 @@ const profile: EquipmentProfile = {
   category: "storage",
   path: "/assets/storage",
   icon: Database,
-  columns: [
-    equipmentColumn("controller_cache_bytes", "控制器缓存合计", (d) =>
-      equipmentValue(d, "controller_cache_bytes"),
-    ),
-    equipmentColumn("controllers", "控制器", (d) => quantity(components(d, "controller"))),
-    equipmentColumn("disks", "在位磁盘", (d) => quantity(components(d, "disk"))),
-    equipmentColumn("raw", "磁盘原始容量", (d) => capacity(components(d, "disk"))),
-  ],
   metrics: (d) => [
     ...(!d.equipment?.facts.some((f) => f.key === "disk_raw_bytes")
       ? [["在位磁盘原始容量", capacity(components(d, "disk"))] as [string, string]]
@@ -36,6 +21,7 @@ const profile: EquipmentProfile = {
     ["阵列控制器与接口卡", components(d, "controller", "hba", "nic")],
   ],
 }
+
 export default function Storage() {
   return <EquipmentWorkspace profile={profile} />
 }

@@ -53,7 +53,7 @@ function DeviceDetail({ id }: { id: string }) {
   const { state } = useLocation()
   const previousList = state?.deviceAssetList
   const returnTo =
-    typeof previousList === "string" && Object.hasOwn(deviceAssetViews, previousList.split("?")[0].replace(/\/operations$/, ""))
+    typeof previousList === "string" && Object.hasOwn(deviceAssetViews, previousList.split("?")[0])
       ? previousList
       : "/assets/devices"
   const { can, user } = useAuth()

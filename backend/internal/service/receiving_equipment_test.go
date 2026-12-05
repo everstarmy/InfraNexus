@@ -77,3 +77,81 @@ func TestLogicalObservationMatchesDevice(t *testing.T) {
 		})
 	}
 }
+
+func TestAlertFingerprintEnrichmentAndTelemetry(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	a1 := domain.EquipmentAlert{Code: "PSU_FAIL", Level: "critical", Subject: "PSU 1", Message: "电源模块掉电"}
+	a2 := domain.EquipmentAlert{Level: "warning", Subject: "风扇 2", Message: "转速偏低"}
+	fp1 := alertFingerprint(a1)
+	fp2 := alertFingerprint(a2)
+	if fp1 == "" || fp2 == "" || fp1 == fp2 {
+		t.Fatalf("unexpected fingerprints: %q %q", fp1, fp2)
+	}
+	// Code-based fingerprint remains stable even if message wording changes.
+	a1ChangedMsg := domain.EquipmentAlert{Code: "PSU_FAIL", Level: "critical", Subject: "PSU 1", Message: "电压异常"}
+	if alertFingerprint(a1ChangedMsg) != fp1 {
+		t.Fatal("expected code-based fingerprint to stay stable across message changes")
+	}
+
+	metrics := []domain.ObservedMetricReading{
+		{Key: "inlet_temperature", Subject: "Front Ambient", Value: 24.5},
+		{Key: "system_power", Subject: "Chassis", Value: 410},
+	}
+	alerts := []domain.EquipmentAlert{a1, a2}
+	obs := &domain.EquipmentObservation{
+		ObservedAt: now,
+		Source:     "Redfish",
+		Health:     "critical",
+		Alerts:     &alerts,
+		Metrics:    &metrics,
+	}
+	handlings := []domain.EquipmentAlertHandling{
+		{Fingerprint: fp1, Status: "acknowledged", Note: "已通知现场值班"},
+		{Fingerprint: "historical-fp", Status: "resolved", Note: "旧磁盘已更换"},
+	}
+
+	enriched, history := enrichObservation(obs, handlings)
+	if enriched == nil || enriched.Alerts == nil || len(*enriched.Alerts) != 2 {
+		t.Fatalf("expected 2 enriched alerts, got %+v", enriched)
+	}
+	if (*enriched.Alerts)[0].Fingerprint != fp1 || (*enriched.Alerts)[0].Handling == nil || (*enriched.Alerts)[0].Handling.Status != "acknowledged" {
+		t.Fatalf("first alert missing attached handling: %+v", (*enriched.Alerts)[0])
+	}
+	if (*enriched.Alerts)[1].Fingerprint != fp2 || (*enriched.Alerts)[1].Handling != nil {
+		t.Fatalf("second alert should have fingerprint without handling: %+v", (*enriched.Alerts)[1])
+	}
+	if len(history) != 1 || history[0].Fingerprint != "historical-fp" {
+		t.Fatalf("expected 1 historical handling, got %+v", history)
+	}
+
+	summary := buildObservationSummary(obs, handlings)
+	if summary == nil || summary.ActiveAlertCount != 2 || summary.UnhandledAlertCount != 2 || summary.CriticalAlertCount != 1 {
+		t.Fatalf("unexpected observation summary: %+v", summary)
+	}
+	resolved := []domain.EquipmentAlertHandling{{Fingerprint: fp1, Status: "resolved"}, {Fingerprint: fp2, Status: "suppressed"}}
+	summaryDone := buildObservationSummary(obs, resolved)
+	if summaryDone.UnhandledAlertCount != 0 {
+		t.Fatalf("expected 0 unhandled alerts when resolved/suppressed, got %d", summaryDone.UnhandledAlertCount)
+	}
+
+	mon := monitoringWithObservation("server", enriched)
+	if mon.Status != "connected" {
+		t.Fatalf("expected connected monitoring status, got %q", mon.Status)
+	}
+	if len(mon.Metrics[0].Readings) != 1 || mon.Metrics[0].Readings[0].Value != 24.5 {
+		t.Fatalf("expected inlet_temperature reading, got %+v", mon.Metrics[0].Readings)
+	}
+	if monNil := monitoringWithObservation("server", &domain.EquipmentObservation{ObservedAt: now, Source: "Redfish", Health: "healthy"}); monNil.Status != "not_connected" {
+		t.Fatalf("expected not_connected when metrics are absent, got %q", monNil.Status)
+	}
+
+	invalidMetrics := []domain.ObservedMetricReading{{Key: "", Value: 10}}
+	if err := validateObservation(domain.EquipmentObservation{
+		ObservedAt: now.Add(-time.Minute),
+		Source:     "Redfish",
+		Health:     "healthy",
+		Metrics:    &invalidMetrics,
+	}, "server"); err == nil {
+		t.Fatal("expected validation failure for empty metric key")
+	}
+}

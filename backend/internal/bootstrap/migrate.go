@@ -65,6 +65,26 @@ var migrations = []migration{
 	{version: "20261202_v35_equipment_observation", apply: func(tx *gorm.DB) error {
 		return tx.Exec(`CREATE TABLE ast_equipment_observation (device_id uuid PRIMARY KEY REFERENCES ast_device(id), observed_at timestamptz NOT NULL, snapshot jsonb NOT NULL)`).Error
 	}},
+	{version: "20261202_v36_equipment_alert_handling", apply: func(tx *gorm.DB) error {
+		return tx.Exec(`CREATE TABLE ast_equipment_alert_handling (
+			id uuid PRIMARY KEY,
+			device_id uuid NOT NULL REFERENCES ast_device(id) ON DELETE CASCADE,
+			fingerprint varchar(64) NOT NULL,
+			level varchar(16) NOT NULL,
+			subject varchar(256) NOT NULL DEFAULT '',
+			message varchar(1024) NOT NULL DEFAULT '',
+			status varchar(24) NOT NULL,
+			note varchar(1024) NOT NULL DEFAULT '',
+			work_order_id uuid NULL,
+			handled_by uuid NOT NULL,
+			handled_by_name varchar(128) NOT NULL DEFAULT '',
+			handled_at timestamptz NOT NULL,
+			updated_at timestamptz NOT NULL,
+			history jsonb NOT NULL DEFAULT '[]'::jsonb,
+			UNIQUE (device_id, fingerprint)
+		);
+		CREATE INDEX ix_equipment_alert_handling_device ON ast_equipment_alert_handling (device_id, updated_at DESC);`).Error
+	}},
 }
 
 var legacyIndexes = []legacyIndex{

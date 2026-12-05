@@ -1,131 +1,57 @@
-.equipment-cover {
-  --surface: #1c3545;
-  --line: #91ced7;
-  --ink: #effbff;
-  color: var(--ink);
-  display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  align-items: center;
+.equipment-hero {
+  --hero-accent: var(--primary);
+  --hero-secondary: var(--chart-2);
+  position: relative;
   overflow: hidden;
-  position: relative;
-  background: linear-gradient(
-    105deg,
-    color-mix(in srgb, var(--surface) 74%, #101a23),
-    var(--surface)
-  );
   border-radius: var(--radius-xl);
-  padding: 1.6rem 1.7rem 0;
+  border: 1px solid color-mix(in oklch, var(--border) 90%, transparent);
+  background:
+    radial-gradient(
+      34rem 12rem at 96% -20%,
+      color-mix(in oklch, var(--hero-accent) 9%, transparent),
+      transparent 70%
+    ),
+    var(--card);
+  box-shadow: 0 1px 2px 0 color-mix(in oklch, var(--foreground) 4%, transparent);
 }
-.equipment-cover[data-category="storage"] {
-  --surface: #19453d;
-  --line: #99d3b9;
+
+.equipment-hero[data-category="storage"] {
+  --hero-accent: var(--chart-3);
+  --hero-secondary: var(--success);
 }
-.equipment-cover[data-category="fc_switch"] {
-  --surface: #38364e;
-  --line: #c8bbf0;
+
+.equipment-hero[data-category="fc_switch"] {
+  --hero-accent: var(--chart-1);
+  --hero-secondary: var(--chart-2);
 }
-.equipment-cover > :first-child {
-  grid-column: span 8;
+
+.equipment-hero-hairline {
+  height: 2px;
+  width: 100%;
+  background: linear-gradient(
+    90deg,
+    var(--hero-accent),
+    color-mix(in oklch, var(--hero-secondary) 75%, var(--hero-accent)),
+    transparent 92%
+  );
 }
-.equipment-cover-footer {
-  grid-column: 1/-1;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0.65rem;
-  border-top: 1px solid color-mix(in srgb, var(--line) 26%, transparent);
-  padding: 0.75rem 0;
-  margin-top: 1.3rem;
-  color: var(--ink);
+
+.equipment-led-pulse {
+  animation: equipment-led-glow 2.2s ease-in-out infinite;
 }
-.equipment-drawing {
-  grid-column: span 4;
-  position: relative;
-  min-height: 7rem;
-  color: var(--line);
-  display: grid;
-  place-items: center;
-  background: radial-gradient(
-      color-mix(in srgb, currentColor 21%, transparent) 0.8px,
-      transparent 1px
-    )
-    0 0/10px 10px;
-  mask-image: linear-gradient(90deg, transparent, #000 10%, #000 94%, transparent);
-}
-.equipment-drawing small {
-  position: absolute;
-  bottom: 0;
-  right: 8%;
-  font-size: 0.64rem;
-  letter-spacing: 0.1em;
-}
-.chassis {
-  position: relative;
-  width: 72%;
-  height: 2.4rem;
-  transform: skewY(6deg);
-  border: 1px solid currentColor;
-  background: var(--surface);
-}
-.chassis::before,
-.chassis::after {
-  content: "";
-  position: absolute;
-  border: 1px solid currentColor;
-  background: color-mix(in srgb, var(--surface) 82%, var(--line));
-}
-.chassis::before {
-  left: -1px;
-  right: -1px;
-  bottom: 100%;
-  height: 1.7rem;
-  transform: skewX(-48deg);
-  transform-origin: left bottom;
-}
-.chassis::after {
-  left: 100%;
-  top: -1px;
-  bottom: -1px;
-  width: 1.9rem;
-  transform: skewY(-42deg);
-  transform-origin: left top;
-}
-.chassis-face {
-  display: grid;
-  grid-auto-flow: column;
-  grid-template-rows: repeat(2, 1fr);
-  height: 100%;
-  padding: 4px 7px;
-  gap: 2px;
-}
-.chassis-face i {
-  border: 1px solid currentColor;
-  box-shadow: inset 3px 0 currentColor;
-}
-[data-category="storage"] .chassis {
-  height: 3.1rem;
-}
-[data-category="storage"] .chassis-face {
-  grid-template-rows: 1fr;
-}
-[data-category="fc_switch"] .chassis {
-  height: 1.65rem;
-}
-[data-category="fc_switch"] .chassis-face {
-  grid-template-rows: 1fr;
-}
-[data-category="fc_switch"] .chassis-face i {
-  box-shadow: inset 0 -3px currentColor;
-}
-@media (max-width: 639px) {
-  .equipment-cover {
-    padding: 1.1rem 1rem 0;
+
+@keyframes equipment-led-glow {
+  0%,
+  100% {
+    opacity: 1;
   }
-  .equipment-cover > :first-child {
-    grid-column: span 12;
+  50% {
+    opacity: 0.4;
   }
-  .equipment-drawing {
-    display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .equipment-led-pulse {
+    animation: none;
   }
 }

@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/datatypes"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 	"infranexus/internal/domain"
 )
 
@@ -110,9 +111,96 @@ func (r *deviceLedgerRepository) Observation(ctx context.Context, id uuid.UUID) 
 	observation := rows[0].Snapshot.Data()
 	return &observation, nil
 }
+func (r *deviceLedgerRepository) Observations(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]domain.EquipmentObservation, error) {
+	out := make(map[uuid.UUID]domain.EquipmentObservation, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	var rows []struct {
+		DeviceID uuid.UUID
+		Snapshot datatypes.JSONType[domain.EquipmentObservation]
+	}
+	err := r.db.WithContext(ctx).Table("ast_equipment_observation").
+		Select("device_id, snapshot").
+		Where("device_id IN ?", ids).
+		Find(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		out[row.DeviceID] = row.Snapshot.Data()
+	}
+	return out, nil
+}
 func (r *deviceLedgerRepository) StoreObservation(ctx context.Context, id uuid.UUID, v domain.EquipmentObservation) (bool, error) {
 	result := r.db.WithContext(ctx).Exec(`INSERT INTO ast_equipment_observation(device_id,observed_at,snapshot) VALUES (?,?,?)
  ON CONFLICT(device_id) DO UPDATE SET observed_at=excluded.observed_at,snapshot=excluded.snapshot
  WHERE ast_equipment_observation.observed_at < excluded.observed_at`, id, v.ObservedAt, datatypes.NewJSONType(v))
 	return result.RowsAffected == 1, result.Error
+}
+func (r *deviceLedgerRepository) ListAlertHandlings(ctx context.Context, id uuid.UUID) ([]domain.EquipmentAlertHandling, error) {
+	var rows []domain.EquipmentAlertHandling
+	err := r.db.WithContext(ctx).
+		Where("device_id = ?", id).
+		Order("updated_at DESC, id DESC").
+		Find(&rows).Error
+	return rows, err
+}
+func (r *deviceLedgerRepository) ListAlertHandlingsByDevices(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID][]domain.EquipmentAlertHandling, error) {
+	out := make(map[uuid.UUID][]domain.EquipmentAlertHandling, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	var rows []domain.EquipmentAlertHandling
+	err := r.db.WithContext(ctx).
+		Where("device_id IN ?", ids).
+		Order("updated_at DESC, id DESC").
+		Find(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		out[row.DeviceID] = append(out[row.DeviceID], row)
+	}
+	return out, nil
+}
+func (r *deviceLedgerRepository) UpsertAlertHandling(ctx context.Context, rec domain.EquipmentAlertHandling) (*domain.EquipmentAlertHandling, error) {
+	if rec.ID == uuid.Nil {
+		rec.ID = uuid.New()
+	}
+	err := r.db.WithContext(ctx).Clauses(clause.OnConflict{
+		Columns: []clause.Column{{Name: "device_id"}, {Name: "fingerprint"}},
+		DoUpdates: clause.AssignmentColumns([]string{
+			"level", "subject", "message", "status", "note",
+			"work_order_id", "handled_by", "handled_by_name",
+			"handled_at", "updated_at", "history",
+		}),
+	}).Create(&rec).Error
+	if err != nil {
+		return nil, err
+	}
+	var saved domain.EquipmentAlertHandling
+	err = r.db.WithContext(ctx).
+		Where("device_id = ? AND fingerprint = ?", rec.DeviceID, rec.Fingerprint).
+		First(&saved).Error
+	if err != nil {
+		return nil, err
+	}
+	return &saved, nil
+}
+func (r *deviceLedgerRepository) ActorDisplayName(ctx context.Context, actorID uuid.UUID) (string, error) {
+	if actorID == uuid.Nil {
+		return "", nil
+	}
+	var rows []struct {
+		Name string
+	}
+	err := r.db.WithContext(ctx).Raw(
+		`SELECT coalesce(nullif(nickname, ''), username) AS name FROM users WHERE id = ?`,
+		actorID,
+	).Scan(&rows).Error
+	if err != nil || len(rows) == 0 {
+		return "", err
+	}
+	return rows[0].Name, nil
 }

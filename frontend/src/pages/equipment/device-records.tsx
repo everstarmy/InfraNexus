@@ -1,18 +1,33 @@
 import { useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
+import { ClipboardCheck, MapPin, ShieldCheck, ShoppingBag } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
 import { formatDateTime } from "@/lib/format"
+import { cn } from "@/lib/utils"
 import { warrantyLabel } from "@/lib/procurement"
 import { useAuth } from "@/stores/auth-context"
 import { DeviceMountHistory } from "@/pages/assets/device-mount-history"
 import { DeviceContracts } from "@/pages/assets/device-contracts"
+import { getWarrantyMeta } from "@/pages/assets/warranty"
 import { mountUnitRange } from "@/pages/work-orders/mount-planning"
 import { addresses, type Device } from "./equipment-data"
 
-function RecordGroup({ title, rows }: { title: string; rows: [string, ReactNode][] }) {
+function RecordGroup({
+  title,
+  icon: Icon,
+  rows,
+}: {
+  title: string
+  icon: typeof ShoppingBag
+  rows: [string, ReactNode][]
+}) {
   return (
-    <section className="rounded-xl border bg-card p-5">
-      <h2 className="mb-3 font-semibold">{title}</h2>
-      <dl className="divide-y">
+    <section className="h-full rounded-xl border bg-card p-5">
+      <h2 className="mb-3 flex items-center gap-2 font-semibold">
+        <Icon size={16} className="text-primary" />
+        {title}
+      </h2>
+      <dl className="divide-y text-sm">
         {rows.map(([label, value]) => (
           <div key={label} className="grid grid-cols-12 gap-2 py-3">
             <dt className="col-span-4 text-muted-foreground">{label}</dt>
@@ -30,7 +45,7 @@ function DocumentNumber({ number, path }: { number: string; path?: string }) {
       {number}
     </Link>
   ) : (
-    number || "未登记"
+    <span className={number ? "font-mono" : undefined}>{number || "未登记"}</span>
   )
 }
 
@@ -41,6 +56,7 @@ export function Procurement({ device: d }: { device: Device }) {
       <div className="col-span-12 md:col-span-6">
         <RecordGroup
           title="采购来源"
+          icon={ShoppingBag}
           rows={[
             [
               "采购订单",
@@ -62,6 +78,7 @@ export function Procurement({ device: d }: { device: Device }) {
       <div className="col-span-12 md:col-span-6">
         <RecordGroup
           title="入库验收"
+          icon={ClipboardCheck}
           rows={[
             [
               "验收单",
@@ -83,11 +100,14 @@ export function Procurement({ device: d }: { device: Device }) {
 export function Coverage({ device: d }: { device: Device }) {
   const { can } = useAuth()
   const [historyOpen, setHistoryOpen] = useState(false)
+  const warrantyMeta = getWarrantyMeta(d.warranty)
+
   return (
     <div className="grid grid-cols-12 gap-4">
       <div className="col-span-12 md:col-span-6">
         <RecordGroup
           title="设备位置"
+          icon={MapPin}
           rows={[
             ["位置路径", d.location_path || d.location?.path],
             [
@@ -103,9 +123,21 @@ export function Coverage({ device: d }: { device: Device }) {
       <div className="col-span-12 md:col-span-6">
         <RecordGroup
           title="当前维保"
+          icon={ShieldCheck}
           rows={[
             ["当前合同", d.contracts?.find((c) => c.current)?.number || d.warranty?.contract_no],
-            ["维保条款", warrantyLabel(d.warranty)],
+            [
+              "维保条款",
+              <div className="flex flex-wrap items-center gap-2">
+                <span>{warrantyLabel(d.warranty)}</span>
+                <Badge
+                  variant={warrantyMeta.variant}
+                  className={cn("h-4.5 px-1.5 text-[10px] font-normal", warrantyMeta.className)}
+                >
+                  {warrantyMeta.label}
+                </Badge>
+              </div>,
+            ],
           ]}
         />
       </div>

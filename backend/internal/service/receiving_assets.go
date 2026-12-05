@@ -64,9 +64,10 @@ func partDetails(ctx context.Context, r domain.ReceivingRepositories, p domain.A
 }
 
 type deviceLedgerRow struct {
-	Equipment *equipmentInventory     `json:"equipment,omitempty"`
-	Contracts []domain.DeviceContract `json:"contracts,omitempty"`
-	Renewal   *domain.RenewalProgress `json:"renewal,omitempty"`
+	Equipment          *equipmentInventory        `json:"equipment,omitempty"`
+	ObservationSummary *domain.ObservationSummary `json:"observation_summary,omitempty"`
+	Contracts          []domain.DeviceContract    `json:"contracts,omitempty"`
+	Renewal            *domain.RenewalProgress    `json:"renewal,omitempty"`
 	domain.AssetDevice
 	domain.DeviceLedgerInfo
 	PurchasePriceCents *int64 `json:"purchase_price_cents,omitempty"`
@@ -199,11 +200,29 @@ func (s *receivingService) asset(ctx context.Context, r domain.ReceivingReposito
 				return nil, err
 			}
 		}
+		var observations map[uuid.UUID]domain.EquipmentObservation
+		var handlings map[uuid.UUID][]domain.EquipmentAlertHandling
+		if c.Query["category"] != "" && len(ids) > 0 {
+			observations, err = r.DeviceLedger.Observations(ctx, ids)
+			if err != nil {
+				return nil, err
+			}
+			handlings, err = r.DeviceLedger.ListAlertHandlingsByDevices(ctx, ids)
+			if err != nil {
+				return nil, err
+			}
+		}
 		out := domain.AssetRows[deviceLedgerRow]{Items: make([]deviceLedgerRow, 0, len(ids)), Total: page.Total, Page: page.Page, PageSize: page.PageSize}
 		for _, d := range page.Items {
 			row := deviceLedgerRow{Contracts: contracts[d.ID], Renewal: progress[d.ID], AssetDevice: d, DeviceLedgerInfo: info[d.ID]}
 			if c.Query["category"] != "" {
 				row.Equipment = equipmentConfiguration(info[d.ID])
+				var obsPtr *domain.EquipmentObservation
+				if obs, ok := observations[d.ID]; ok {
+					obsCopy := obs
+					obsPtr = &obsCopy
+				}
+				row.ObservationSummary = buildObservationSummary(obsPtr, handlings[d.ID])
 			}
 			if c.CanReadCost {
 				row.PurchasePriceCents = d.AcquisitionCents
@@ -309,6 +328,9 @@ func (s *receivingService) asset(ctx context.Context, r domain.ReceivingReposito
 	if op == "devices.observe" {
 		return storeEquipmentObservation(ctx, r, c)
 	}
+	if op == "devices.alerts.handle" {
+		return handleEquipmentAlert(ctx, r, c)
+	}
 	if raw := c.Query["expected_configuration_version"]; raw != "" {
 		v, e := strconv.ParseInt(raw, 10, 64)
 		if e != nil {
@@ -336,6 +358,11 @@ func (s *receivingService) asset(ctx context.Context, r domain.ReceivingReposito
 		if err != nil {
 			return nil, err
 		}
+		handlings, err := r.DeviceLedger.ListAlertHandlings(ctx, d.ID)
+		if err != nil {
+			return nil, err
+		}
+		enrichedObs, alertHistory := enrichObservation(observation, handlings)
 		var loc *domain.AssetLocation
 		if d.CurrentCustodyLocationID != nil {
 			loc, e = assetLocationView(ctx, r, *d.CurrentCustodyLocationID)
@@ -343,13 +370,14 @@ func (s *receivingService) asset(ctx context.Context, r domain.ReceivingReposito
 		return struct {
 			domain.AssetDevice
 			domain.DeviceLedgerInfo
-			Observation *domain.EquipmentObservation `json:"observation,omitempty"`
-			Equipment   *equipmentInventory          `json:"equipment,omitempty"`
-			Monitoring  *equipmentMonitoring         `json:"monitoring,omitempty"`
-			Contracts   []domain.DeviceContract      `json:"contracts"`
-			Location    *domain.AssetLocation        `json:"location"`
-			BaselineID  uuid.UUID                    `json:"baseline_id"`
-		}{*d, info[d.ID], observation, equipmentConfiguration(info[d.ID]), monitoringPlan(info[d.ID].Category), contracts, loc, base.ID}, e
+			Observation  *domain.EquipmentObservation   `json:"observation,omitempty"`
+			AlertHistory []domain.EquipmentAlertHandling `json:"alert_history,omitempty"`
+			Equipment    *equipmentInventory            `json:"equipment,omitempty"`
+			Monitoring   *equipmentMonitoring           `json:"monitoring,omitempty"`
+			Contracts    []domain.DeviceContract        `json:"contracts"`
+			Location     *domain.AssetLocation          `json:"location"`
+			BaselineID   uuid.UUID                      `json:"baseline_id"`
+		}{*d, info[d.ID], enrichedObs, alertHistory, equipmentConfiguration(info[d.ID]), monitoringWithObservation(info[d.ID].Category, enrichedObs), contracts, loc, base.ID}, e
 	case "devices.history":
 		q, e := assetPage(c)
 		if e != nil {

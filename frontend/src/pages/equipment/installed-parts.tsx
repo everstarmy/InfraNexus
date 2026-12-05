@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { Link } from "react-router-dom"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { DataTable, type ColumnDef } from "@/components/data-table"
 import {
@@ -9,9 +10,12 @@ import {
 import { queryKeys } from "@/lib/query-keys"
 import { formatDateTime } from "@/lib/format"
 import { assetsService, type CurrentConfigurationItemDTO } from "@/services/assets"
+import { useAuth } from "@/stores/auth-context"
 import type { Device } from "./equipment-data"
 
 export function InstalledParts({ device }: { device: Device }) {
+  const { can } = useAuth()
+  const canReadComponents = can("assets:components:read")
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 10 })
   const client = useQueryClient()
   const params = {
@@ -30,30 +34,65 @@ export function InstalledParts({ device }: { device: Device }) {
       header: "组件 / 型号",
       cell: ({ row }) => {
         const model = models.get(row.original.part.part_model_revision_id)
+        const tokens = model ? getSpecHighlightTokens(model.spec) : []
         return (
-          <div>
-            <strong>{model?.name || "型号未登记"}</strong>
-            {model && (
-              <div className="whitespace-normal text-xs">
-                {getSpecHighlightTokens(model.spec).join(" · ")}
+          <div className="space-y-0.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <strong>{model?.name || "型号未登记"}</strong>
+              {model && (
+                <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                  {labelComponentKind(model.kind)}
+                </span>
+              )}
+            </div>
+            {tokens.length > 0 && (
+              <div className="whitespace-normal text-xs text-muted-foreground">
+                {tokens.join(" · ")}
               </div>
-            )}
-            {model && (
-              <div className="text-xs text-muted-foreground">{labelComponentKind(model.kind)}</div>
             )}
           </div>
         )
       },
     },
-    { id: "slot", header: "当前槽位", cell: ({ row }) => row.original.slot_key || "未登记" },
+    {
+      id: "slot",
+      header: "当前槽位",
+      cell: ({ row }) =>
+        row.original.slot_key ? (
+          <span className="rounded border bg-muted/40 px-1.5 py-0.5 font-mono text-xs">
+            {row.original.slot_key}
+          </span>
+        ) : (
+          <span className="text-muted-foreground">未登记</span>
+        ),
+    },
     {
       id: "serial",
       header: "组件序列号",
-      cell: ({ row }) => (
-        <span className="font-mono">{row.original.part.serial_number || "待补录"}</span>
-      ),
+      cell: ({ row }) =>
+        row.original.part.serial_number ? (
+          <span className="font-mono">{row.original.part.serial_number}</span>
+        ) : (
+          <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">
+            待补录
+          </span>
+        ),
     },
-    { id: "code", header: "组件编码", cell: ({ row }) => row.original.part.internal_code },
+    {
+      id: "code",
+      header: "组件编码",
+      cell: ({ row }) =>
+        canReadComponents ? (
+          <Link
+            to={`/assets/components/${row.original.part.id}`}
+            className="font-mono text-primary hover:underline"
+          >
+            {row.original.part.internal_code}
+          </Link>
+        ) : (
+          <span className="font-mono">{row.original.part.internal_code}</span>
+        ),
+    },
     {
       id: "state",
       header: "组件状态",

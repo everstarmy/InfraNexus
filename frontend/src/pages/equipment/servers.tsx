@@ -1,13 +1,5 @@
 import { Server } from "lucide-react"
-import {
-  addresses,
-  capacity,
-  components,
-  equipmentColumn,
-  equipmentValue,
-  quantity,
-  type EquipmentProfile,
-} from "./equipment-data"
+import { capacity, components, quantity, type EquipmentProfile } from "./equipment-data"
 import { EquipmentWorkspace } from "./workspace"
 
 const profile: EquipmentProfile = {
@@ -16,19 +8,6 @@ const profile: EquipmentProfile = {
   category: "server",
   path: "/assets/servers",
   icon: Server,
-  columns: [
-    equipmentColumn("cpu_cores", "物理核心", (d) => equipmentValue(d, "cpu_cores")),
-    equipmentColumn(
-      "cpu",
-      "处理器",
-      (d) =>
-        components(d, "cpu")
-          .map((g) => g.name + " × " + g.quantity)
-          .join(" / ") || "未登记",
-    ),
-    equipmentColumn("ram", "装机内存", (d) => capacity(components(d, "memory"))),
-    equipmentColumn("bmc", "管理地址", addresses),
-  ],
   metrics: (d) => [
     ["处理器数量", quantity(components(d, "cpu"))],
     ["装机内存", capacity(components(d, "memory"))],
@@ -40,6 +19,7 @@ const profile: EquipmentProfile = {
     ["磁盘与网络适配器", components(d, "disk", "controller", "nic", "hba")],
   ],
 }
+
 export default function Servers() {
   return <EquipmentWorkspace profile={profile} />
 }

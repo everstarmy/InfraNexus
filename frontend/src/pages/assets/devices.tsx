@@ -5,6 +5,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { endOfDay, format, isValid, parseISO, startOfDay } from "date-fns"
 import {
   Activity,
+  Bell,
   Building2,
   CalendarDays,
   ClipboardList,
@@ -57,6 +58,7 @@ import { formatYuan, hasProcurementRole } from "@/lib/procurement"
 import { queryKeys } from "@/lib/query-keys"
 import { cn } from "@/lib/utils"
 import { deviceAssetViews } from "@/routing/device-asset-views"
+import { healthMeta } from "@/pages/equipment/equipment-data"
 import { assetsService, type AssetDeviceDTO } from "@/services/assets"
 import { mountOrderLimit, workOrderKinds } from "@/services/work-orders"
 import { useAuth } from "@/stores/auth-context"
@@ -362,22 +364,30 @@ export default function DeviceAssetsPage() {
   const { can, user } = useAuth()
   const isMobile = useIsMobile()
   const listPath = pathname.replace(/\/$/, "")
-  const equipmentPath = listPath.replace(/\/operations$/, "")
-  const isOperations = equipmentPath !== listPath
-  const view = deviceAssetViews[equipmentPath] ?? deviceAssetViews["/assets/devices"]
+  const view = deviceAssetViews[listPath] ?? deviceAssetViews["/assets/devices"]
   const isCategoryView = Boolean(view.category)
   const isServer = view.category === "server"
   const pinColumns = !isCategoryView || !isMobile
   const columnLabels = isServer ? SERVER_COLUMN_LABELS : DEVICE_COLUMN_LABELS
   const DeviceIcon = view.category ? view.icon : Server
 
+  const deviceDetailTarget = useCallback(
+    (device: AssetDeviceDTO) =>
+      isCategoryView
+        ? { to: `${listPath}/${device.id}${locationSearch}`, state: undefined }
+        : {
+            to: `/assets/devices/${device.id}`,
+            state: { deviceAssetList: listPath + locationSearch },
+          },
+    [isCategoryView, listPath, locationSearch],
+  )
+
   const openDevice = useCallback(
     (device: AssetDeviceDTO) => {
-      navigate(`/assets/devices/${device.id}`, {
-        state: { deviceAssetList: listPath + locationSearch },
-      })
+      const target = deviceDetailTarget(device)
+      navigate(target.to, target.state ? { state: target.state } : undefined)
     },
-    [listPath, locationSearch, navigate],
+    [deviceDetailTarget, navigate],
   )
 
   const showCost =
@@ -667,18 +677,19 @@ export default function DeviceAssetsPage() {
         },
         cell: ({ row }) => {
           const d = row.original
+          const target = deviceDetailTarget(d)
           return (
             <div className="min-w-0 space-y-1">
               <div className="flex min-w-0 items-center gap-1.5">
                 <DeviceIcon aria-hidden className="size-3.5 shrink-0 text-primary/75" />
-                <button
-                  type="button"
+                <Link
                   title={d.asset_code}
+                  to={target.to}
+                  state={target.state}
                   className="block min-w-0 truncate text-left font-mono text-xs font-semibold text-primary hover:underline"
-                  onClick={() => openDevice(d)}
                 >
                   {d.asset_code}
-                </button>
+                </Link>
               </div>
               <div
                 title={d.serial_number ? `SN: ${d.serial_number}` : undefined}
@@ -798,20 +809,44 @@ export default function DeviceAssetsPage() {
               `${lifecycleLabel(d.lifecycle_state)} · ${d.location_path || "位置未登记"}`,
           },
         },
-        cell: ({ row: { original: d } }) => (
-          <div className="min-w-0 space-y-1">
-            <DeviceLifecycleBadge state={d.lifecycle_state} />
-            <div
-              className="flex items-center gap-1 truncate text-xs text-muted-foreground"
-              title={d.location_path || undefined}
-            >
-              <MapPin aria-hidden className="size-3 shrink-0 text-muted-foreground/70" />
-              <span className={cn("truncate", !d.location_path && "italic")}>
-                {d.location_path || "位置未登记"}
-              </span>
+        cell: ({ row: { original: d } }) => {
+          const obs = isCategoryView ? d.observation_summary : undefined
+          const obsMeta = obs ? healthMeta[obs.health] : undefined
+          return (
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <DeviceLifecycleBadge state={d.lifecycle_state} />
+                {obs && obsMeta && (
+                  <span
+                    className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"
+                    title={`运行状态：${obsMeta.label}`}
+                  >
+                    <span aria-hidden className={cn("size-1.5 rounded-full", obsMeta.dotClass)} />
+                    <span>{obsMeta.label}</span>
+                  </span>
+                )}
+                {obs && obs.unhandled_alert_count > 0 && (
+                  <Link
+                    to={`${listPath}/${d.id}${locationSearch}#alerts`}
+                    className="inline-flex items-center gap-0.5 rounded-full border border-destructive/30 bg-destructive/10 px-1.5 py-0.5 text-[10px] font-medium text-destructive hover:bg-destructive/15"
+                  >
+                    <Bell aria-hidden className="size-2.5" />
+                    <span>{obs.unhandled_alert_count}</span>
+                  </Link>
+                )}
+              </div>
+              <div
+                className="flex items-center gap-1 truncate text-xs text-muted-foreground"
+                title={d.location_path || undefined}
+              >
+                <MapPin aria-hidden className="size-3 shrink-0 text-muted-foreground/70" />
+                <span className={cn("truncate", !d.location_path && "italic")}>
+                  {d.location_path || "位置未登记"}
+                </span>
+              </div>
             </div>
-          </div>
-        ),
+          )
+        },
       },
       {
         id: "warranty",
@@ -948,6 +983,19 @@ export default function DeviceAssetsPage() {
               icon: <Eye />,
               onSelect: () => openDevice(item),
             },
+            ...(isCategoryView
+              ? [
+                  {
+                    key: "archive",
+                    label: "查看资产档案",
+                    icon: <FileCheck2 />,
+                    onSelect: () =>
+                      navigate(`/assets/devices/${item.id}`, {
+                        state: { deviceAssetList: listPath + locationSearch },
+                      }),
+                  },
+                ]
+              : []),
             {
               key: "history",
               label: "操作历史",
@@ -988,6 +1036,7 @@ export default function DeviceAssetsPage() {
       canSelect,
       canReadReceipt,
       DeviceIcon,
+      deviceDetailTarget,
       isCategoryView,
       isServer,
       listPath,
@@ -1001,8 +1050,7 @@ export default function DeviceAssetsPage() {
   return (
     <div className="table-workspace flex min-w-0 flex-col gap-2">
       <PageHeader
-        title={isOperations ? view.title + "批量操作" : view.category ? view.title + "资产台账" : "设备资产台账"}
-        actions={isOperations && <Link className="text-sm text-primary hover:underline" to={equipmentPath + locationSearch}>返回{view.title}专项页</Link>}
+        title={view.category ? view.title + "资产台账" : "设备资产台账"}
         description={view.description}
         icon={view.icon}
       />

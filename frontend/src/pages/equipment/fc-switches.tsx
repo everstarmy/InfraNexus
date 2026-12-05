@@ -1,18 +1,11 @@
 import { Waypoints } from "lucide-react"
-import {
-  addresses,
-  components,
-  equipmentColumn,
-  equipmentValue,
-  quantity,
-  type Device,
-  type EquipmentProfile,
-} from "./equipment-data"
+import { components, type Device, type EquipmentProfile } from "./equipment-data"
 import { EquipmentWorkspace } from "./workspace"
 
 function optics(d: Device) {
   return components(d, "optical_module")
 }
+
 function opticSpec(d: Device, field: "speed_mbps" | "connector" | "protocol") {
   const values = optics(d)
     .map((g) => g.spec[field])
@@ -22,19 +15,13 @@ function opticSpec(d: Device, field: "speed_mbps" | "connector" | "protocol") {
     "未登记"
   )
 }
+
 const profile: EquipmentProfile = {
   title: "光纤交换机",
   description: "按交换机核对在位光模块、接口规格与管理入口。",
   category: "fc_switch",
   path: "/assets/fc-switches",
   icon: Waypoints,
-  columns: [
-    equipmentColumn("power_supplies", "在位电源", (d) => equipmentValue(d, "power_supplies")),
-    equipmentColumn("optics", "在位光模块", (d) => quantity(optics(d))),
-    equipmentColumn("speed", "模块标称速率", (d) => opticSpec(d, "speed_mbps")),
-    equipmentColumn("connector", "光接口类型", (d) => opticSpec(d, "connector")),
-    equipmentColumn("mgmt", "管理地址", addresses),
-  ],
   metrics: (d) => [
     ["模块标称速率", opticSpec(d, "speed_mbps")],
     ["光接口类型", opticSpec(d, "connector")],
@@ -45,6 +32,7 @@ const profile: EquipmentProfile = {
     ["电源与散热", components(d, "power_supply", "fan")],
   ],
 }
+
 export default function FCSwitches() {
   return <EquipmentWorkspace profile={profile} />
 }

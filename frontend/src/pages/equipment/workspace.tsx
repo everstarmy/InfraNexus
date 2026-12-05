@@ -1,216 +1,143 @@
-import { OperationsSummary, LogicalConfiguration } from "./observation"
 import { useQuery } from "@tanstack/react-query"
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom"
-import { Coverage, Procurement } from "./device-records"
-import { EquipmentHeader } from "./equipment-header"
-import { DataTable, type ColumnDef } from "@/components/data-table"
-import { AssetStatusBadge } from "@/components/receiving/receiving-meta"
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
+import { Bell, GitCompareArrows } from "lucide-react"
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom"
 import { Button } from "@/components/ui/button"
-import { assetsService } from "@/services/assets"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { queryKeys } from "@/lib/query-keys"
-import { useDebouncedValue } from "@/hooks/use-debounced-value"
-import { equipmentColumn, type EquipmentProfile, type Device } from "./equipment-data"
-import { InventorySummary, MonitoringPanel } from "./operating-profile"
-function Inventory({ profile }: { profile: EquipmentProfile }) {
-  const [params, setParams] = useSearchParams()
-  const search = params.get("search") ?? ""
-  const delayedSearch = useDebouncedValue(search, 250)
-  const page = Math.max(1, Number.parseInt(params.get("page") ?? "", 10) || 1)
-  const pageSize = Math.min(
-    100,
-    Math.max(1, Number.parseInt(params.get("page_size") ?? "", 10) || 20),
-  )
-  const filters = Object.fromEntries(
-    [...params].filter(([key]) =>
-      [
-        "lifecycle_state",
-        "device_model_id",
-        "warehouse_id",
-        "manufacturer_id",
-        "supplier_id",
-        "receipt_number",
-        "created_from",
-        "created_to",
-        "room_id",
-        "rack_id",
-        "management_ip",
-        "purchase_batch_id",
-        "warranty_state",
-        "warranty_months",
-        "warranty_end_from",
-        "warranty_end_to",
-        "cpu_model_id",
-        "memory_model_id",
-        "disk_model_id",
-        "nic_model_id",
-        "hba_model_id",
-        "controller_model_id",
-        "warranty_contract_no",
-      ].includes(key),
-    ),
-  )
-  const request = {
-    ...filters,
-    category: profile.category,
-    search: delayedSearch || undefined,
-    page,
-    page_size: pageSize,
-  }
-  const query = useQuery({
-    queryKey: queryKeys.assetDevices(request),
-    queryFn: ({ signal }) => assetsService.listDevices(request, signal),
-  })
-  function change(values: Record<string, string>) {
-    setParams(
-      (previous) => {
-        const next = new URLSearchParams(previous)
-        for (const [key, value] of Object.entries(values)) {
-          if (value) next.set(key, value)
-          else next.delete(key)
-        }
-        return next
-      },
-      { replace: true },
-    )
-  }
-  const suffix = params.size ? "?" + params : ""
-  const columns: ColumnDef<Device>[] = [
-    equipmentColumn("identity", "设备 / 型号", (d) => (
-      <Link className="text-primary hover:underline" to={profile.path + "/" + d.id + suffix}>
-        {d.model_name || d.asset_code}
-        <span className="block text-xs text-muted-foreground">
-          {d.serial_number} · {d.asset_code}
-        </span>
-      </Link>
-    )),
-    ...profile.columns,
-    equipmentColumn("location", "当前位置", (d) => d.location_path || "未登记"),
-    equipmentColumn("state", "生命周期", (d) => <AssetStatusBadge state={d.lifecycle_state} />),
-  ]
-  return (
-    <div className="space-y-4">
-      <EquipmentHeader profile={profile} search={suffix} />
-      <div className="flex flex-wrap gap-2" aria-label="生命周期筛选">
-        {[
-          ["", "全部"],
-          ["in_service", "在役"],
-          ["in_stock", "在库"],
-        ].map(([state, label]) => (
-          <Button
-            key={state}
-            size="sm"
-            aria-pressed={(params.get("lifecycle_state") || "") === state}
-            variant={(params.get("lifecycle_state") || "") === state ? "default" : "outline"}
-            onClick={() => change({ lifecycle_state: state, page: "" })}
-          >
-            {label}
-          </Button>
-        ))}
-      </div>
-      <DataTable
-        columns={columns}
-        data={query.data?.data.items ?? []}
-        getRowId={(d) => d.id}
-        toolbarTitle={profile.title + "清单"}
-        loading={query.isLoading}
-        error={query.error}
-        onRetry={() => query.refetch()}
-        onRefresh={() => query.refetch()}
-        serverFiltering
-        externalSearch={{ value: search, onChange: (value) => change({ search: value, page: "" }) }}
-        searchPlaceholder="搜索资产编码或序列号"
-        serverPagination={{
-          pageIndex: page - 1,
-          pageSize,
-          total: query.data?.data.total ?? 0,
-          onChange: (next) =>
-            change({ page: String(next.pageIndex + 1), page_size: String(next.pageSize) }),
-        }}
-      />
-    </div>
-  )
-}
+import { assetsService } from "@/services/assets"
+import { AlertsWorkspace, OperationsSummary } from "./alerts-panel"
+import { Coverage, Procurement } from "./device-records"
+import { computeAlertStats, type EquipmentProfile } from "./equipment-data"
+import { EquipmentHeader } from "./equipment-header"
+import { HardwareChanges } from "./hardware-changes"
+import { InventorySummary } from "./hardware-overview"
+import { LogicalConfiguration } from "./logical-configuration"
+import { MonitoringPanel } from "./monitoring-panel"
 
 function Detail({ profile, id }: { profile: EquipmentProfile; id: string }) {
   const { search, hash } = useLocation()
   const navigate = useNavigate()
   const selected = hash.slice(1)
   const supportsLogical = profile.category !== "server"
-  const tab = [
-    supportsLogical ? "logical" : "configuration",
+  const allowedTabs = [
+    "configuration",
+    "changes",
+    ...(supportsLogical ? ["logical"] : []),
+    "alerts",
+    "monitoring",
     "procurement",
     "coverage",
-    "monitoring",
-  ].includes(selected)
-    ? selected
-    : "configuration"
+  ]
+  const tab = allowedTabs.includes(selected) ? selected : "configuration"
   const query = useQuery({
     queryKey: queryKeys.assetDevice(id),
-    refetchInterval: tab === "configuration" || tab === "logical" ? 60_000 : false,
+    refetchInterval: ["configuration", "logical", "alerts", "monitoring"].includes(tab)
+      ? 60_000
+      : false,
     queryFn: ({ signal }) => assetsService.getDevice(id, signal),
   })
   const d = query.data?.data
+  const alertStats = d ? computeAlertStats(d) : null
+
+  function goTab(value: string) {
+    navigate({ search, hash: value === "configuration" ? "" : value }, { replace: true })
+  }
+
   return (
-    <div className="space-y-4">
-      <Link className="text-sm text-primary hover:underline" to={profile.path + search}>
-        返回{profile.title}
-      </Link>
+    <div className="w-full min-w-0 space-y-4">
       {query.isError ? (
-        <div role="alert">
-          设备读取失败{" "}
-          <Button variant="outline" onClick={() => query.refetch()}>
-            重试
-          </Button>
+        <div className="space-y-3">
+          <Link className="inline-block text-sm text-primary hover:underline" to={profile.path + search}>
+            返回{profile.title}
+          </Link>
+          <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm">
+            设备读取失败{" "}
+            <Button variant="outline" size="sm" onClick={() => query.refetch()}>
+              重试
+            </Button>
+          </div>
         </div>
       ) : !d ? (
-        <p>正在读取设备…</p>
+        <div className="space-y-3">
+          <Link className="inline-block text-sm text-primary hover:underline" to={profile.path + search}>
+            返回{profile.title}
+          </Link>
+          <p className="text-sm text-muted-foreground">正在读取设备…</p>
+        </div>
       ) : d.category !== profile.category ? (
-        <p>该设备不属于{profile.title}。</p>
+        <div className="space-y-3">
+          <Link className="inline-block text-sm text-primary hover:underline" to={profile.path + search}>
+            返回{profile.title}
+          </Link>
+          <p className="text-sm">该设备不属于{profile.title}。</p>
+        </div>
       ) : (
         <>
           <EquipmentHeader profile={profile} device={d} search={search} />
-          <Tabs
-            value={tab}
-            onValueChange={(value) =>
-              navigate(
-                { search, hash: value === "configuration" ? "" : String(value) },
-                { replace: true },
-              )
-            }
-          >
+          <Tabs value={tab} onValueChange={(value) => goTab(String(value))} className="w-full min-w-0">
             <TabsList
               variant="line"
               className="mb-3 max-w-full flex-wrap gap-0 border-b group-data-horizontal/tabs:h-auto sm:gap-3"
               aria-label="设备详情分区"
             >
-              <TabsTrigger value="configuration">运行概览</TabsTrigger>
+              <TabsTrigger value="configuration">硬件概览</TabsTrigger>
+              <TabsTrigger value="changes">
+                <GitCompareArrows className="size-3.5" />
+                硬件变动
+                {d.configuration_version > 1 && (
+                  <span className="ml-0.5 rounded bg-muted px-1.5 py-0.5 font-mono text-[10px]">
+                    v{d.configuration_version}
+                  </span>
+                )}
+              </TabsTrigger>
               {supportsLogical && <TabsTrigger value="logical">逻辑配置</TabsTrigger>}
+              <TabsTrigger value="alerts">
+                <Bell className="size-3.5" />
+                告警处理
+                {alertStats && alertStats.unhandledCount > 0 && (
+                  <span className="ml-0.5 rounded-full bg-destructive px-1.5 py-0.5 font-mono text-[10px] text-white">
+                    {alertStats.unhandledCount}
+                  </span>
+                )}
+              </TabsTrigger>
+              <TabsTrigger value="monitoring">运行监控</TabsTrigger>
               <TabsTrigger value="procurement">采购与验收</TabsTrigger>
               <TabsTrigger value="coverage">位置与维保</TabsTrigger>
-              <TabsTrigger value="monitoring">运行监控</TabsTrigger>
             </TabsList>
-            <TabsContent value="configuration" className="space-y-4">
-              <OperationsSummary device={d} />
+
+            <TabsContent value="configuration" className="min-w-0 space-y-4">
+              <OperationsSummary device={d} onOpenAlerts={() => goTab("alerts")} />
               <InventorySummary device={d} profile={profile} />
             </TabsContent>
+
+            <TabsContent value="changes" className="min-w-0">
+              {tab === "changes" && <HardwareChanges device={d} />}
+            </TabsContent>
+
             {supportsLogical && (
-              <TabsContent value="logical">
+              <TabsContent value="logical" className="min-w-0">
                 <LogicalConfiguration device={d} />
               </TabsContent>
             )}
-            <TabsContent value="procurement">
+
+            <TabsContent value="alerts" className="min-w-0">
+              <AlertsWorkspace device={d} />
+            </TabsContent>
+
+            <TabsContent value="monitoring" className="min-w-0">
+              {d.monitoring ? (
+                <MonitoringPanel plan={d.monitoring} device={d} />
+              ) : (
+                <p className="text-sm text-muted-foreground">当前接口尚未提供该设备的监控定义。</p>
+              )}
+            </TabsContent>
+
+            <TabsContent value="procurement" className="min-w-0">
               <Procurement device={d} />
             </TabsContent>
-            <TabsContent value="coverage">
+
+            <TabsContent value="coverage" className="min-w-0">
               <Coverage device={d} />
-            </TabsContent>
-            <TabsContent value="monitoring">
-              {d.monitoring ? (
-                <MonitoringPanel plan={d.monitoring} />
-              ) : (
-                <p>当前接口尚未提供该设备的监控定义。</p>
-              )}
             </TabsContent>
           </Tabs>
         </>
@@ -221,5 +148,15 @@ function Detail({ profile, id }: { profile: EquipmentProfile; id: string }) {
 
 export function EquipmentWorkspace({ profile }: { profile: EquipmentProfile }) {
   const { id } = useParams()
-  return id ? <Detail id={id} profile={profile} /> : <Inventory profile={profile} />
+  if (!id) {
+    return (
+      <div className="space-y-2 p-4 text-sm">
+        <p className="text-muted-foreground">请选择具体设备实例查看详情。</p>
+        <Link className="text-primary hover:underline" to={profile.path}>
+          前往{profile.title}列表
+        </Link>
+      </div>
+    )
+  }
+  return <Detail id={id} profile={profile} />
 }

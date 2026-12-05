@@ -97,6 +97,7 @@ def selected(name, fields, required):
 
 def request(op):
     if op == "asset.devices.observe": return ref("EquipmentObservation")
+    if op == "asset.devices.alerts.handle": return ref("equipmentAlertHandleInput")
     if op=='asset.device-contracts.link': return obj({'category':{'type':'string','enum':['purchase','maintenance']},'device_ids':{'type':'array','items':uuid,'minItems':1,'maxItems':64}},['category','device_ids'])
     if op=='quick.scans.batch': return ref('quickBatchScan')
     if op=='quick.scan': return ref('quickScan')
@@ -223,7 +224,8 @@ def result(op):
         return page(ref('receiptView')) if op.endswith('.list') else ref('receiptView') if op.endswith('.get') else ref('Receipt')
     if op == 'asset.devices.list': return page(ref('deviceLedgerRow'))
     if op == 'asset.devices.observe': return ref('observationReceipt')
-    if op == 'asset.devices.get': return {'allOf':[ref('AssetDevice'),ref('DeviceLedgerInfo'),obj({'observation':ref('EquipmentObservation'),'equipment':ref('equipmentInventory'),'monitoring':ref('equipmentMonitoring'),'location':ref('AssetLocation'),'baseline_id':uuid,'contracts':{'type':'array','items':ref('DeviceContract')}})]}
+    if op == 'asset.devices.alerts.handle': return ref('EquipmentAlertHandling')
+    if op == 'asset.devices.get': return {'allOf':[ref('AssetDevice'),ref('DeviceLedgerInfo'),obj({'observation':ref('EquipmentObservation'),'alert_history':{'type':'array','items':ref('EquipmentAlertHandling')},'equipment':ref('equipmentInventory'),'monitoring':ref('equipmentMonitoring'),'location':ref('AssetLocation'),'baseline_id':uuid,'contracts':{'type':'array','items':ref('DeviceContract')}})]}
     if op == 'asset.devices.original.get': return {'allOf':[ref('ReceiptBaseline'),obj({'hardware':{'type':'array','items':ref('HardwareGroup')},'component_count':{'type':'integer'},'photos':{'type':'array','items':ref('AssetAttachment')}})]}
     if op == 'asset.devices.original.items.list': return page({'allOf':[ref('ReceiptBaselineItem'),obj({'current_identity':ref('AssetPart')})]})
     if op == 'asset.devices.current.get': return obj({'configuration_version':version,'component_count':{'type':'integer'},'unknown_slot_count':{'type':'integer'},'confirmed_at':{'type':'string','format':'date-time'}})

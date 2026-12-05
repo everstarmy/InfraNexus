@@ -400,11 +400,61 @@ type DeviceFilterQuery struct {
 	RoomID *uuid.UUID
 }
 
-type EquipmentAlert struct {
-	Level   string `json:"level"`
-	Subject string `json:"subject"`
-	Message string `json:"message"`
+type EquipmentAlertHistoryEntry struct {
+	Status      string     `json:"status"`
+	Note        string     `json:"note,omitempty"`
+	WorkOrderID *uuid.UUID `json:"work_order_id,omitempty"`
+	ActorID     uuid.UUID  `json:"actor_id"`
+	ActorName   string     `json:"actor_name"`
+	At          time.Time  `json:"at"`
 }
+
+type EquipmentAlertHandling struct {
+	ID            uuid.UUID                                     `gorm:"type:uuid;primaryKey" json:"id"`
+	DeviceID      uuid.UUID                                     `gorm:"type:uuid;not null" json:"device_id"`
+	Fingerprint   string                                        `gorm:"size:64;not null" json:"fingerprint"`
+	Level         string                                        `gorm:"size:16;not null" json:"level"`
+	Subject       string                                        `gorm:"size:256;not null;default:''" json:"subject"`
+	Message       string                                        `gorm:"size:1024;not null;default:''" json:"message"`
+	Status        string                                        `gorm:"size:24;not null" json:"status"`
+	Note          string                                        `gorm:"size:1024;not null;default:''" json:"note"`
+	WorkOrderID   *uuid.UUID                                    `gorm:"type:uuid" json:"work_order_id,omitempty"`
+	HandledBy     uuid.UUID                                     `gorm:"type:uuid;not null" json:"handled_by"`
+	HandledByName string                                        `gorm:"size:128;not null;default:''" json:"handled_by_name"`
+	HandledAt     time.Time                                     `gorm:"not null" json:"handled_at"`
+	UpdatedAt     time.Time                                     `gorm:"not null" json:"updated_at"`
+	History       datatypes.JSONSlice[EquipmentAlertHistoryEntry] `gorm:"type:jsonb;not null" json:"history"`
+}
+
+func (EquipmentAlertHandling) TableName() string { return "ast_equipment_alert_handling" }
+
+type EquipmentAlert struct {
+	Fingerprint string                  `json:"fingerprint,omitempty"`
+	Code        string                  `json:"code,omitempty"`
+	Level       string                  `json:"level"`
+	Subject     string                  `json:"subject"`
+	Message     string                  `json:"message"`
+	OccurredAt  *time.Time              `json:"occurred_at,omitempty"`
+	Handling    *EquipmentAlertHandling `json:"handling,omitempty"`
+}
+
+type ObservedMetricReading struct {
+	Key        string     `json:"key"`
+	Subject    string     `json:"subject"`
+	Value      float64    `json:"value"`
+	ObservedAt *time.Time `json:"observed_at,omitempty"`
+}
+
+type ObservationSummary struct {
+	ObservedAt         *time.Time `json:"observed_at,omitempty"`
+	Source             string     `json:"source,omitempty"`
+	Health             string     `json:"health"`
+	ActiveAlertCount   int        `json:"active_alert_count"`
+	UnhandledAlertCount int       `json:"unhandled_alert_count"`
+	CriticalAlertCount int        `json:"critical_alert_count"`
+	LogicalObjectCount int        `json:"logical_object_count"`
+}
+
 type LogicalObject struct {
 	Attributes map[string]string `json:"attributes,omitempty"`
 	Kind       string            `json:"kind"`
@@ -413,15 +463,23 @@ type LogicalObject struct {
 	Members    []string          `json:"members"`
 }
 type EquipmentObservation struct {
-	ObservedAt    time.Time         `json:"observed_at"`
-	Source        string            `json:"source"`
-	Health        string            `json:"health"`
-	Alerts        *[]EquipmentAlert `json:"alerts,omitempty"`
-	LogicalConfig *[]LogicalObject  `json:"logical_config,omitempty"`
+	ObservedAt    time.Time                `json:"observed_at"`
+	Source        string                   `json:"source"`
+	Health        string                   `json:"health"`
+	Firmware      string                   `json:"firmware,omitempty"`
+	SystemInfo    map[string]string        `json:"system_info,omitempty"`
+	Alerts        *[]EquipmentAlert        `json:"alerts,omitempty"`
+	LogicalConfig *[]LogicalObject         `json:"logical_config,omitempty"`
+	Metrics       *[]ObservedMetricReading `json:"metrics,omitempty"`
 }
 type DeviceLedgerRepository interface {
 	Observation(context.Context, uuid.UUID) (*EquipmentObservation, error)
+	Observations(context.Context, []uuid.UUID) (map[uuid.UUID]EquipmentObservation, error)
 	StoreObservation(context.Context, uuid.UUID, EquipmentObservation) (bool, error)
+	ListAlertHandlings(context.Context, uuid.UUID) ([]EquipmentAlertHandling, error)
+	ListAlertHandlingsByDevices(context.Context, []uuid.UUID) (map[uuid.UUID][]EquipmentAlertHandling, error)
+	UpsertAlertHandling(context.Context, EquipmentAlertHandling) (*EquipmentAlertHandling, error)
+	ActorDisplayName(context.Context, uuid.UUID) (string, error)
 	OriginalHardware(context.Context, uuid.UUID) ([]HardwareGroup, error)
 	Info(context.Context, []uuid.UUID) (map[uuid.UUID]DeviceLedgerInfo, error)
 	FilterOptions(context.Context, DeviceFilterQuery) (AssetRows[DeviceFilterOption], error)

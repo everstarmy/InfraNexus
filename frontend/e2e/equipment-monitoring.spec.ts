@@ -1,5 +1,36 @@
 import { expect, test } from "@playwright/test"
 
+const serverHardware = [
+  {
+    revision_id: "cpu",
+    kind: "cpu",
+    name: "测试处理器",
+    quantity: 2,
+    spec: { cores: 64, threads: 128 },
+  },
+  {
+    revision_id: "memory",
+    kind: "memory",
+    name: "测试内存",
+    quantity: 16,
+    spec: { capacity_bytes: 128 * 1024 ** 3, memory_generation: "DDR5" },
+  },
+  ...["NVMe SSD", "SATA SSD", "SAS SSD"].map((name, index) => ({
+    revision_id: "disk-" + index,
+    kind: "disk",
+    name,
+    quantity: 4,
+    spec: { capacity_bytes: 1024 ** 4, media_type: "SSD", interface: name.split(" ")[0] },
+  })),
+  {
+    revision_id: "controller",
+    kind: "controller",
+    name: "测试阵列控制器",
+    quantity: 1,
+    spec: { cache_bytes: 4 * 1024 ** 3 },
+  },
+]
+
 for (const [route, category, title, metric, unit] of [
   ["servers", "server", "服务器", "整机功耗", "W"],
   ["fc-switches", "fc_switch", "光纤交换机", "在线 FC 端口", "口"],
@@ -15,7 +46,7 @@ for (const [route, category, title, metric, unit] of [
       model_name: "测试型号",
       serial_number: "TEST01",
       lifecycle_state: "in_service",
-      hardware: [],
+      hardware: category === "server" ? serverHardware : [],
       configuration_version: 2,
       location_path: "机房 A",
       purchase_batch_id: "order-1",
@@ -86,18 +117,44 @@ for (const [route, category, title, metric, unit] of [
       await route.fulfill({ json: { code: 200000, message: "ok", data } })
     })
     await page.goto("/assets/" + route)
-    await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible()
+    await expect(page.getByRole("heading", { name: title + "资产台账", exact: true })).toBeVisible()
     await page.getByRole("link", { name: /UNIT-001/ }).click()
     await expect(page.getByText("在位硬件明细")).toBeVisible()
     if (category === "server") {
       await expect(page.getByText("尚未采集告警")).toBeVisible()
+      await page.setViewportSize({ width: 1920, height: 1080 })
+      const subsystems = page.getByRole("region", { name: "硬件装机配置摘要" })
+      const cpu = subsystems.getByRole("article").filter({ hasText: "处理器 (CPU)" })
+      const disk = subsystems.getByRole("article").filter({ hasText: "本地磁盘与阵列卡" })
+      await expect(cpu.getByText("测试处理器")).toBeVisible()
+      await expect(disk.getByText("测试阵列控制器")).toBeVisible()
+      await expect
+        .poll(async () => (await disk.boundingBox())!.height - (await cpu.boundingBox())!.height)
+        .toBeGreaterThan(40)
+
+      const nic = subsystems.getByRole("article").filter({ hasText: "网络适配器 (NIC)" })
+      const cpuBounds = (await cpu.boundingBox())!
+      const nicBounds = (await nic.boundingBox())!
+      expect(nicBounds.x).toBe(cpuBounds.x)
+      const cardGap = nicBounds.y - (cpuBounds.y + cpuBounds.height)
+      expect(cardGap).toBeGreaterThan(0)
+      expect(cardGap).toBeLessThan(24)
+
+      await page.setViewportSize({ width: 390, height: 844 })
+      const subsystemBounds = (await subsystems.boundingBox())!
+      expect(subsystemBounds.x + subsystemBounds.width).toBeLessThanOrEqual(390)
+      await expect(cpu.getByText("测试处理器")).toBeVisible()
+      await page.setViewportSize({ width: 1920, height: 1080 })
       await expect(page.getByRole("tab", { name: "逻辑配置" })).toHaveCount(0)
     } else {
       await expect(page.getByText("本次采集无活动告警")).toBeVisible()
       await page.getByRole("tab", { name: "逻辑配置" }).click()
-      await expect(page.getByText(/生产主机 A/)).toBeVisible()
-      await expect(page.getByText(/目标端口 A/)).toBeVisible()
-      await expect(page.getByText("UAT-42")).toBeVisible()
+      const logicalObject = page
+        .getByRole("tabpanel")
+        .getByRole("article")
+        .filter({ has: page.getByRole("heading", { name: "生产主机 A" }) })
+      await expect(logicalObject.getByText("目标端口 A", { exact: true })).toBeVisible()
+      await expect(logicalObject.getByText("UAT-42", { exact: true })).toBeVisible()
     }
     await page.getByRole("tab", { name: "采购与验收" }).click()
     await expect(page.getByRole("link", { name: "PO-001" })).toHaveAttribute(

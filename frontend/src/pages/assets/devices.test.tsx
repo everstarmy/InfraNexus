@@ -910,11 +910,11 @@ describe("DeviceAssetsPage", () => {
     expect(Number(modelHandle.getAttribute("aria-valuenow"))).toBe(190)
   })
 
-  it("navigates to device detail on row double-click rather than single-click", async () => {
+  it("navigates to category instance detail from category lists and device detail from /assets/devices on row double-click", async () => {
     function RouteProbe() {
-      const { pathname, state } = useLocation()
-      if (pathname.startsWith("/assets/devices/")) {
-        return <output>{JSON.stringify({ pathname, state })}</output>
+      const { pathname, search, state } = useLocation()
+      if (/^\/assets\/(servers|devices)\/[^/]+$/.test(pathname)) {
+        return <output>{JSON.stringify({ pathname, search, state })}</output>
       }
       return <DeviceAssetsPage />
     }
@@ -950,12 +950,33 @@ describe("DeviceAssetsPage", () => {
     })
     expect(host.querySelector("output")).toBeNull()
 
-    // Double-clicking a regular row cell navigates to detail and preserves return path.
+    // Double-clicking a regular row cell on /assets/servers navigates to /assets/servers/:id preserving filters.
     await act(async () => {
       modelCell.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))
     })
-    const result = JSON.parse(host.querySelector("output")!.textContent!)
-    expect(result.pathname).toBe("/assets/devices/dev-1")
-    expect(result.state?.deviceAssetList).toBe("/assets/servers?lifecycle_state=in_stock")
+    const serverResult = JSON.parse(host.querySelector("output")!.textContent!)
+    expect(serverResult.pathname).toBe("/assets/servers/dev-1")
+    expect(serverResult.search).toBe("?lifecycle_state=in_stock")
+
+    // On /assets/devices, double-clicking navigates to /assets/devices/:id with deviceAssetList state.
+    await act(async () => {
+      root.render(
+        <MemoryRouter key="devices-list" initialEntries={["/assets/devices?lifecycle_state=in_stock"]}>
+          <QueryClientProvider client={queryClient}>
+            <TooltipProvider>
+              <RouteProbe />
+            </TooltipProvider>
+          </QueryClientProvider>
+        </MemoryRouter>,
+      )
+    })
+    await act(() => new Promise((resolve) => setTimeout(resolve, 30)))
+    const devicesRow = host.querySelector<HTMLTableRowElement>('tbody tr[data-row-id="dev-1"]')!
+    await act(async () => {
+      devicesRow.querySelectorAll("td")[2]!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))
+    })
+    const devicesResult = JSON.parse(host.querySelector("output")!.textContent!)
+    expect(devicesResult.pathname).toBe("/assets/devices/dev-1")
+    expect(devicesResult.state?.deviceAssetList).toBe("/assets/devices?lifecycle_state=in_stock")
   })
 })

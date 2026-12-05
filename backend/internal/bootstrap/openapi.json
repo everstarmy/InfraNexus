@@ -6193,12 +6193,10 @@
         "type": "object",
         "properties": {
           "contract_no": {
-            "type": "string",
-            "maxLength": 128
+            "type": "string"
           },
           "sla": {
-            "type": "string",
-            "maxLength": 256
+            "type": "string"
           },
           "months": {
             "type": "integer"
@@ -6487,6 +6485,11 @@
           "receipt_number": {
             "type": "string"
           },
+          "purchase_batch_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
           "order_number": {
             "type": "string"
           },
@@ -6509,10 +6512,6 @@
             "items": {
               "$ref": "#/components/schemas/ReceivingDeviceManagementIP"
             }
-          },
-          "purchase_batch_id": {
-            "type": "string",
-            "format": "uuid"
           }
         },
         "required": [
@@ -6532,6 +6531,36 @@
       "ReceivingdeviceLedgerRow": {
         "type": "object",
         "properties": {
+          "equipment": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReceivingequipmentInventory"
+              }
+            ],
+            "nullable": true
+          },
+          "observation_summary": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReceivingObservationSummary"
+              }
+            ],
+            "nullable": true
+          },
+          "contracts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivingDeviceContract"
+            }
+          },
+          "renewal": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReceivingRenewalProgress"
+              }
+            ],
+            "nullable": true
+          },
           "warranty": {
             "$ref": "#/components/schemas/ReceivingWarrantyTerms"
           },
@@ -6634,6 +6663,11 @@
           "receipt_number": {
             "type": "string"
           },
+          "purchase_batch_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
           "order_number": {
             "type": "string"
           },
@@ -6661,22 +6695,6 @@
             "type": "integer",
             "format": "int64",
             "nullable": true
-          },
-          "renewal": {
-            "$ref": "#/components/schemas/ReceivingRenewalProgress"
-          },
-          "contracts": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ReceivingDeviceContract"
-            }
-          },
-          "equipment": {
-            "$ref": "#/components/schemas/ReceivingequipmentInventory"
-          },
-          "purchase_batch_id": {
-            "type": "string",
-            "format": "uuid"
           }
         },
         "required": [
@@ -9328,6 +9346,10 @@
       "ReceivingRenewalGroup": {
         "type": "object",
         "properties": {
+          "in_progress": {
+            "type": "integer",
+            "format": "int64"
+          },
           "group_key": {
             "type": "string"
           },
@@ -9357,13 +9379,10 @@
           "remaining_days": {
             "type": "integer",
             "nullable": true
-          },
-          "in_progress": {
-            "type": "integer",
-            "format": "int64"
           }
         },
         "required": [
+          "in_progress",
           "group_key",
           "category",
           "number",
@@ -9371,8 +9390,7 @@
           "devices",
           "first_end",
           "last_end",
-          "remaining_days",
-          "in_progress"
+          "remaining_days"
         ]
       },
       "ReceivingDeviceManagementIP": {
@@ -9441,7 +9459,12 @@
         "type": "object",
         "properties": {
           "coverage": {
-            "$ref": "#/components/schemas/RepairCoverage"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReceivingRepairCoverage"
+              }
+            ],
+            "nullable": true
           },
           "handling_state": {
             "type": "string"
@@ -9567,7 +9590,8 @@
           },
           "order_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "nullable": true
           },
           "number": {
             "type": "string"
@@ -9722,6 +9746,12 @@
       "ReceivingEquipmentAlert": {
         "type": "object",
         "properties": {
+          "fingerprint": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
           "level": {
             "type": "string"
           },
@@ -9730,6 +9760,19 @@
           },
           "message": {
             "type": "string"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "handling": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReceivingEquipmentAlertHandling"
+              }
+            ],
+            "nullable": true
           }
         },
         "required": [
@@ -9741,6 +9784,12 @@
       "ReceivingLogicalObject": {
         "type": "object",
         "properties": {
+          "attributes": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
           "kind": {
             "type": "string"
           },
@@ -9753,12 +9802,6 @@
           "members": {
             "type": "array",
             "items": {
-              "type": "string"
-            }
-          },
-          "attributes": {
-            "type": "object",
-            "additionalProperties": {
               "type": "string"
             }
           }
@@ -9783,6 +9826,15 @@
           "health": {
             "type": "string"
           },
+          "firmware": {
+            "type": "string"
+          },
+          "system_info": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
           "alerts": {
             "type": "array",
             "items": {
@@ -9794,6 +9846,13 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ReceivingLogicalObject"
+            },
+            "nullable": true
+          },
+          "metrics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivingObservedMetricReading"
             },
             "nullable": true
           }
@@ -9814,6 +9873,203 @@
         },
         "required": [
           "observed_at"
+        ]
+      },
+      "ReceivingEquipmentAlertHistoryEntry": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "work_order_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "actor_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actor_name": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "status",
+          "actor_id",
+          "actor_name",
+          "at"
+        ]
+      },
+      "ReceivingEquipmentAlertHandling": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "device_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "level": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "work_order_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "handled_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "handled_by_name": {
+            "type": "string"
+          },
+          "handled_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivingEquipmentAlertHistoryEntry"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "device_id",
+          "fingerprint",
+          "level",
+          "subject",
+          "message",
+          "status",
+          "note",
+          "handled_by",
+          "handled_by_name",
+          "handled_at",
+          "updated_at",
+          "history"
+        ]
+      },
+      "ReceivingObservedMetricReading": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number",
+            "format": "double"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "key",
+          "subject",
+          "value"
+        ]
+      },
+      "ReceivingObservationSummary": {
+        "type": "object",
+        "properties": {
+          "observed_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "source": {
+            "type": "string"
+          },
+          "health": {
+            "type": "string"
+          },
+          "active_alert_count": {
+            "type": "integer"
+          },
+          "unhandled_alert_count": {
+            "type": "integer"
+          },
+          "critical_alert_count": {
+            "type": "integer"
+          },
+          "logical_object_count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "health",
+          "active_alert_count",
+          "unhandled_alert_count",
+          "critical_alert_count",
+          "logical_object_count"
+        ]
+      },
+      "ReceivingequipmentAlertHandleInput": {
+        "type": "object",
+        "properties": {
+          "fingerprint": {
+            "type": "string"
+          },
+          "level": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "work_order_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "required": [
+          "status",
+          "note"
         ]
       }
     },
@@ -33999,21 +34255,6 @@
         "x-button-permission": "assets:devices:read",
         "parameters": [
           {
-            "name": "category",
-            "in": "query",
-            "description": "按设备型号分类筛选后分页",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "server",
-                "storage",
-                "fc_switch",
-                "network_switch",
-                "other"
-              ]
-            }
-          },
-          {
             "name": "page",
             "in": "query",
             "schema": {
@@ -34030,6 +34271,27 @@
               "minimum": 1,
               "maximum": 100,
               "default": 20
+            }
+          },
+          {
+            "name": "renewal_progress",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "renewal_group",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "renewal_bucket",
+            "in": "query",
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -34098,178 +34360,6 @@
             "in": "query",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "name": "purchase_batch_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "description": "来源采购订单 ID"
-          },
-          {
-            "name": "room_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "description": "当前在用机柜所在机房 ID"
-          },
-          {
-            "name": "rack_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "description": "当前在用机柜 ID"
-          },
-          {
-            "name": "cpu_model_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "description": "当前在位 CPU 型号 ID"
-          },
-          {
-            "name": "memory_model_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "description": "当前在位内存型号 ID"
-          },
-          {
-            "name": "disk_model_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "description": "当前在位硬盘型号 ID"
-          },
-          {
-            "name": "nic_model_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "description": "当前在位网卡型号 ID"
-          },
-          {
-            "name": "hba_model_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "description": "当前在位 HBA 型号 ID"
-          },
-          {
-            "name": "controller_model_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "description": "当前在位 RAID 控制器型号 ID"
-          },
-          {
-            "name": "management_ip",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "ipv4"
-            },
-            "description": "精确匹配已生效的主管理或备用管理地址"
-          },
-          {
-            "name": "warranty_state",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "active",
-                "expiring",
-                "expired",
-                "pending",
-                "unset"
-              ]
-            },
-            "description": "当前维保状态"
-          },
-          {
-            "name": "warranty_months",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 600
-            },
-            "description": "按验收起算的维保月数，0 表示固定日期"
-          },
-          {
-            "name": "warranty_end_from",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "date"
-            },
-            "description": "维保到期区间起始日期，含边界"
-          },
-          {
-            "name": "warranty_end_to",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "date"
-            },
-            "description": "维保到期区间结束日期，含边界"
-          },
-          {
-            "name": "renewal_group",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "renewal_bucket",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "renewal_progress",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "active",
-                "pending"
-              ]
             }
           }
         ],
@@ -34362,76 +34452,11 @@
         "tags": [
           "到货验收与实物资产"
         ],
-        "summary": "查询服务器筛选选项",
-        "operationId": "asset_devices_filter_options",
+        "summary": "asset.devices.filter-options",
+        "operationId": "asset_devices_filter-options",
         "x-required-api-permission": "api:GET:/api/v1/assets/devices/filter-options",
         "x-button-permission": "assets:devices:read",
-        "parameters": [
-          {
-            "name": "page",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "minimum": 1
-            }
-          },
-          {
-            "name": "page_size",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 100
-            }
-          },
-          {
-            "name": "search",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "maxLength": 256
-            }
-          },
-          {
-            "name": "kind",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "order",
-                "warehouse",
-                "room",
-                "rack",
-                "cpu",
-                "memory",
-                "disk",
-                "nic",
-                "hba",
-                "controller"
-              ]
-            }
-          },
-          {
-            "name": "option_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "description": "读取已选选项"
-          },
-          {
-            "name": "room_id",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "description": "查询机柜选项时限定其所属机房，仅适用于 kind=rack。"
-          }
-        ],
+        "parameters": [],
         "responses": {
           "200": {
             "description": "成功",
@@ -34448,31 +34473,7 @@
                       "type": "string"
                     },
                     "data": {
-                      "type": "object",
-                      "properties": {
-                        "items": {
-                          "type": "array",
-                          "items": {
-                            "$ref": "#/components/schemas/DeviceFilterOption"
-                          }
-                        },
-                        "total": {
-                          "type": "integer",
-                          "format": "int64"
-                        },
-                        "page": {
-                          "type": "integer"
-                        },
-                        "page_size": {
-                          "type": "integer"
-                        }
-                      },
-                      "required": [
-                        "items",
-                        "total",
-                        "page",
-                        "page_size"
-                      ]
+                      "type": "object"
                     },
                     "request_id": {
                       "type": "string"
@@ -34565,6 +34566,12 @@
                           "properties": {
                             "observation": {
                               "$ref": "#/components/schemas/ReceivingEquipmentObservation"
+                            },
+                            "alert_history": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/components/schemas/ReceivingEquipmentAlertHandling"
+                              }
                             },
                             "equipment": {
                               "$ref": "#/components/schemas/ReceivingequipmentInventory"
@@ -43546,11 +43553,17 @@
     },
     "/api/v1/assets/devices/{id}/repairs": {
       "get": {
-        "summary": "分页查看设备维修与补件记录",
+        "tags": [
+          "到货验收与实物资产"
+        ],
+        "summary": "asset.repairs.list",
+        "operationId": "asset_repairs_list",
+        "x-required-api-permission": "api:GET:/api/v1/assets/devices/:id/repairs",
+        "x-button-permission": "assets:devices:read",
         "parameters": [
           {
-            "in": "path",
             "name": "id",
+            "in": "path",
             "required": true,
             "schema": {
               "type": "string",
@@ -43562,7 +43575,8 @@
             "in": "query",
             "schema": {
               "type": "integer",
-              "minimum": 1
+              "minimum": 1,
+              "default": 1
             }
           },
           {
@@ -43570,7 +43584,9 @@
             "in": "query",
             "schema": {
               "type": "integer",
-              "minimum": 1
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
             }
           }
         ],
@@ -43582,427 +43598,68 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 200000
+                    },
+                    "message": {
+                      "type": "string"
+                    },
                     "data": {
-                      "type": "object",
-                      "properties": {
-                        "items": {
-                          "type": "array",
-                          "items": {
-                            "$ref": "#/components/schemas/WarrantyRepairListItem"
-                          }
-                        },
-                        "total": {
-                          "type": "integer"
-                        },
-                        "page": {
-                          "type": "integer"
-                        },
-                        "page_size": {
-                          "type": "integer"
-                        }
-                      }
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
                     }
-                  }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
-        },
-        "x-required-api-permission": "api:GET:/api/v1/assets/devices/:id/repairs"
+        }
       }
     },
     "/api/v1/assets/devices/{id}/repairs/{childID}/receive": {
       "post": {
-        "summary": "登记厂商补件入库",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "in": "path",
-            "name": "childID",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "in": "header",
-            "name": "Idempotency-Key",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
+        "tags": [
+          "到货验收与实物资产"
         ],
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "data": {
-                      "$ref": "#/components/schemas/WarrantyRepair"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
+        "summary": "asset.repairs.receive",
+        "operationId": "asset_repairs_receive",
         "x-required-api-permission": "api:POST:/api/v1/assets/devices/:id/repairs/:childID/receive",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "serial"
-                ],
-                "properties": {
-                  "serial": {
-                    "type": "string"
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/assets/warranty-replenishments": {
-      "get": {
-        "summary": "查询待厂商补件",
-        "parameters": [
-          {
-            "name": "page",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "minimum": 1
-            }
-          },
-          {
-            "name": "page_size",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "minimum": 1
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "data": {
-                      "type": "object",
-                      "properties": {
-                        "items": {
-                          "type": "array",
-                          "items": {
-                            "$ref": "#/components/schemas/WarrantyRepairListItem"
-                          }
-                        },
-                        "total": {
-                          "type": "integer"
-                        },
-                        "page": {
-                          "type": "integer"
-                        },
-                        "page_size": {
-                          "type": "integer"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "x-required-api-permission": "api:GET:/api/v1/assets/warranty-replenishments"
-      }
-    },
-    "/api/v1/assets/disk-stocktakes": {
-      "get": {
-        "summary": "分页查询硬盘盘点单",
-        "x-button-permission": "assets:components:read",
-        "x-required-api-permission": "api:GET:/api/v1/assets/disk-stocktakes",
-        "parameters": [
-          {
-            "name": "page",
-            "in": "query",
-            "schema": {
-              "type": "integer"
-            }
-          },
-          {
-            "name": "page_size",
-            "in": "query",
-            "schema": {
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "request_id": {
-                      "type": "string"
-                    },
-                    "data": {
-                      "type": "object",
-                      "properties": {
-                        "items": {
-                          "type": "array",
-                          "items": {
-                            "$ref": "#/components/schemas/DiskStocktakeSummary"
-                          }
-                        },
-                        "total": {
-                          "type": "integer"
-                        },
-                        "page": {
-                          "type": "integer"
-                        },
-                        "page_size": {
-                          "type": "integer"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "summary": "创建盘点并冻结期初实物及厂商欠件",
-        "x-button-permission": "assets:components:count",
-        "x-required-api-permission": "api:POST:/api/v1/assets/disk-stocktakes",
-        "parameters": [
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "request_id": {
-                      "type": "string"
-                    },
-                    "data": {
-                      "$ref": "#/components/schemas/DiskStocktake"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "warehouse_id": {
-                    "type": "string",
-                    "format": "uuid"
-                  },
-                  "bin_id": {
-                    "type": "string",
-                    "format": "uuid",
-                    "nullable": true
-                  }
-                },
-                "required": [
-                  "warehouse_id"
-                ]
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/assets/disk-stocktakes/{id}": {
-      "get": {
-        "summary": "读取盘点快照、扫码记录及复核结果",
-        "x-button-permission": "assets:components:read",
-        "x-required-api-permission": "api:GET:/api/v1/assets/disk-stocktakes/:id",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "request_id": {
-                      "type": "string"
-                    },
-                    "data": {
-                      "allOf": [
-                        {
-                          "$ref": "#/components/schemas/DiskStocktake"
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "scans": {
-                              "type": "array",
-                              "items": {
-                                "$ref": "#/components/schemas/CountScan"
-                              }
-                            }
-                          }
-                        }
-                      ]
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/assets/disk-stocktakes/{id}/scans": {
-      "post": {
-        "summary": "登记硬盘 SN 或内部编码",
-        "x-button-permission": "assets:components:count",
-        "x-required-api-permission": "api:POST:/api/v1/assets/disk-stocktakes/:id/scans",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "request_id": {
-                      "type": "string"
-                    },
-                    "data": {
-                      "$ref": "#/components/schemas/CountScan"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "label": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "label"
-                ]
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/assets/disk-stocktakes/{id}/scans/{childID}/discard": {
-      "post": {
-        "summary": "撤回本盘点单的误扫",
-        "x-button-permission": "assets:components:count",
-        "x-required-api-permission": "api:POST:/api/v1/assets/disk-stocktakes/:id/scans/:childID/discard",
+        "x-button-permission": "assets:components:receive-warranty",
         "parameters": [
           {
             "name": "id",
@@ -44027,7 +43684,8 @@
             "in": "header",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 128
             }
           }
         ],
@@ -44040,147 +43698,54 @@
                   "type": "object",
                   "properties": {
                     "code": {
-                      "type": "integer"
+                      "type": "integer",
+                      "example": 200000
                     },
                     "message": {
                       "type": "string"
                     },
+                    "data": {
+                      "type": "object"
+                    },
                     "request_id": {
                       "type": "string"
                     },
-                    "data": {
-                      "$ref": "#/components/schemas/CountScan"
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
                     }
-                  }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
                 }
               }
-            }
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {}
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/assets/disk-stocktakes/{id}/finish": {
-      "post": {
-        "summary": "冻结期间流水与待复核差异",
-        "x-button-permission": "assets:components:count",
-        "x-required-api-permission": "api:POST:/api/v1/assets/disk-stocktakes/:id/finish",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
             }
           },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "request_id": {
-                      "type": "string"
-                    },
-                    "data": {
-                      "$ref": "#/components/schemas/DiskStocktake"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {}
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/assets/disk-stocktakes/{id}/review": {
-      "post": {
-        "summary": "确认指定版本的复核结果",
-        "x-button-permission": "assets:components:count-review",
-        "x-required-api-permission": "api:POST:/api/v1/assets/disk-stocktakes/:id/review",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+          "400": {
+            "$ref": "#/components/responses/Error400"
           },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "request_id": {
-                      "type": "string"
-                    },
-                    "data": {
-                      "$ref": "#/components/schemas/DiskStocktake"
-                    }
-                  }
-                }
-              }
-            }
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         },
         "requestBody": {
@@ -44191,7 +43756,820 @@
                 "type": "object",
                 "properties": {
                   "expected_version": {
-                    "type": "integer"
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "expected_version"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets/warranty-replenishments": {
+      "get": {
+        "tags": [
+          "到货验收与实物资产"
+        ],
+        "summary": "asset.replenishments.list",
+        "operationId": "asset_replenishments_list",
+        "x-required-api-permission": "api:GET:/api/v1/assets/warranty-replenishments",
+        "x-button-permission": "assets:components:read",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 200000
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/api/v1/assets/disk-stocktakes": {
+      "get": {
+        "tags": [
+          "到货验收与实物资产"
+        ],
+        "summary": "stocktake.list",
+        "operationId": "stocktake_list",
+        "x-required-api-permission": "api:GET:/api/v1/assets/disk-stocktakes",
+        "x-button-permission": "assets:components:read",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 200000
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "到货验收与实物资产"
+        ],
+        "summary": "stocktake.create",
+        "operationId": "stocktake_create",
+        "x-required-api-permission": "api:POST:/api/v1/assets/disk-stocktakes",
+        "x-button-permission": "assets:components:count",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 200000
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expected_version": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "expected_version"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets/disk-stocktakes/{id}": {
+      "get": {
+        "tags": [
+          "到货验收与实物资产"
+        ],
+        "summary": "stocktake.get",
+        "operationId": "stocktake_get",
+        "x-required-api-permission": "api:GET:/api/v1/assets/disk-stocktakes/:id",
+        "x-button-permission": "assets:components:read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 200000
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/api/v1/assets/disk-stocktakes/{id}/scans": {
+      "post": {
+        "tags": [
+          "到货验收与实物资产"
+        ],
+        "summary": "stocktake.scan",
+        "operationId": "stocktake_scan",
+        "x-required-api-permission": "api:POST:/api/v1/assets/disk-stocktakes/:id/scans",
+        "x-button-permission": "assets:components:count",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 200000
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expected_version": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "expected_version"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets/disk-stocktakes/{id}/scans/{childID}/discard": {
+      "post": {
+        "tags": [
+          "到货验收与实物资产"
+        ],
+        "summary": "stocktake.discard",
+        "operationId": "stocktake_discard",
+        "x-required-api-permission": "api:POST:/api/v1/assets/disk-stocktakes/:id/scans/:childID/discard",
+        "x-button-permission": "assets:components:count",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "childID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 200000
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expected_version": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "expected_version"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets/disk-stocktakes/{id}/finish": {
+      "post": {
+        "tags": [
+          "到货验收与实物资产"
+        ],
+        "summary": "stocktake.finish",
+        "operationId": "stocktake_finish",
+        "x-required-api-permission": "api:POST:/api/v1/assets/disk-stocktakes/:id/finish",
+        "x-button-permission": "assets:components:count",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 200000
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expected_version": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "expected_version"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets/disk-stocktakes/{id}/review": {
+      "post": {
+        "tags": [
+          "到货验收与实物资产"
+        ],
+        "summary": "stocktake.review",
+        "operationId": "stocktake_review",
+        "x-required-api-permission": "api:POST:/api/v1/assets/disk-stocktakes/:id/review",
+        "x-button-permission": "assets:components:count-review",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 200000
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expected_version": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 1
                   }
                 },
                 "required": [
@@ -44205,9 +44583,13 @@
     },
     "/api/v1/assets/disk-stocktakes/{id}/reopen": {
       "post": {
-        "summary": "将待复核盘点退回扫码",
-        "x-button-permission": "assets:components:count-review",
+        "tags": [
+          "到货验收与实物资产"
+        ],
+        "summary": "stocktake.reopen",
+        "operationId": "stocktake_reopen",
         "x-required-api-permission": "api:POST:/api/v1/assets/disk-stocktakes/:id/reopen",
+        "x-button-permission": "assets:components:count-review",
         "parameters": [
           {
             "name": "id",
@@ -44223,7 +44605,8 @@
             "in": "header",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 128
             }
           }
         ],
@@ -44236,21 +44619,54 @@
                   "type": "object",
                   "properties": {
                     "code": {
-                      "type": "integer"
+                      "type": "integer",
+                      "example": 200000
                     },
                     "message": {
                       "type": "string"
                     },
+                    "data": {
+                      "type": "object"
+                    },
                     "request_id": {
                       "type": "string"
                     },
-                    "data": {
-                      "$ref": "#/components/schemas/DiskStocktake"
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
                     }
-                  }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         },
         "requestBody": {
@@ -44261,7 +44677,9 @@
                 "type": "object",
                 "properties": {
                   "expected_version": {
-                    "type": "integer"
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 1
                   }
                 },
                 "required": [
@@ -44275,32 +44693,31 @@
     },
     "/api/v1/assets/disk-stock-policies": {
       "get": {
-        "summary": "查询硬盘安全库存和厂商待补数量",
-        "x-button-permission": "assets:components:read",
+        "tags": [
+          "到货验收与实物资产"
+        ],
+        "summary": "stock-policy.list",
+        "operationId": "stock-policy_list",
         "x-required-api-permission": "api:GET:/api/v1/assets/disk-stock-policies",
+        "x-button-permission": "assets:components:read",
         "parameters": [
           {
             "name": "page",
             "in": "query",
             "schema": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
             }
           },
           {
             "name": "page_size",
             "in": "query",
             "schema": {
-              "type": "integer"
-            }
-          },
-          {
-            "name": "state",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "low"
-              ]
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
             }
           }
         ],
@@ -44313,52 +44730,73 @@
                   "type": "object",
                   "properties": {
                     "code": {
-                      "type": "integer"
+                      "type": "integer",
+                      "example": 200000
                     },
                     "message": {
                       "type": "string"
                     },
+                    "data": {
+                      "type": "object"
+                    },
                     "request_id": {
                       "type": "string"
                     },
-                    "data": {
-                      "type": "object",
-                      "properties": {
-                        "items": {
-                          "type": "array",
-                          "items": {
-                            "$ref": "#/components/schemas/DiskStockBalance"
-                          }
-                        },
-                        "total": {
-                          "type": "integer"
-                        },
-                        "page": {
-                          "type": "integer"
-                        },
-                        "page_size": {
-                          "type": "integer"
-                        }
-                      }
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
                     }
-                  }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       },
       "post": {
-        "summary": "设置料号及库位的安全库存",
-        "x-button-permission": "assets:components:stock-policy",
+        "tags": [
+          "到货验收与实物资产"
+        ],
+        "summary": "stock-policy.create",
+        "operationId": "stock-policy_create",
         "x-required-api-permission": "api:POST:/api/v1/assets/disk-stock-policies",
+        "x-button-permission": "assets:components:stock-policy",
         "parameters": [
           {
             "name": "Idempotency-Key",
             "in": "header",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 128
             }
           }
         ],
@@ -44371,21 +44809,54 @@
                   "type": "object",
                   "properties": {
                     "code": {
-                      "type": "integer"
+                      "type": "integer",
+                      "example": 200000
                     },
                     "message": {
                       "type": "string"
                     },
+                    "data": {
+                      "type": "object"
+                    },
                     "request_id": {
                       "type": "string"
                     },
-                    "data": {
-                      "$ref": "#/components/schemas/DiskStockPolicy"
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
                     }
-                  }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         },
         "requestBody": {
@@ -44395,37 +44866,14 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "model_id": {
-                    "type": "string",
-                    "format": "uuid"
-                  },
-                  "location": {
-                    "type": "object",
-                    "properties": {
-                      "warehouse_id": {
-                        "type": "string",
-                        "format": "uuid"
-                      },
-                      "bin_id": {
-                        "type": "string",
-                        "format": "uuid"
-                      }
-                    },
-                    "required": [
-                      "warehouse_id",
-                      "bin_id"
-                    ]
-                  },
-                  "minimum": {
+                  "expected_version": {
                     "type": "integer",
-                    "minimum": 0,
-                    "maximum": 1000000
+                    "format": "int64",
+                    "minimum": 1
                   }
                 },
                 "required": [
-                  "model_id",
-                  "location",
-                  "minimum"
+                  "expected_version"
                 ]
               }
             }
@@ -44435,9 +44883,13 @@
     },
     "/api/v1/assets/disk-stock-policies/{id}": {
       "put": {
-        "summary": "调整最低可用数量，设为零可停用提醒",
-        "x-button-permission": "assets:components:stock-policy",
+        "tags": [
+          "到货验收与实物资产"
+        ],
+        "summary": "stock-policy.update",
+        "operationId": "stock-policy_update",
         "x-required-api-permission": "api:PUT:/api/v1/assets/disk-stock-policies/:id",
+        "x-button-permission": "assets:components:stock-policy",
         "parameters": [
           {
             "name": "id",
@@ -44453,7 +44905,8 @@
             "in": "header",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 128
             }
           }
         ],
@@ -44466,21 +44919,54 @@
                   "type": "object",
                   "properties": {
                     "code": {
-                      "type": "integer"
+                      "type": "integer",
+                      "example": 200000
                     },
                     "message": {
                       "type": "string"
                     },
+                    "data": {
+                      "type": "object"
+                    },
                     "request_id": {
                       "type": "string"
                     },
-                    "data": {
-                      "$ref": "#/components/schemas/DiskStockPolicy"
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
                     }
-                  }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         },
         "requestBody": {
@@ -44490,18 +44976,13 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "minimum": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 1000000
-                  },
                   "expected_version": {
                     "type": "integer",
+                    "format": "int64",
                     "minimum": 1
                   }
                 },
                 "required": [
-                  "minimum",
                   "expected_version"
                 ]
               }
@@ -44512,32 +44993,32 @@
     },
     "/api/v1/assets/disk-repair-report": {
       "get": {
-        "summary": "按维修验收月份汇总硬盘故障和补件",
-        "x-button-permission": "assets:components:read",
+        "tags": [
+          "到货验收与实物资产"
+        ],
+        "summary": "asset.repair-report.list",
+        "operationId": "asset_repair-report_list",
         "x-required-api-permission": "api:GET:/api/v1/assets/disk-repair-report",
+        "x-button-permission": "assets:components:read",
         "parameters": [
           {
             "name": "page",
             "in": "query",
             "schema": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
             }
           },
           {
             "name": "page_size",
             "in": "query",
             "schema": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
             }
-          },
-          {
-            "in": "query",
-            "name": "month",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "description": "北京时间 YYYY-MM"
           }
         ],
         "responses": {
@@ -44549,97 +45030,86 @@
                   "type": "object",
                   "properties": {
                     "code": {
-                      "type": "integer"
+                      "type": "integer",
+                      "example": 200000
                     },
                     "message": {
                       "type": "string"
                     },
+                    "data": {
+                      "type": "object"
+                    },
                     "request_id": {
                       "type": "string"
                     },
-                    "data": {
-                      "type": "object",
-                      "properties": {
-                        "items": {
-                          "type": "array",
-                          "items": {
-                            "$ref": "#/components/schemas/RepairReportSummary"
-                          }
-                        },
-                        "total": {
-                          "type": "integer"
-                        },
-                        "page": {
-                          "type": "integer"
-                        },
-                        "page_size": {
-                          "type": "integer"
-                        }
-                      }
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
                     }
-                  }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
     },
     "/api/v1/assets/disk-repair-report/details": {
       "get": {
-        "summary": "查看所选月报分组的维修工单明细",
-        "x-button-permission": "assets:components:read",
+        "tags": [
+          "到货验收与实物资产"
+        ],
+        "summary": "asset.repair-report.details.list",
+        "operationId": "asset_repair-report_details_list",
         "x-required-api-permission": "api:GET:/api/v1/assets/disk-repair-report/details",
+        "x-button-permission": "assets:components:read",
         "parameters": [
           {
             "name": "page",
             "in": "query",
             "schema": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
             }
           },
           {
             "name": "page_size",
             "in": "query",
             "schema": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
             }
-          },
-          {
-            "in": "query",
-            "name": "month",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "description": "北京时间 YYYY-MM"
-          },
-          {
-            "in": "query",
-            "name": "part_model_id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "description": "型号 UUID"
-          },
-          {
-            "in": "query",
-            "name": "warehouse_id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "description": "领料库房 UUID 或 direct"
-          },
-          {
-            "in": "query",
-            "name": "vendor",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "description": "汇总行中的厂商名称"
           }
         ],
         "responses": {
@@ -44651,47 +45121,67 @@
                   "type": "object",
                   "properties": {
                     "code": {
-                      "type": "integer"
+                      "type": "integer",
+                      "example": 200000
                     },
                     "message": {
                       "type": "string"
                     },
+                    "data": {
+                      "type": "object"
+                    },
                     "request_id": {
                       "type": "string"
                     },
-                    "data": {
-                      "type": "object",
-                      "properties": {
-                        "items": {
-                          "type": "array",
-                          "items": {
-                            "$ref": "#/components/schemas/RepairReportDetail"
-                          }
-                        },
-                        "total": {
-                          "type": "integer"
-                        },
-                        "page": {
-                          "type": "integer"
-                        },
-                        "page_size": {
-                          "type": "integer"
-                        }
-                      }
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
                     }
-                  }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
     },
     "/api/v1/assets/warranty-replenishments/{id}/follow": {
       "post": {
-        "summary": "登记待补件最近联系及厂商承诺到货日",
-        "x-button-permission": "assets:components:follow-warranty",
+        "tags": [
+          "到货验收与实物资产"
+        ],
+        "summary": "asset.replenishments.follow",
+        "operationId": "asset_replenishments_follow",
         "x-required-api-permission": "api:POST:/api/v1/assets/warranty-replenishments/:id/follow",
+        "x-button-permission": "assets:components:follow-warranty",
         "parameters": [
           {
             "name": "id",
@@ -44707,7 +45197,8 @@
             "in": "header",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 128
             }
           }
         ],
@@ -44720,21 +45211,54 @@
                   "type": "object",
                   "properties": {
                     "code": {
-                      "type": "integer"
+                      "type": "integer",
+                      "example": 200000
                     },
                     "message": {
                       "type": "string"
                     },
+                    "data": {
+                      "type": "object"
+                    },
                     "request_id": {
                       "type": "string"
                     },
-                    "data": {
-                      "$ref": "#/components/schemas/WarrantyRepair"
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
                     }
-                  }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         },
         "requestBody": {
@@ -44745,22 +45269,13 @@
                 "type": "object",
                 "properties": {
                   "expected_version": {
-                    "type": "integer"
-                  },
-                  "promised_date": {
-                    "type": "string",
-                    "format": "date",
-                    "nullable": true
-                  },
-                  "note": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 1024
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 1
                   }
                 },
                 "required": [
-                  "expected_version",
-                  "note"
+                  "expected_version"
                 ]
               }
             }
@@ -44770,20 +45285,17 @@
     },
     "/api/v1/assets/devices/{id}/repairs/{childID}/send": {
       "post": {
-        "summary": "登记返厂交接",
+        "tags": [
+          "到货验收与实物资产"
+        ],
+        "summary": "asset.handling.send",
+        "operationId": "asset_handling_send",
+        "x-required-api-permission": "api:POST:/api/v1/assets/devices/:id/repairs/:childID/send",
+        "x-button-permission": "assets:components:rma",
         "parameters": [
           {
-            "in": "path",
             "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
             "in": "path",
-            "name": "childID",
             "required": true,
             "schema": {
               "type": "string",
@@ -44791,11 +45303,21 @@
             }
           },
           {
-            "in": "header",
-            "name": "Idempotency-Key",
+            "name": "childID",
+            "in": "path",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
             }
           }
         ],
@@ -44807,16 +45329,57 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 200000
+                    },
+                    "message": {
+                      "type": "string"
+                    },
                     "data": {
-                      "$ref": "#/components/schemas/WarrantyRepair"
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
                     }
-                  }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         },
-        "x-required-api-permission": "api:POST:/api/v1/assets/devices/:id/repairs/:childID/send",
         "requestBody": {
           "required": true,
           "content": {
@@ -44826,16 +45389,12 @@
                 "properties": {
                   "expected_version": {
                     "type": "integer",
+                    "format": "int64",
                     "minimum": 1
-                  },
-                  "reference": {
-                    "type": "string",
-                    "maxLength": 512
                   }
                 },
                 "required": [
-                  "expected_version",
-                  "reference"
+                  "expected_version"
                 ]
               }
             }
@@ -44845,20 +45404,17 @@
     },
     "/api/v1/assets/devices/{id}/repairs/{childID}/return": {
       "post": {
-        "summary": "登记返回件与隔离库位",
+        "tags": [
+          "到货验收与实物资产"
+        ],
+        "summary": "asset.handling.return",
+        "operationId": "asset_handling_return",
+        "x-required-api-permission": "api:POST:/api/v1/assets/devices/:id/repairs/:childID/return",
+        "x-button-permission": "assets:components:rma",
         "parameters": [
           {
-            "in": "path",
             "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
             "in": "path",
-            "name": "childID",
             "required": true,
             "schema": {
               "type": "string",
@@ -44866,11 +45422,21 @@
             }
           },
           {
-            "in": "header",
-            "name": "Idempotency-Key",
+            "name": "childID",
+            "in": "path",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
             }
           }
         ],
@@ -44882,16 +45448,57 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 200000
+                    },
+                    "message": {
+                      "type": "string"
+                    },
                     "data": {
-                      "$ref": "#/components/schemas/WarrantyRepair"
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
                     }
-                  }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         },
-        "x-required-api-permission": "api:POST:/api/v1/assets/devices/:id/repairs/:childID/return",
         "requestBody": {
           "required": true,
           "content": {
@@ -44901,36 +45508,12 @@
                 "properties": {
                   "expected_version": {
                     "type": "integer",
+                    "format": "int64",
                     "minimum": 1
-                  },
-                  "reference": {
-                    "type": "string",
-                    "maxLength": 512
-                  },
-                  "serial": {
-                    "type": "string",
-                    "maxLength": 128
-                  },
-                  "location": {
-                    "type": "object",
-                    "properties": {
-                      "warehouse_id": {
-                        "type": "string",
-                        "format": "uuid"
-                      },
-                      "bin_id": {
-                        "type": "string",
-                        "format": "uuid",
-                        "nullable": true
-                      }
-                    }
                   }
                 },
                 "required": [
-                  "expected_version",
-                  "reference",
-                  "serial",
-                  "location"
+                  "expected_version"
                 ]
               }
             }
@@ -44940,20 +45523,17 @@
     },
     "/api/v1/assets/devices/{id}/repairs/{childID}/request": {
       "post": {
-        "summary": "申请报废",
+        "tags": [
+          "到货验收与实物资产"
+        ],
+        "summary": "asset.handling.request",
+        "operationId": "asset_handling_request",
+        "x-required-api-permission": "api:POST:/api/v1/assets/devices/:id/repairs/:childID/request",
+        "x-button-permission": "assets:components:disposal-request",
         "parameters": [
           {
-            "in": "path",
             "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
             "in": "path",
-            "name": "childID",
             "required": true,
             "schema": {
               "type": "string",
@@ -44961,11 +45541,21 @@
             }
           },
           {
-            "in": "header",
-            "name": "Idempotency-Key",
+            "name": "childID",
+            "in": "path",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
             }
           }
         ],
@@ -44977,16 +45567,57 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 200000
+                    },
+                    "message": {
+                      "type": "string"
+                    },
                     "data": {
-                      "$ref": "#/components/schemas/WarrantyRepair"
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
                     }
-                  }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         },
-        "x-required-api-permission": "api:POST:/api/v1/assets/devices/:id/repairs/:childID/request",
         "requestBody": {
           "required": true,
           "content": {
@@ -44996,16 +45627,12 @@
                 "properties": {
                   "expected_version": {
                     "type": "integer",
+                    "format": "int64",
                     "minimum": 1
-                  },
-                  "reference": {
-                    "type": "string",
-                    "maxLength": 512
                   }
                 },
                 "required": [
-                  "expected_version",
-                  "reference"
+                  "expected_version"
                 ]
               }
             }
@@ -45015,20 +45642,17 @@
     },
     "/api/v1/assets/devices/{id}/repairs/{childID}/approve": {
       "post": {
-        "summary": "审批报废",
+        "tags": [
+          "到货验收与实物资产"
+        ],
+        "summary": "asset.handling.approve",
+        "operationId": "asset_handling_approve",
+        "x-required-api-permission": "api:POST:/api/v1/assets/devices/:id/repairs/:childID/approve",
+        "x-button-permission": "assets:components:disposal-approve",
         "parameters": [
           {
-            "in": "path",
             "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
             "in": "path",
-            "name": "childID",
             "required": true,
             "schema": {
               "type": "string",
@@ -45036,11 +45660,21 @@
             }
           },
           {
-            "in": "header",
-            "name": "Idempotency-Key",
+            "name": "childID",
+            "in": "path",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
             }
           }
         ],
@@ -45052,16 +45686,57 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 200000
+                    },
+                    "message": {
+                      "type": "string"
+                    },
                     "data": {
-                      "$ref": "#/components/schemas/WarrantyRepair"
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
                     }
-                  }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         },
-        "x-required-api-permission": "api:POST:/api/v1/assets/devices/:id/repairs/:childID/approve",
         "requestBody": {
           "required": true,
           "content": {
@@ -45071,16 +45746,12 @@
                 "properties": {
                   "expected_version": {
                     "type": "integer",
+                    "format": "int64",
                     "minimum": 1
-                  },
-                  "reference": {
-                    "type": "string",
-                    "maxLength": 512
                   }
                 },
                 "required": [
-                  "expected_version",
-                  "reference"
+                  "expected_version"
                 ]
               }
             }
@@ -45090,20 +45761,17 @@
     },
     "/api/v1/assets/devices/{id}/repairs/{childID}/reject": {
       "post": {
-        "summary": "退回报废申请",
+        "tags": [
+          "到货验收与实物资产"
+        ],
+        "summary": "asset.handling.reject",
+        "operationId": "asset_handling_reject",
+        "x-required-api-permission": "api:POST:/api/v1/assets/devices/:id/repairs/:childID/reject",
+        "x-button-permission": "assets:components:disposal-approve",
         "parameters": [
           {
-            "in": "path",
             "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
             "in": "path",
-            "name": "childID",
             "required": true,
             "schema": {
               "type": "string",
@@ -45111,11 +45779,21 @@
             }
           },
           {
-            "in": "header",
-            "name": "Idempotency-Key",
+            "name": "childID",
+            "in": "path",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
             }
           }
         ],
@@ -45127,16 +45805,57 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 200000
+                    },
+                    "message": {
+                      "type": "string"
+                    },
                     "data": {
-                      "$ref": "#/components/schemas/WarrantyRepair"
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
                     }
-                  }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         },
-        "x-required-api-permission": "api:POST:/api/v1/assets/devices/:id/repairs/:childID/reject",
         "requestBody": {
           "required": true,
           "content": {
@@ -45146,16 +45865,12 @@
                 "properties": {
                   "expected_version": {
                     "type": "integer",
+                    "format": "int64",
                     "minimum": 1
-                  },
-                  "reference": {
-                    "type": "string",
-                    "maxLength": 512
                   }
                 },
                 "required": [
-                  "expected_version",
-                  "reference"
+                  "expected_version"
                 ]
               }
             }
@@ -45165,20 +45880,17 @@
     },
     "/api/v1/assets/devices/{id}/repairs/{childID}/dispose": {
       "post": {
-        "summary": "上传处置凭证并完成报废",
+        "tags": [
+          "到货验收与实物资产"
+        ],
+        "summary": "asset.handling.dispose",
+        "operationId": "asset_handling_dispose",
+        "x-required-api-permission": "api:POST:/api/v1/assets/devices/:id/repairs/:childID/dispose",
+        "x-button-permission": "assets:components:disposal-complete",
         "parameters": [
           {
-            "in": "path",
             "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
             "in": "path",
-            "name": "childID",
             "required": true,
             "schema": {
               "type": "string",
@@ -45186,11 +45898,21 @@
             }
           },
           {
-            "in": "header",
-            "name": "Idempotency-Key",
+            "name": "childID",
+            "in": "path",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
             }
           }
         ],
@@ -45202,40 +45924,72 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 200000
+                    },
+                    "message": {
+                      "type": "string"
+                    },
                     "data": {
-                      "$ref": "#/components/schemas/WarrantyRepair"
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
                     }
-                  }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         },
-        "x-required-api-permission": "api:POST:/api/v1/assets/devices/:id/repairs/:childID/dispose",
         "requestBody": {
           "required": true,
           "content": {
-            "multipart/form-data": {
+            "application/json": {
               "schema": {
                 "type": "object",
                 "properties": {
                   "expected_version": {
                     "type": "integer",
+                    "format": "int64",
                     "minimum": 1
-                  },
-                  "reference": {
-                    "type": "string",
-                    "maxLength": 512
-                  },
-                  "file": {
-                    "type": "string",
-                    "format": "binary"
                   }
                 },
                 "required": [
-                  "expected_version",
-                  "reference",
-                  "file"
+                  "expected_version"
                 ]
               }
             }
@@ -45245,11 +45999,17 @@
     },
     "/api/v1/assets/devices/{id}/repairs/{childID}/content": {
       "get": {
-        "summary": "下载处置凭证",
+        "tags": [
+          "到货验收与实物资产"
+        ],
+        "summary": "asset.handling.content",
+        "operationId": "asset_handling_content",
+        "x-required-api-permission": "api:GET:/api/v1/assets/devices/:id/repairs/:childID/content",
+        "x-button-permission": "assets:devices:read",
         "parameters": [
           {
-            "in": "path",
             "name": "id",
+            "in": "path",
             "required": true,
             "schema": {
               "type": "string",
@@ -45257,8 +46017,8 @@
             }
           },
           {
-            "in": "path",
             "name": "childID",
+            "in": "path",
             "required": true,
             "schema": {
               "type": "string",
@@ -45270,16 +46030,61 @@
           "200": {
             "description": "成功",
             "content": {
-              "application/pdf": {
+              "application/json": {
                 "schema": {
-                  "type": "string",
-                  "format": "binary"
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 200000
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
-        },
-        "x-required-api-permission": "api:GET:/api/v1/assets/devices/:id/repairs/:childID/content"
+        }
       }
     },
     "/api/v1/assets/device-contracts": {
@@ -45818,6 +46623,106 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ReceivingEquipmentObservation"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets/devices/{id}/alerts/handle": {
+      "post": {
+        "tags": [
+          "到货验收与实物资产"
+        ],
+        "summary": "asset.devices.alerts.handle",
+        "operationId": "asset_devices_alerts_handle",
+        "x-required-api-permission": "api:POST:/api/v1/assets/devices/:id/alerts/handle",
+        "x-button-permission": "assets:devices:handle-alerts",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 200000
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ReceivingEquipmentAlertHandling"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceivingequipmentAlertHandleInput"
               }
             }
           }

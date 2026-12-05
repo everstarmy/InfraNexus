@@ -474,3 +474,9 @@ ORDER BY b.supplier_id, r.model_id;
 - `alerts` 和 `logical_config` 省略表示本次未采集，空数组表示采集成功且没有记录。每次上报整体替换该设备的上一份快照。单份请求上限为 1 MiB。
 
 逻辑对象可用可选的 `attributes` 字符串字典上报逐项设置，键为字段名，值包含实际值及适用单位。例如交换机端口的 WWPN、模式、协商速率，或存储卷的标识、容量、精简配置及映射 LUN 号。详情页逐字段展示。
+
+上报快照亦支持可选的 `firmware`（固件版本）、`system_info`（系统属性键值）与 `metrics`（指标键值 `key`、对象 `subject`、数值 `value` 及可选采样时间 `observed_at`）；当 `metrics` 包含与设备监控定义匹配的指标时，设备详情 `monitoring.status` 会自动切换为 `connected` 并填充读数。按类别查询设备列表（`GET /api/v1/assets/devices?category=...`）时，每条记录返回 `observation_summary` 摘要。
+
+### 设备告警处理
+
+值班或运维人员可通过 `POST /api/v1/assets/devices/:id/alerts/handle`（权限 `assets:devices:handle-alerts` 与对应 API 权限，需携带 `Idempotency-Key`）对当前采集告警或手工登记告警执行状态流转（`open`、`acknowledged`、`in_progress`、`resolved`、`suppressed`），记录处理说明与关联维修工单 ID；每次操作追加到该告警的 `history` 审计轨迹。当后续采集快照不再上报该告警时，原处理记录保留在设备详情 `alert_history` 中。
