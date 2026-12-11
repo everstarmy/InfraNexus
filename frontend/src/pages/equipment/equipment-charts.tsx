@@ -4,6 +4,7 @@ import {
   CartesianGrid,
   Cell,
   Label,
+  LabelList,
   Pie,
   PieChart,
   PolarAngleAxis,
@@ -236,7 +237,7 @@ export function HardwareCategoryBarChart({ device }: { device: Device }) {
           className="mt-2 aspect-auto w-full"
           style={{ height: chartHeight }}
         >
-          <BarChart data={data} layout="vertical" margin={{ left: 4, right: 16, top: 4, bottom: 4 }}>
+          <BarChart data={data} layout="vertical" margin={{ left: 4, right: 28, top: 4, bottom: 4 }}>
             <CartesianGrid horizontal={false} strokeDasharray="3 3" />
             <XAxis type="number" allowDecimals={false} hide />
             <YAxis
@@ -259,6 +260,11 @@ export function HardwareCategoryBarChart({ device }: { device: Device }) {
               {data.map((entry) => (
                 <Cell key={entry.kind} fill={entry.fill} />
               ))}
+              <LabelList
+                dataKey="quantity"
+                position="right"
+                className="fill-muted-foreground font-mono text-[11px]"
+              />
             </Bar>
           </BarChart>
         </ChartContainer>

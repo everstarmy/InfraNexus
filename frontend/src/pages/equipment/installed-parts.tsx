@@ -16,7 +16,7 @@ import type { Device } from "./equipment-data"
 export function InstalledParts({ device }: { device: Device }) {
   const { can } = useAuth()
   const canReadComponents = can("assets:components:read")
-  const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 10 })
+  const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 20 })
   const client = useQueryClient()
   const params = {
     page: pagination.pageIndex + 1,
@@ -85,12 +85,15 @@ export function InstalledParts({ device }: { device: Device }) {
         canReadComponents ? (
           <Link
             to={`/assets/components/${row.original.part.id}`}
-            className="font-mono text-primary hover:underline"
+            title={row.original.part.internal_code}
+            className="block max-w-44 truncate font-mono text-xs text-primary hover:underline"
           >
             {row.original.part.internal_code}
           </Link>
         ) : (
-          <span className="font-mono">{row.original.part.internal_code}</span>
+          <span title={row.original.part.internal_code} className="block max-w-44 truncate font-mono text-xs">
+            {row.original.part.internal_code}
+          </span>
         ),
     },
     {
@@ -101,12 +104,20 @@ export function InstalledParts({ device }: { device: Device }) {
     {
       id: "installed",
       header: "安装时间",
-      cell: ({ row }) => formatDateTime(row.original.installed_at),
+      cell: ({ row }) => (
+        <span className="whitespace-nowrap text-xs tabular-nums">
+          {formatDateTime(row.original.installed_at)}
+        </span>
+      ),
     },
     {
       id: "recorded",
       header: "登记时间",
-      cell: ({ row }) => formatDateTime(row.original.recorded_at),
+      cell: ({ row }) => (
+        <span className="whitespace-nowrap text-xs tabular-nums">
+          {formatDateTime(row.original.recorded_at)}
+        </span>
+      ),
     },
   ]
   async function refresh() {

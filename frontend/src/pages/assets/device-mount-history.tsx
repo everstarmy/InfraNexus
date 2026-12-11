@@ -99,44 +99,64 @@ export function DeviceMountHistory({ device }: { device: string }) {
         signal,
       ),
   })
+  const positionItems = positionHistory.data?.data.items ?? []
+  const ipItems = ipHistory.data?.data.items ?? []
+  const positionEmpty =
+    !positionHistory.isPending && !positionHistory.error && positionItems.length === 0
+  const ipEmpty = !ipHistory.isPending && !ipHistory.error && ipItems.length === 0
+
   return (
     <div className="space-y-4">
-      <DataTable
-        columns={positions}
-        data={positionHistory.data?.data.items ?? []}
-        getRowId={(row) => row.id}
-        loading={positionHistory.isPending}
-        error={positionHistory.error}
-        onRetry={() => void positionHistory.refetch()}
-        toolbarTitle="机位履历"
-        serverFiltering
-        hideSearch
-        hideRefresh
-        emptyTitle="暂无机位记录"
-        serverPagination={{
-          ...positionPage,
-          total: positionHistory.data?.data.total ?? 0,
-          onChange: setPositionPage,
-        }}
-      />
-      <DataTable
-        columns={ips}
-        data={ipHistory.data?.data.items ?? []}
-        getRowId={(row) => row.id}
-        loading={ipHistory.isPending}
-        error={ipHistory.error}
-        onRetry={() => void ipHistory.refetch()}
-        toolbarTitle="IP 履历"
-        serverFiltering
-        hideSearch
-        hideRefresh
-        emptyTitle="暂无 IP 分配记录"
-        serverPagination={{
-          ...addressPage,
-          total: ipHistory.data?.data.total ?? 0,
-          onChange: setAddressPage,
-        }}
-      />
+      {positionEmpty ? (
+        <div className="flex items-center justify-between rounded-lg border border-dashed px-4 py-3 text-xs">
+          <span className="font-medium text-foreground">机位履历</span>
+          <span className="text-muted-foreground">暂无机位记录</span>
+        </div>
+      ) : (
+        <DataTable
+          columns={positions}
+          data={positionItems}
+          getRowId={(row) => row.id}
+          loading={positionHistory.isPending}
+          error={positionHistory.error}
+          onRetry={() => void positionHistory.refetch()}
+          toolbarTitle="机位履历"
+          serverFiltering
+          hideSearch
+          hideRefresh
+          emptyTitle="暂无机位记录"
+          serverPagination={{
+            ...positionPage,
+            total: positionHistory.data?.data.total ?? 0,
+            onChange: setPositionPage,
+          }}
+        />
+      )}
+      {ipEmpty ? (
+        <div className="flex items-center justify-between rounded-lg border border-dashed px-4 py-3 text-xs">
+          <span className="font-medium text-foreground">IP 履历</span>
+          <span className="text-muted-foreground">暂无 IP 分配记录</span>
+        </div>
+      ) : (
+        <DataTable
+          columns={ips}
+          data={ipItems}
+          getRowId={(row) => row.id}
+          loading={ipHistory.isPending}
+          error={ipHistory.error}
+          onRetry={() => void ipHistory.refetch()}
+          toolbarTitle="IP 履历"
+          serverFiltering
+          hideSearch
+          hideRefresh
+          emptyTitle="暂无 IP 分配记录"
+          serverPagination={{
+            ...addressPage,
+            total: ipHistory.data?.data.total ?? 0,
+            onChange: setAddressPage,
+          }}
+        />
+      )}
     </div>
   )
 }

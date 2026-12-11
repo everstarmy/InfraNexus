@@ -3,12 +3,12 @@ import { cn } from "@/lib/utils"
 import type { AssetDeviceDTO } from "@/services/assets"
 
 const hardwareColumns = [
-  { id: "server_cpu", label: "CPU", kind: "cpu", size: 205, minSize: 140 },
-  { id: "server_memory", label: "内存", kind: "memory", size: 220, minSize: 145 },
-  { id: "server_disks", label: "硬盘", kind: "disk", size: 270, minSize: 165 },
-  { id: "server_nic", label: "网卡", kind: "nic", size: 210, minSize: 140 },
-  { id: "server_hba", label: "HBA 卡", kind: "hba", size: 205, minSize: 135 },
-  { id: "server_raid", label: "RAID 卡", kind: "controller", size: 230, minSize: 145 },
+  { id: "server_cpu", label: "CPU", kind: "cpu", size: 145, minSize: 120 },
+  { id: "server_memory", label: "内存", kind: "memory", size: 150, minSize: 125 },
+  { id: "server_disks", label: "硬盘", kind: "disk", size: 175, minSize: 145 },
+  { id: "server_nic", label: "网卡", kind: "nic", size: 145, minSize: 120 },
+  { id: "server_hba", label: "HBA 卡", kind: "hba", size: 165, minSize: 130 },
+  { id: "server_raid", label: "RAID 卡", kind: "controller", size: 175, minSize: 135 },
 ]
 
 export const serverPropertyColumnLabels = {
@@ -96,8 +96,8 @@ export const serverPropertyColumns: ColumnDef<AssetDeviceDTO>[] = [
     id: "management_ips",
     accessorFn: (row) => (row.management_ips ?? []).map((ip) => ip.address).join("\n"),
     header: "管理 IP",
-    size: 175,
-    minSize: 135,
+    size: 135,
+    minSize: 115,
     meta: {
       autoSizeText: (row) => (row.management_ips ?? []).map((ip) => ip.address)[0] ?? "",
       export: {

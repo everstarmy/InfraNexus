@@ -1,7 +1,10 @@
+import { useEffect, useState } from "react"
 import {
   Boxes,
   Cable,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Cpu,
   HardDrive,
   Network,
@@ -19,8 +22,15 @@ import {
   SPEC_FIELD_LABELS,
   labelComponentKind,
 } from "@/components/receiving/receiving-meta"
+import {
+  Carousel,
+  CarouselContent,
+  CarouselItem,
+  type CarouselApi,
+} from "@/components/ui/carousel"
 import { formatDateTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import type { HardwareGroup } from "@/services/assets"
 import { EquipmentChassisVisual } from "./chassis-visual"
 import {
   HardwareBreakdownChart,
@@ -79,14 +89,131 @@ const subsystemIcons: Record<HardwareSubsystemCard["icon"], typeof Cpu> = {
   power: Zap,
 }
 
-function HardwareSubsystem({ card }: { card: HardwareSubsystemCard }) {
+const AUTOPLAY_INTERVAL_MS = 4000
+
+function SubsystemItemRow({
+  group,
+  showKindBadge = false,
+}: {
+  group: HardwareGroup
+  showKindBadge?: boolean
+}) {
+  const tokens = getSpecHighlightTokens(group.spec)
+  return (
+    <div className="space-y-1.5 text-xs">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span className="min-w-0 truncate font-medium text-foreground" title={group.name}>
+            {group.name}
+          </span>
+          {showKindBadge && (
+            <span className="shrink-0 rounded border border-border/60 bg-muted/50 px-1.5 py-0.5 text-[10px] leading-none text-muted-foreground">
+              {labelComponentKind(group.kind)}
+            </span>
+          )}
+        </div>
+        <span className="shrink-0 rounded-full border border-primary/20 bg-primary/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-primary">
+          × {group.quantity}
+        </span>
+      </div>
+      {tokens.length > 0 ? (
+        <div className="flex flex-wrap gap-1">
+          {tokens.map((tok) => (
+            <span
+              key={tok}
+              className="rounded bg-muted/70 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground"
+            >
+              {tok}
+            </span>
+          ))}
+        </div>
+      ) : (
+        <p className="text-[11px] leading-5 text-muted-foreground">已登记型号，暂无细分规格</p>
+      )}
+    </div>
+  )
+}
+
+function HardwareSubsystem({
+  card,
+  className,
+  autoplayOffsetMs = 0,
+}: {
+  card: HardwareSubsystemCard
+  className?: string
+  autoplayOffsetMs?: number
+}) {
   const Icon = subsystemIcons[card.icon]
   const tone = toneStyles[card.tone]
   const isUnregistered = card.headline === "未登记"
+  const hasMultiple = card.items.length > 1
+  const hasMixedKinds = new Set(card.items.map((item) => item.kind)).size > 1
+  const [api, setApi] = useState<CarouselApi>()
+  const [currentSlide, setCurrentSlide] = useState(0)
+  const [paused, setPaused] = useState(false)
+
+  useEffect(() => {
+    if (!api) return
+    const sync = () => {
+      setCurrentSlide(api.selectedScrollSnap())
+    }
+    sync()
+    api.on("select", sync)
+    api.on("reInit", sync)
+    return () => {
+      api.off("select", sync)
+      api.off("reInit", sync)
+    }
+  }, [api])
+
+  useEffect(() => {
+    if (!api || !hasMultiple || paused) return
+    if (
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return
+    }
+    let intervalId: number | undefined
+    const timeoutId = window.setTimeout(() => {
+      intervalId = window.setInterval(() => {
+        if (document.visibilityState === "visible") {
+          api.scrollNext()
+        }
+      }, AUTOPLAY_INTERVAL_MS)
+    }, autoplayOffsetMs)
+    return () => {
+      window.clearTimeout(timeoutId)
+      if (intervalId !== undefined) {
+        window.clearInterval(intervalId)
+      }
+    }
+  }, [api, autoplayOffsetMs, hasMultiple, paused])
+
+  const interactionProps = hasMultiple
+    ? {
+        onMouseEnter: () => setPaused(true),
+        onMouseLeave: () => setPaused(false),
+        onFocusCapture: () => setPaused(true),
+        onBlurCapture: (e: React.FocusEvent<HTMLElement>) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+            setPaused(false)
+          }
+        },
+      }
+    : {}
+
   return (
-    <article className="flex min-w-0 flex-col gap-3 rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
+    <article
+      className={cn(
+        "flex h-full min-w-0 flex-col gap-3 rounded-xl border border-border/80 bg-card p-4 shadow-2xs",
+        className,
+      )}
+      {...interactionProps}
+    >
       <div className="space-y-2">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex h-6 items-center justify-between gap-2">
           <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-muted-foreground">
             <span
               aria-hidden="true"
@@ -97,70 +224,104 @@ function HardwareSubsystem({ card }: { card: HardwareSubsystemCard }) {
             >
               <Icon className="size-3.5" />
             </span>
-            <span className="wrap-anywhere">{card.title}</span>
+            <span className="truncate" title={card.title}>
+              {card.title}
+            </span>
           </span>
-          <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-            台账
-          </span>
+          {hasMultiple ? (
+            <div className="flex shrink-0 items-center gap-0.5 rounded-md border border-border/70 bg-muted/40 px-1 py-0.5 text-[11px] text-muted-foreground">
+              <button
+                type="button"
+                onClick={() => api?.scrollPrev()}
+                aria-label={`上一项${card.title}`}
+                className="flex size-4 items-center justify-center rounded transition-colors hover:bg-background hover:text-foreground"
+              >
+                <ChevronLeft className="size-3" />
+              </button>
+              <span className="min-w-8 text-center font-mono text-[10px] tabular-nums text-foreground/80">
+                {Math.min(currentSlide, card.items.length - 1) + 1} / {card.items.length}
+              </span>
+              <button
+                type="button"
+                onClick={() => api?.scrollNext()}
+                aria-label={`下一项${card.title}`}
+                className="flex size-4 items-center justify-center rounded transition-colors hover:bg-background hover:text-foreground"
+              >
+                <ChevronRight className="size-3" />
+              </button>
+            </div>
+          ) : (
+            <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+              台账
+            </span>
+          )}
         </div>
 
-        <div>
+        <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <p
             className={cn(
-              "text-lg font-semibold tabular-nums tracking-tight wrap-anywhere",
+              "text-lg leading-7 font-semibold tabular-nums tracking-tight wrap-anywhere",
               isUnregistered && "text-sm font-normal text-muted-foreground",
             )}
           >
             {card.headline}
           </p>
-          {card.subline && <p className="mt-0.5 text-xs text-muted-foreground">{card.subline}</p>}
+          {card.subline && (
+            <span
+              title={card.subline}
+              className="inline-flex max-w-full items-center truncate rounded-md border border-border/60 bg-muted/50 px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
+            >
+              {card.subline}
+            </span>
+          )}
         </div>
       </div>
 
-      {card.items.length > 0 ? (
-        <ul className="space-y-2 border-t border-border/60 pt-2.5">
-          {card.items.map((group) => {
-            const tokens = getSpecHighlightTokens(group.spec)
-            return (
-              <li key={group.revision_id} className="space-y-1 text-xs">
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="min-w-0 font-medium text-foreground wrap-anywhere">
-                    {group.name}
-                  </span>
-                  <span className="shrink-0 rounded-full border border-primary/20 bg-primary/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-primary">
-                    × {group.quantity}
-                  </span>
-                </div>
-                {tokens.length > 0 && (
-                  <div className="flex flex-wrap gap-1">
-                    {tokens.map((tok) => (
-                      <span
-                        key={tok}
-                        className="rounded bg-muted/70 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground"
-                      >
-                        {tok}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </li>
-            )
-          })}
-        </ul>
-      ) : card.specChips?.length ? (
-        <dl className="grid grid-cols-1 gap-1.5 border-t border-border/60 pt-2.5 text-xs">
-          {card.specChips.map(([label, val]) => (
-            <div key={label} className="flex items-center justify-between gap-2">
-              <dt className="text-muted-foreground">{label}</dt>
-              <dd className="font-mono font-medium text-foreground">{val}</dd>
+      <div className="border-t border-border/60 pt-2.5">
+        {hasMultiple ? (
+          <Carousel
+            setApi={setApi}
+            opts={{ loop: true, align: "start" }}
+            orientation="horizontal"
+            aria-label={`${card.title}型号轮播`}
+            className="w-full"
+          >
+            <CarouselContent className="-ml-3">
+              {card.items.map((group) => (
+                <CarouselItem key={group.revision_id} className="pl-3">
+                  <SubsystemItemRow group={group} showKindBadge={hasMixedKinds} />
+                </CarouselItem>
+              ))}
+            </CarouselContent>
+          </Carousel>
+        ) : card.items.length === 1 ? (
+          <SubsystemItemRow group={card.items[0]} />
+        ) : card.specChips?.length ? (
+          <div className="space-y-1.5 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium text-foreground">在位光模块汇总参数</span>
+              <span className="shrink-0 rounded-full border border-primary/20 bg-primary/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-primary">
+                {card.specChips.length} 项规格
+              </span>
             </div>
-          ))}
-        </dl>
-      ) : (
-        <p className="border-t border-border/60 pt-2.5 text-xs text-muted-foreground">
-          {card.emptyText || "暂未登记组件"}
-        </p>
-      )}
+            <div className="flex flex-wrap gap-1">
+              {card.specChips.map(([label, val]) => (
+                <span
+                  key={label}
+                  className="inline-flex items-center gap-1 rounded bg-muted/70 px-1.5 py-0.5 text-[10px] text-muted-foreground"
+                >
+                  <span>{label}</span>
+                  <span className="font-mono text-foreground">{val}</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <p className="text-xs leading-5 text-muted-foreground">
+            {card.emptyText || "暂未登记组件"}
+          </p>
+        )}
+      </div>
     </article>
   )
 }
@@ -183,28 +344,21 @@ export function InventorySummary({
 
   const totalHardwareUnits = (device.hardware ?? []).reduce((s, g) => s + g.quantity, 0)
   const sysEntries = Object.entries(device.observation?.system_info ?? {})
-  const isServer = profile.category === "server"
-  const columnCount = isServer ? 3 : 2
-  const columnClass = isServer ? "lg:col-span-4" : "md:col-span-6"
-  // Each column stacks independently so a long component list does not stretch adjacent cards.
-  const subsystemColumns = subsystems
-    .slice(0, columnCount)
-    .map((_, columnIndex) =>
-      subsystems.filter((_, cardIndex) => cardIndex % columnCount === columnIndex),
-    )
+  const cardColClass =
+    profile.category === "server"
+      ? "col-span-12 md:col-span-6 xl:col-span-4"
+      : "col-span-12 md:col-span-6"
 
   return (
     <div className="w-full min-w-0 space-y-4 animate-in fade-in-0 duration-200">
-      <section aria-label="硬件装机配置摘要" className="grid grid-cols-12 items-start gap-3.5">
-        {subsystemColumns.map((cards) => (
-          <div
-            key={cards[0].id}
-            className={cn("col-span-12 flex min-w-0 flex-col gap-3.5", columnClass)}
-          >
-            {cards.map((card) => (
-              <HardwareSubsystem key={card.id} card={card} />
-            ))}
-          </div>
+      <section aria-label="硬件装机配置摘要" className="grid grid-cols-12 items-stretch gap-3.5">
+        {subsystems.map((card, index) => (
+          <HardwareSubsystem
+            key={card.id}
+            card={card}
+            className={cardColClass}
+            autoplayOffsetMs={(index % 3) * 650}
+          />
         ))}
       </section>
 
@@ -213,11 +367,11 @@ export function InventorySummary({
         <div className="col-span-12 flex min-w-0 flex-col gap-4 lg:col-span-4">
           <div className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-sm font-semibold">
-                <CheckCircle2 size={15} className="text-primary" />
-                手工台账与规格完整度
+              <span className="inline-flex min-w-0 items-center gap-1.5 text-sm font-semibold">
+                <CheckCircle2 size={15} className="shrink-0 text-primary" />
+                <span className="truncate">手工台账与规格完整度</span>
               </span>
-              <span className="rounded-full border bg-muted/60 px-2 py-0.5 font-mono text-[11px]">
+              <span className="shrink-0 whitespace-nowrap rounded-full border bg-muted/60 px-2 py-0.5 font-mono text-[11px]">
                 v{device.configuration_version} · {totalHardwareUnits} 件
               </span>
             </div>
@@ -295,13 +449,51 @@ export function InventorySummary({
         <InstalledParts device={device} key={device.id + ":" + device.configuration_version} />
       </div>
 
-      {/* Component Specs + Chassis Schematic + Physical Specs */}
-      <div className="grid grid-cols-12 gap-4">
-        <section className="col-span-12 min-w-0 rounded-xl border border-border/80 bg-card p-5 shadow-2xs lg:col-span-8">
-          <h2 className="mb-4 flex items-center gap-2 font-semibold">
+      {/* Chassis Schematic + Physical Specs */}
+      <div className="grid grid-cols-12 items-stretch gap-4">
+        <div className="col-span-12 min-w-0 lg:col-span-6">
+          <EquipmentChassisVisual category={profile.category} device={device} />
+        </div>
+        <section className="col-span-12 min-w-0 rounded-xl border border-border/80 bg-card p-5 shadow-2xs lg:col-span-6">
+          <h2 className="flex items-center gap-2 font-semibold">
+            <Ruler size={16} className="text-primary" />
+            整机物理规格
+          </h2>
+          {device.physical_spec ? (
+            <SpecFields
+              spec={{
+                ...device.physical_spec.spec,
+                安装形式:
+                  MOUNTING_TYPE_LABELS[device.physical_spec.mounting_type] ||
+                  device.physical_spec.mounting_type,
+                "高度（U）": device.physical_spec.height_u,
+                rated_power_w:
+                  device.physical_spec.rated_power_w ?? device.physical_spec.spec.rated_power_w,
+              }}
+            />
+          ) : (
+            <p className="mt-2 text-sm text-muted-foreground">尚未登记整机规格</p>
+          )}
+        </section>
+      </div>
+
+      {/* Collapsible Component Specs */}
+      <details className="group rounded-xl border border-border/80 bg-card shadow-2xs">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 p-4 font-semibold [&::-webkit-details-marker]:hidden">
+          <span className="flex items-center gap-2 text-sm">
             <Boxes size={17} className="text-primary" />
             组件型号与完整规格
-          </h2>
+            <span className="rounded-full border bg-muted/60 px-2 py-0.5 font-mono text-[11px] font-normal text-muted-foreground">
+              {groups.length} 组 · {totalHardwareUnits} 件
+            </span>
+          </span>
+          <span className="inline-flex items-center gap-1 text-xs font-normal text-muted-foreground">
+            <span className="group-open:hidden">展开查看完整参数</span>
+            <span className="hidden group-open:inline">收起</span>
+            <ChevronRight className="size-4 transition-transform group-open:rotate-90" />
+          </span>
+        </summary>
+        <div className="border-t border-border/60 p-5">
           {groups.map(([title, items]) => (
             <div key={title} className="mb-5 last:mb-0">
               <div className="flex items-center justify-between rounded-lg bg-muted/70 px-3 py-2 text-xs font-semibold text-muted-foreground">
@@ -331,35 +523,10 @@ export function InventorySummary({
             </div>
           ))}
           {!groups.length && (
-            <p className="py-4 text-sm text-muted-foreground">尚未登记在位组件。</p>
+            <p className="py-2 text-sm text-muted-foreground">尚未登记在位组件。</p>
           )}
-        </section>
-
-        <div className="col-span-12 space-y-4 lg:col-span-4">
-          <EquipmentChassisVisual category={profile.category} device={device} />
-          <section className="rounded-xl border border-border/80 bg-card p-5 shadow-2xs">
-            <h2 className="flex items-center gap-2 font-semibold">
-              <Ruler size={16} className="text-primary" />
-              整机物理规格
-            </h2>
-            {device.physical_spec ? (
-              <SpecFields
-                spec={{
-                  ...device.physical_spec.spec,
-                  安装形式:
-                    MOUNTING_TYPE_LABELS[device.physical_spec.mounting_type] ||
-                    device.physical_spec.mounting_type,
-                  "高度（U）": device.physical_spec.height_u,
-                  rated_power_w:
-                    device.physical_spec.rated_power_w ?? device.physical_spec.spec.rated_power_w,
-                }}
-              />
-            ) : (
-              <p className="mt-2 text-sm text-muted-foreground">尚未登记整机规格</p>
-            )}
-          </section>
         </div>
-      </div>
+      </details>
     </div>
   )
 }

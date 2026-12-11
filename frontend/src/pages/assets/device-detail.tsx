@@ -9,9 +9,9 @@ import { procurement } from "@/services/procurement"
 import { useMemo, useState } from "react"
 import { useLocation, useNavigate, useParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
-import { ArrowLeft, ArrowRight, Eye, History, Info, Lock } from "lucide-react"
+import { ArrowLeft, ArrowRight, Eye, History, Info, Lock, Server } from "lucide-react"
 import { PageHeader } from "@/components/common/page-header"
-import { deviceAssetViews } from "@/routing/device-asset-views"
+import { deviceAssetViews, equipmentDetailPath } from "@/routing/device-asset-views"
 import {
   AssetStatusBadge,
   formatSpecSummary,
@@ -264,6 +264,8 @@ function DeviceDetail({ id }: { id: string }) {
     )
   }
 
+  const equipPath = device ? equipmentDetailPath(device.category, device.id) : null
+
   return (
     <div className="space-y-4">
       <PageHeader
@@ -280,6 +282,12 @@ function DeviceDetail({ id }: { id: string }) {
               <ArrowLeft className="mr-1.5 size-4" />
               返回列表
             </Button>
+            {equipPath && (
+              <Button size="sm" variant="outline" onClick={() => navigate(equipPath)}>
+                <Server className="mr-1.5 size-4" />
+                设备工作台
+              </Button>
+            )}
             {device && can("work-orders:plan") && can("work-orders:change") &&
               ["in_stock", "in_service"].includes(device.lifecycle_state) && (
                 <Button size="sm" onClick={() => navigate("/work-orders/new?task_type=device.configuration", {
@@ -381,15 +389,33 @@ function DeviceDetail({ id }: { id: string }) {
               <CardContent className="text-xs text-muted-foreground space-y-1">
                 {(() => {
                   const warrantyMeta = getWarrantyMeta(device.warranty)
+                  const hasCurrentContract = Boolean(device.contracts?.some((c) => c.current))
                   return (
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span>维保：{warrantyLabel(device.warranty)}</span>
-                      <Badge
-                        variant={warrantyMeta.variant}
-                        className={cn("h-4 px-1.5 text-[10px] font-normal", warrantyMeta.className)}
-                      >
-                        {warrantyMeta.label}
-                      </Badge>
+                      {hasCurrentContract ? (
+                        <>
+                          <span>维保状态：</span>
+                          <Badge
+                            variant={warrantyMeta.variant}
+                            className={cn("h-4 px-1.5 text-[10px] font-normal", warrantyMeta.className)}
+                          >
+                            {warrantyMeta.label}
+                          </Badge>
+                          {device.warranty?.end_date && (
+                            <span>到期 {device.warranty.end_date}</span>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          <span>维保：{warrantyLabel(device.warranty)}</span>
+                          <Badge
+                            variant={warrantyMeta.variant}
+                            className={cn("h-4 px-1.5 text-[10px] font-normal", warrantyMeta.className)}
+                          >
+                            {warrantyMeta.label}
+                          </Badge>
+                        </>
+                      )}
                     </div>
                   )
                 })()}
@@ -583,7 +609,9 @@ function DeviceDetail({ id }: { id: string }) {
               <Info className="size-4" />
               <AlertTitle className="text-xs font-medium">组件安装变更状态说明</AlertTitle>
               <AlertDescription className="text-xs text-muted-foreground">
-                当前配置来自实物在位记录。服务器的组件拆装可从服务器列表创建配置调整工单。
+                {device?.category === "server"
+                  ? "当前配置来自实物在位记录。组件拆装可通过上方「发起维修换件」或在服务器台账创建配置调整工单。"
+                  : "当前配置来自实物在位记录，后续组件变动将同步更新配置版本。"}
               </AlertDescription>
             </Alert>
           )}

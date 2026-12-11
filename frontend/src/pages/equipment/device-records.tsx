@@ -1,10 +1,13 @@
 import { useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
+import { useQuery } from "@tanstack/react-query"
 import { ClipboardCheck, MapPin, ShieldCheck, ShoppingBag } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { formatDateTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
-import { warrantyLabel } from "@/lib/procurement"
+import { formatYuan, hasProcurementRole, warrantyLabel } from "@/lib/procurement"
+import { procurement } from "@/services/procurement"
 import { useAuth } from "@/stores/auth-context"
 import { DeviceMountHistory } from "@/pages/assets/device-mount-history"
 import { DeviceContracts } from "@/pages/assets/device-contracts"
@@ -50,30 +53,52 @@ function DocumentNumber({ number, path }: { number: string; path?: string }) {
 }
 
 export function Procurement({ device: d }: { device: Device }) {
-  const { can } = useAuth()
+  const { can, user } = useAuth()
+  const showCost =
+    hasProcurementRole(user) &&
+    can("arrival-orders:pricing") &&
+    can("api:GET:/api/v1/assets/devices/:id/acquisition-cost")
+  const cost = useQuery({
+    queryKey: ["procurement", "asset-cost", d.id],
+    queryFn: ({ signal }) => procurement.cost(d.id, signal),
+    enabled: showCost && Boolean(d.id),
+  })
+  const rows: [string, ReactNode][] = [
+    [
+      "采购订单",
+      <DocumentNumber
+        number={d.order_number}
+        path={
+          d.purchase_batch_id && can("arrival-orders:read")
+            ? "/arrival-orders/" + d.purchase_batch_id
+            : undefined
+        }
+      />,
+    ],
+    ["采购合同号", d.contract_number],
+    ["供应商", d.supplier_name],
+    ["订购配置", d.configuration_name],
+  ]
+  if (showCost) {
+    rows.push([
+      "含税采购单价",
+      cost.isError ? (
+        <Button size="xs" variant="link" className="h-auto p-0" onClick={() => void cost.refetch()}>
+          加载失败，重试
+        </Button>
+      ) : cost.isPending ? (
+        "读取中…"
+      ) : (
+        <span className="font-mono font-medium tabular-nums">
+          {formatYuan(cost.data.data.acquisition_cents)}
+        </span>
+      ),
+    ])
+  }
   return (
     <div className="grid grid-cols-12 gap-4">
       <div className="col-span-12 md:col-span-6">
-        <RecordGroup
-          title="采购来源"
-          icon={ShoppingBag}
-          rows={[
-            [
-              "采购订单",
-              <DocumentNumber
-                number={d.order_number}
-                path={
-                  d.purchase_batch_id && can("arrival-orders:read")
-                    ? "/arrival-orders/" + d.purchase_batch_id
-                    : undefined
-                }
-              />,
-            ],
-            ["采购合同号", d.contract_number],
-            ["供应商", d.supplier_name],
-            ["订购配置", d.configuration_name],
-          ]}
-        />
+        <RecordGroup title="采购来源" icon={ShoppingBag} rows={rows} />
       </div>
       <div className="col-span-12 md:col-span-6">
         <RecordGroup
@@ -101,6 +126,7 @@ export function Coverage({ device: d }: { device: Device }) {
   const { can } = useAuth()
   const [historyOpen, setHistoryOpen] = useState(false)
   const warrantyMeta = getWarrantyMeta(d.warranty)
+  const hasCurrentContract = Boolean(d.contracts?.some((c) => c.current))
 
   return (
     <div className="grid grid-cols-12 gap-4">
@@ -129,13 +155,34 @@ export function Coverage({ device: d }: { device: Device }) {
             [
               "维保条款",
               <div className="flex flex-wrap items-center gap-2">
-                <span>{warrantyLabel(d.warranty)}</span>
-                <Badge
-                  variant={warrantyMeta.variant}
-                  className={cn("h-4.5 px-1.5 text-[10px] font-normal", warrantyMeta.className)}
-                >
-                  {warrantyMeta.label}
-                </Badge>
+                {hasCurrentContract ? (
+                  <>
+                    <Badge
+                      variant={warrantyMeta.variant}
+                      className={cn("h-4.5 px-1.5 text-[10px] font-normal", warrantyMeta.className)}
+                    >
+                      {warrantyMeta.label}
+                    </Badge>
+                    {d.warranty?.end_date && (
+                      <span className="font-mono text-xs">到期 {d.warranty.end_date}</span>
+                    )}
+                    {d.warranty?.months ? (
+                      <span className="text-xs text-muted-foreground">
+                        （共 {d.warranty.months} 个月）
+                      </span>
+                    ) : null}
+                  </>
+                ) : (
+                  <>
+                    <span>{warrantyLabel(d.warranty)}</span>
+                    <Badge
+                      variant={warrantyMeta.variant}
+                      className={cn("h-4.5 px-1.5 text-[10px] font-normal", warrantyMeta.className)}
+                    >
+                      {warrantyMeta.label}
+                    </Badge>
+                  </>
+                )}
               </div>,
             ],
           ]}

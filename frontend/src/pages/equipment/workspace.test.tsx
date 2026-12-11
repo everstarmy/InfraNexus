@@ -761,3 +761,118 @@ it("硬件概览首屏配置卡片直接展示具体型号、数量与规格详�
     vi.unstubAllGlobals()
   }
 })
+
+it("多型号子系统启用横向轮播，所有卡片直接按 12 列网格对齐并纳入服务器光模块", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  const envelope = { code: 200000, message: "ok", request_id: "1", timestamp: 0 }
+  vi.spyOn(assetsService, "listCurrentConfigurationItems").mockResolvedValue({
+    ...envelope,
+    data: { items: [], total: 0, page: 1, page_size: 10 },
+  })
+  const d = makeDevice({
+    category: "server",
+    hardware: [
+      {
+        revision_id: "r-cpu",
+        kind: "cpu",
+        name: "Xeon 8592+",
+        quantity: 2,
+        spec: { schema_version: 1, cores: 64, threads: 128 },
+      },
+      {
+        revision_id: "r-disk-1",
+        kind: "disk",
+        name: "NVMe SSD 3.84TB",
+        quantity: 12,
+        spec: { schema_version: 1, capacity_bytes: 3.84 * 1000 ** 4, media_type: "SSD" },
+      },
+      {
+        revision_id: "r-disk-2",
+        kind: "disk",
+        name: "SATA SSD 960GB",
+        quantity: 4,
+        spec: { schema_version: 1, capacity_bytes: 960 * 1000 ** 3, media_type: "SSD" },
+      },
+      {
+        revision_id: "r-ctrl-1",
+        kind: "controller",
+        name: "RAID控制器 4GB缓存",
+        quantity: 1,
+        spec: { schema_version: 1, cache_gb: 4 },
+      },
+      {
+        revision_id: "r-psu-1",
+        kind: "power_supply",
+        name: "电源 2000W AC",
+        quantity: 2,
+        spec: { schema_version: 1, wattage: 2000 },
+      },
+      {
+        revision_id: "r-optic-1",
+        kind: "optical_module",
+        name: "25G SFP28 光模块",
+        quantity: 4,
+        spec: { schema_version: 1, speed_mbps: 25000, protocol: "25GE" },
+      },
+    ],
+  })
+  vi.spyOn(assetsService, "getDevice").mockResolvedValue({ ...envelope, data: d })
+
+  const serverRoute = detailRoutePages.find((r) => r.path === "assets/servers/:id")!
+  const ServerDetail = serverRoute.Page
+  const host = document.createElement("div")
+  const root = createRoot(host)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const wait = async (fn: () => void) =>
+    vi.waitFor(async () => {
+      await act(() => new Promise((r) => setTimeout(r, 5)))
+      fn()
+    })
+
+  try {
+    await serverRoute.preload()
+    await act(async () =>
+      root.render(
+        <MemoryRouter initialEntries={["/assets/servers/unit-1"]}>
+          <QueryClientProvider client={client}>
+            <TooltipProvider>
+              <Suspense fallback={null}>
+                <Routes>
+                  <Route path="/assets/servers/:id" element={<ServerDetail />} />
+                </Routes>
+              </Suspense>
+            </TooltipProvider>
+          </QueryClientProvider>
+        </MemoryRouter>,
+      ),
+    )
+
+    await wait(() => expect(host.textContent).toContain("16 块"))
+    const summarySection = host.querySelector('[aria-label="硬件装机配置摘要"]')!
+    const directCards = Array.from(summarySection.children).filter(
+      (el) => el.tagName.toLowerCase() === "article",
+    )
+    expect(directCards).toHaveLength(6)
+
+    const diskCard = directCards.find((el) => el.textContent?.includes("本地磁盘与阵列卡"))!
+    expect(diskCard.querySelector('[data-slot="carousel"]')).toBeTruthy()
+    expect(diskCard.textContent).toContain("1 / 3")
+    expect(diskCard.querySelector('button[aria-label="上一项本地磁盘与阵列卡"]')).toBeTruthy()
+    expect(diskCard.querySelector('button[aria-label="下一项本地磁盘与阵列卡"]')).toBeTruthy()
+    expect(diskCard.textContent).toContain("含控制器 / 阵列卡 ×1")
+
+    const cpuCard = directCards.find((el) => el.textContent?.includes("处理器 (CPU)"))!
+    expect(cpuCard.querySelector('[data-slot="carousel"]')).toBeNull()
+
+    const powerCard = directCards.find((el) => el.textContent?.includes("电源与散热 / 其他"))!
+    expect(powerCard.textContent).toContain("含光模块 ×4")
+    expect(powerCard.textContent).toContain("25G SFP28 光模块")
+    expect(powerCard.querySelector('[data-slot="carousel"]')).toBeTruthy()
+    expect(powerCard.textContent).toContain("1 / 2")
+  } finally {
+    await act(async () => root.unmount())
+    client.clear()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})

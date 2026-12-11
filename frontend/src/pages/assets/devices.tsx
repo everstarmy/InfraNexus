@@ -57,7 +57,7 @@ import { notify } from "@/lib/notify"
 import { formatYuan, hasProcurementRole } from "@/lib/procurement"
 import { queryKeys } from "@/lib/query-keys"
 import { cn } from "@/lib/utils"
-import { deviceAssetViews } from "@/routing/device-asset-views"
+import { deviceAssetViews, equipmentDetailPath } from "@/routing/device-asset-views"
 import { healthMeta } from "@/pages/equipment/equipment-data"
 import { assetsService, type AssetDeviceDTO } from "@/services/assets"
 import { mountOrderLimit, workOrderKinds } from "@/services/work-orders"
@@ -395,12 +395,13 @@ export default function DeviceAssetsPage() {
     can("arrival-orders:pricing") &&
     can("api:GET:/api/v1/assets/devices/:id/acquisition-cost")
   const canReadReceipt = can("receipts:read")
+  const canReadOrders = can("arrival-orders:read")
   const canReadModels = can("model-management:device-models:read")
   const canReadCompanies = can("vendor-management:companies:read")
 
   const canRead = can("assets:devices:read")
   const canHistory = can("assets:devices:history")
-  const canPlan = isServer && canRead && can("work-orders:plan")
+  const canPlan = isCategoryView && canRead && can("work-orders:plan")
   const canLink = canRead && can("assets:devices:link-contract")
   const canSelect = canPlan || canLink
   const allowWorkOrderChanges = can("work-orders:change")
@@ -665,8 +666,8 @@ export default function DeviceAssetsPage() {
       {
         accessorKey: "asset_code",
         header: "资产编码 / 序列号",
-        size: isCategoryView ? 240 : 300,
-        minSize: isCategoryView ? 185 : 190,
+        size: isServer ? 190 : isCategoryView ? 240 : 300,
+        minSize: isServer ? 160 : isCategoryView ? 185 : 190,
         meta: {
           export: {
             enabled: true,
@@ -701,9 +702,19 @@ export default function DeviceAssetsPage() {
                 >
                   SN
                 </Badge>
-                <span className="truncate font-mono text-[11px] tabular-nums text-foreground/80">
-                  {d.serial_number || "—"}
-                </span>
+                {d.serial_number ? (
+                  <Link
+                    to={target.to}
+                    state={target.state}
+                    className="truncate font-mono text-[11px] tabular-nums text-foreground/80 hover:text-primary hover:underline"
+                  >
+                    {d.serial_number}
+                  </Link>
+                ) : (
+                  <span className="truncate font-mono text-[11px] tabular-nums text-foreground/80">
+                    —
+                  </span>
+                )}
               </div>
             </div>
           )
@@ -712,8 +723,8 @@ export default function DeviceAssetsPage() {
       {
         accessorKey: "model_name",
         header: "设备型号",
-        size: isServer ? 190 : isCategoryView ? 185 : 200,
-        minSize: 145,
+        size: isServer ? 155 : isCategoryView ? 185 : 200,
+        minSize: isServer ? 130 : 145,
         meta: {
           export: {
             enabled: true,
@@ -799,8 +810,8 @@ export default function DeviceAssetsPage() {
       {
         accessorKey: "lifecycle_state",
         header: "状态 / 当前位置",
-        size: isServer ? 190 : 165,
-        minSize: 135,
+        size: isServer ? 155 : 165,
+        minSize: isServer ? 125 : 135,
         meta: {
           export: {
             enabled: true,
@@ -852,8 +863,8 @@ export default function DeviceAssetsPage() {
         id: "warranty",
         accessorFn: (row) => row.warranty?.end_date ?? "",
         header: "维保状态",
-        size: 160,
-        minSize: 130,
+        size: isServer ? 140 : 160,
+        minSize: isServer ? 120 : 130,
         meta: {
           export: {
             enabled: true,
@@ -976,6 +987,7 @@ export default function DeviceAssetsPage() {
         : []),
       createActionsColumn<AssetDeviceDTO>({
         actions: (item) => {
+          const equipPath = !isCategoryView ? equipmentDetailPath(item.category, item.id) : null
           const base = [
             {
               key: "detail",
@@ -983,6 +995,16 @@ export default function DeviceAssetsPage() {
               icon: <Eye />,
               onSelect: () => openDevice(item),
             },
+            ...(equipPath
+              ? [
+                  {
+                    key: "equipment-workspace",
+                    label: "查看专用设备工作台",
+                    icon: <Server />,
+                    onSelect: () => navigate(equipPath),
+                  },
+                ]
+              : []),
             ...(isCategoryView
               ? [
                   {
@@ -1047,12 +1069,29 @@ export default function DeviceAssetsPage() {
     ],
   )
 
+  const onboardingActions =
+    canReadOrders || canReadReceipt ? (
+      <div className="flex flex-wrap items-center gap-2">
+        {canReadOrders && (
+          <Button size="sm" variant="outline" onClick={() => navigate("/arrival-orders")}>
+            采购入库
+          </Button>
+        )}
+        {canReadReceipt && (
+          <Button size="sm" variant="outline" onClick={() => navigate("/receipts")}>
+            到货验收
+          </Button>
+        )}
+      </div>
+    ) : undefined
+
   return (
     <div className="table-workspace flex min-w-0 flex-col gap-2">
       <PageHeader
         title={view.category ? view.title + "资产台账" : "设备资产台账"}
         description={view.description}
         icon={view.icon}
+        actions={onboardingActions}
       />
 
       {canLink && contractDevices.length > 0 && <BulkContractLink devices={contractDevices} close={()=>setContractDevices([])} onLinked={()=>setSelectedDevices([])} />}
@@ -1063,7 +1102,13 @@ export default function DeviceAssetsPage() {
             title={view.tableTitle}
             count={listQuery.data?.data.total}
             trailing={
-              selectedDevices.length === 0 && canSelect ? (canLink ? "勾选设备后可批量关联合同" : "勾选服务器后可批量发起工单") : undefined
+              selectedDevices.length === 0 && canSelect
+                ? canPlan && canLink
+                  ? "勾选设备后可批量发起工单或关联合同"
+                  : canLink
+                    ? "勾选设备后可批量关联合同"
+                    : "勾选设备后可批量发起工单"
+                : undefined
             }
           />
         }
@@ -1085,7 +1130,7 @@ export default function DeviceAssetsPage() {
           }}
           tablePreference={
             user?.id
-              ? { userId: user.id, tableId: view.tableId, schemaVersion: isServer ? 3 : 2 }
+              ? { userId: user.id, tableId: view.tableId, schemaVersion: isServer ? 5 : 2 }
               : undefined
           }
           viewport={{
@@ -1104,6 +1149,7 @@ export default function DeviceAssetsPage() {
             order_number: false,
             contract_number: false,
             purchase_price_cents: false,
+            ...(isServer ? { server_hba: false, server_raid: false, receipt_number: false } : {}),
           }}
           columns={columns}
           data={pageDevices}
@@ -1177,6 +1223,7 @@ export default function DeviceAssetsPage() {
           emptyDescription={
             canRead ? "完成到货验收并提交建账后，实物设备将自动进入本台账。" : undefined
           }
+          emptyAction={canRead ? onboardingActions : undefined}
           searchTrailing={
             <>
               <div

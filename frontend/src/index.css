@@ -332,6 +332,19 @@
    child intrinsic, rather than feeding the root's transitioning height back. */
 [data-slot="toast"] > [data-slot="toast-content"] { height: auto; }
 
+/* Prevent duplicate browser dropdown indicators and wrapped option text inside NativeSelect. */
+[data-slot="native-select"] {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+[data-slot="native-select"]::picker-icon {
+  display: none;
+}
+
 /* These list pages own a bounded desktop workspace. Other routes keep natural height.
    Short/narrow viewports deliberately fall back to page scrolling. Fullscreen
    tables are portalled outside this scope and retain their own fill layout. */

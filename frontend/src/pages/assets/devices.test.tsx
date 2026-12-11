@@ -301,8 +301,19 @@ describe("DeviceAssetsPage", () => {
     const headers = [...host.querySelectorAll("th")].map((cell) => cell.textContent?.trim())
     if (category === "server") {
       expect(headers).toEqual(
-        expect.arrayContaining(["CPU", "内存", "硬盘", "网卡", "HBA 卡", "RAID 卡", "管理 IP"]),
+        expect.arrayContaining([
+          "CPU",
+          "内存",
+          "硬盘",
+          "网卡",
+          "管理 IP",
+          "状态 / 当前位置",
+          "维保状态",
+        ]),
       )
+      expect(headers).not.toContain("HBA 卡")
+      expect(headers).not.toContain("RAID 卡")
+      expect(headers).not.toContain("来源验收单 / 入库日期")
       expect(host.textContent).toContain("4 × DDR5 RDIMM")
       expect(host.textContent).toContain("2 × Xeon Gold 6430")
       expect(host.textContent).not.toContain("合计 128 GB")
@@ -311,7 +322,25 @@ describe("DeviceAssetsPage", () => {
       expect(headers).toContain("当前装机配置")
       expect(headers).not.toContain("CPU")
     }
+    expect(host.textContent).toContain("勾选设备后可批量发起工单")
     expect(host.textContent).not.toContain(sampleDevice.configuration_name)
+  })
+
+  it("shows combined batch hint on category views when user can both plan work orders and link contracts", async () => {
+    canMock.mockImplementation(() => true)
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/assets/servers"]}>
+          <QueryClientProvider client={queryClient}>
+            <TooltipProvider>
+              <DeviceAssetsPage />
+            </TooltipProvider>
+          </QueryClientProvider>
+        </MemoryRouter>,
+      )
+    })
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+    expect(host.textContent).toContain("勾选设备后可批量发起工单或关联合同")
   })
 
   it("从设备台账批量关联已有采购合同，无需工单规划权限", async () => {
@@ -907,7 +936,7 @@ describe("DeviceAssetsPage", () => {
       cpuHandle.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }))
     })
     expect(Number(cpuHandle.getAttribute("aria-valuenow"))).toBe(520)
-    expect(Number(modelHandle.getAttribute("aria-valuenow"))).toBe(190)
+    expect(Number(modelHandle.getAttribute("aria-valuenow"))).toBe(155)
   })
 
   it("navigates to category instance detail from category lists and device detail from /assets/devices on row double-click", async () => {
@@ -978,5 +1007,71 @@ describe("DeviceAssetsPage", () => {
     const devicesResult = JSON.parse(host.querySelector("output")!.textContent!)
     expect(devicesResult.pathname).toBe("/assets/devices/dev-1")
     expect(devicesResult.state?.deviceAssetList).toBe("/assets/devices?lifecycle_state=in_stock")
+  })
+
+  it("provides onboarding entry buttons and navigable SN links in device ledgers", async () => {
+    function RouteProbe() {
+      const { pathname } = useLocation()
+      if (/^\/(arrival-orders|receipts|assets\/servers\/.+)$/.test(pathname)) {
+        return <output>{pathname}</output>
+      }
+      return <DeviceAssetsPage />
+    }
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/assets/servers"]}>
+          <QueryClientProvider client={queryClient}>
+            <TooltipProvider>
+              <RouteProbe />
+            </TooltipProvider>
+          </QueryClientProvider>
+        </MemoryRouter>,
+      )
+    })
+    await act(() => new Promise((resolve) => setTimeout(resolve, 30)))
+
+    const orderBtn = Array.from(host.querySelectorAll("button")).find(
+      (btn) => btn.textContent?.trim() === "采购入库",
+    )
+    const receiptBtn = Array.from(host.querySelectorAll("button")).find(
+      (btn) => btn.textContent?.trim() === "到货验收",
+    )
+    expect(orderBtn).toBeDefined()
+    expect(receiptBtn).toBeDefined()
+
+    const snLink = Array.from(host.querySelectorAll("a")).find(
+      (a) => a.textContent?.trim() === sampleDevice.serial_number,
+    )
+    expect(snLink).toBeDefined()
+    await act(async () => {
+      snLink!.click()
+    })
+    expect(host.querySelector("output")?.textContent).toBe("/assets/servers/dev-1")
+
+    // Empty category view also shows onboarding actions inside the empty state.
+    vi.mocked(assetsService.listDevices).mockResolvedValueOnce({
+      code: 200000,
+      message: "ok",
+      request_id: "empty-storage",
+      data: { items: [], total: 0, page: 1, page_size: 20 },
+    })
+    await act(async () => {
+      root.render(
+        <MemoryRouter key="empty-storage" initialEntries={["/assets/storage"]}>
+          <QueryClientProvider client={queryClient}>
+            <TooltipProvider>
+              <RouteProbe />
+            </TooltipProvider>
+          </QueryClientProvider>
+        </MemoryRouter>,
+      )
+    })
+    await act(() => new Promise((resolve) => setTimeout(resolve, 30)))
+
+    const allOrderBtns = Array.from(host.querySelectorAll("button")).filter(
+      (btn) => btn.textContent?.trim() === "采购入库",
+    )
+    expect(allOrderBtns.length).toBeGreaterThanOrEqual(2)
   })
 })

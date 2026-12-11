@@ -144,6 +144,33 @@ export function OperationsSummary({
   const hMeta = healthMeta[health]
   const quickAck = useHandleAlertMutation(device.id)
 
+  if (!snapshot && stats.unhandledCount === 0) {
+    return (
+      <section
+        aria-label="运行概览"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-2.5 shadow-xs"
+      >
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+          <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+            <Activity size={14} className="text-primary" />
+            运行状态：
+            <span aria-hidden="true" className={"size-2 rounded-full " + hMeta.dotClass} />
+            <span>待接入采集</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+            <Bell size={14} />
+            活动告警：0 条
+          </span>
+        </div>
+        {onOpenAlerts && (
+          <Button type="button" size="xs" variant="outline" onClick={onOpenAlerts}>
+            处理告警
+          </Button>
+        )}
+      </section>
+    )
+  }
+
   return (
     <section aria-label="运行概览" className="grid grid-cols-12 gap-4">
       <div className="col-span-12 rounded-xl border bg-card p-4 shadow-xs md:col-span-4">

@@ -106,6 +106,7 @@ export function buildHardwareSubsystems(device: Device): HardwareSubsystemCard[]
     const hostCards = components(device, "hba", "nic")
     const psus = components(device, "power_supply")
     const fans = components(device, "fan")
+    const optics = components(device, "optical_module")
     const others = components(device, "other")
     const diskQty = totalCount(disks)
     const rawCap = factText(device, "disk_raw_bytes") ?? capacity(disks)
@@ -115,6 +116,14 @@ export function buildHardwareSubsystems(device: Device): HardwareSubsystemCard[]
     const cardPorts = sumIntField(hostCards, (g) => g.spec.port_count)
     const psuQty = totalCount(psus)
     const fanQty = totalCount(fans)
+    const opticQty = totalCount(optics)
+    const storagePowerSublineParts = [`配置版本 v${device.configuration_version}`]
+    if ((psuQty || fanQty) && opticQty > 0) {
+      storagePowerSublineParts.push(`含光模块 ×${opticQty}`)
+    }
+    if (device.physical_spec?.rated_power_w) {
+      storagePowerSublineParts.push(`额定 ${device.physical_spec.rated_power_w} W`)
+    }
 
     return [
       {
@@ -149,11 +158,18 @@ export function buildHardwareSubsystems(device: Device): HardwareSubsystemCard[]
       {
         id: "storage-power",
         title: "电源与散热 / 其他",
-        headline: psuQty || fanQty ? `电源 ×${psuQty} · 风扇 ×${fanQty}` : "未登记",
-        subline: `配置版本 v${device.configuration_version}${device.physical_spec?.rated_power_w ? ` · 额定功率 ${device.physical_spec.rated_power_w} W` : ""}`,
+        headline:
+          psuQty || fanQty
+            ? `电源 ×${psuQty} · 风扇 ×${fanQty}`
+            : opticQty > 0
+              ? `光模块 ×${opticQty}`
+              : others.length
+                ? `${totalCount(others)} 件其他组件`
+                : "未登记",
+        subline: storagePowerSublineParts.join(" · "),
         icon: "power",
         tone: "info",
-        items: [...psus, ...fans, ...others],
+        items: [...psus, ...fans, ...optics, ...others],
         emptyText: "尚未登记电源与风扇组件",
       },
     ]
@@ -228,6 +244,7 @@ export function buildHardwareSubsystems(device: Device): HardwareSubsystemCard[]
   const hbas = components(device, "hba")
   const psus = components(device, "power_supply")
   const fans = components(device, "fan")
+  const optics = components(device, "optical_module")
   const others = components(device, "other")
 
   const cpuQty = totalCount(cpus)
@@ -251,6 +268,14 @@ export function buildHardwareSubsystems(device: Device): HardwareSubsystemCard[]
 
   const psuQty = totalCount(psus)
   const fanQty = totalCount(fans)
+  const opticQty = totalCount(optics)
+  const serverPowerSublineParts: string[] = []
+  if ((psuQty || fanQty) && opticQty > 0) {
+    serverPowerSublineParts.push(`含光模块 ×${opticQty}`)
+  }
+  if (device.physical_spec?.rated_power_w) {
+    serverPowerSublineParts.push(`额定 ${device.physical_spec.rated_power_w} W`)
+  }
 
   return [
     {
@@ -322,15 +347,15 @@ export function buildHardwareSubsystems(device: Device): HardwareSubsystemCard[]
       headline:
         psuQty || fanQty
           ? `电源 ×${psuQty} · 风扇 ×${fanQty}`
-          : others.length
-            ? `${totalCount(others)} 件其他组件`
-            : "未登记",
-      subline: device.physical_spec?.rated_power_w
-        ? `整机额定功耗 ${device.physical_spec.rated_power_w} W`
-        : undefined,
+          : opticQty > 0
+            ? `光模块 ×${opticQty}`
+            : others.length
+              ? `${totalCount(others)} 件其他组件`
+              : "未登记",
+      subline: serverPowerSublineParts.length ? serverPowerSublineParts.join(" · ") : undefined,
       icon: "power",
       tone: "default",
-      items: [...psus, ...fans, ...others],
+      items: [...psus, ...fans, ...optics, ...others],
       emptyText: "尚未登记电源或风扇",
     },
   ]
@@ -455,14 +480,19 @@ export function computeAlertStats(device: Device) {
 export function specCompleteness(device: Device, profile: EquipmentProfile) {
   const seen = new Set<string>()
   const combined: [string, string | number][] = []
+  const omitOptionalHba =
+    profile.category === "server" && components(device, "hba").length === 0
+  const isOptionalHba = (label: string) =>
+    omitOptionalHba && (label === "HBA 卡" || label === "HBA 物理端口")
+
   for (const [label, value] of profile.metrics(device)) {
-    if (!seen.has(label)) {
+    if (!seen.has(label) && !isOptionalHba(label)) {
       seen.add(label)
       combined.push([label, value])
     }
   }
   for (const fact of device.equipment?.facts ?? []) {
-    if (!seen.has(fact.label)) {
+    if (!seen.has(fact.label) && !isOptionalHba(fact.label)) {
       seen.add(fact.label)
       combined.push([fact.label, formatEquipmentValue(fact.value, fact.unit)])
     }
