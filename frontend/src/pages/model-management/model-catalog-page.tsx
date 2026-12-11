@@ -14,10 +14,11 @@ import { ManufacturerPicker } from "@/components/common/company-picker"
 import { PageHeader } from "@/components/common/page-header"
 import {
   AssetStatusBadge,
+  CompanyNameCell,
   getSpecHighlightTokens,
   labelComponentKind,
   labelDeviceCategory,
-  useCompanyNames,
+  useCompanyNameDirectory,
   useReceivingMetadata,
 } from "@/components/receiving/receiving-meta"
 import { ReceivingHistorySheet } from "@/components/receiving/receiving-history-sheet"
@@ -107,7 +108,7 @@ export function ModelCatalogPage({ mode }: { mode: CatalogMode }) {
     () => (listQuery.data?.data.items ?? []).map((item) => item.manufacturer_id),
     [listQuery.data],
   )
-  const manufacturerMap = useCompanyNames(manufacturerIds, canRead)
+  const manufacturerDirectory = useCompanyNameDirectory(manufacturerIds, canRead)
 
   const statusMutation = useMutation({
     mutationFn: ({ record, nextStatus }: { record: CatalogModelDTO; nextStatus: number }) =>
@@ -203,7 +204,11 @@ export function ModelCatalogPage({ mode }: { mode: CatalogMode }) {
         id: "manufacturer",
         header: "制造商",
         cell: ({ row }) => (
-          <span className="text-xs">{manufacturerMap.get(row.original.manufacturer_id) ?? row.original.manufacturer_id}</span>
+          <CompanyNameCell
+            id={row.original.manufacturer_id}
+            names={manufacturerDirectory.names}
+            pendingIds={manufacturerDirectory.pendingIds}
+          />
         ),
       },
       {
@@ -344,7 +349,7 @@ export function ModelCatalogPage({ mode }: { mode: CatalogMode }) {
       canUpdate,
       handleDelete,
       isComponent,
-      manufacturerMap,
+      manufacturerDirectory,
       navigate,
       statusMutation,
     ],

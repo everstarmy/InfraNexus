@@ -382,7 +382,7 @@ function DeviceModelDetail({ id }: { id: string }) {
       deviceModelsService.publishRevision(id, rev.id, rev.version, createIdempotencyKey("dev-pub")),
     onSuccess: (res) => {
       const label = res.data.name?.trim() || `配置 #${res.data.revision_no}`
-      notify.success(`设备配置「${label}」已发布，可供到货单选用`)
+      notify.success(`设备配置「${label}」已发布，可供采购订单选用`)
       setDirty(false)
       setConflict(null)
       queryClient.invalidateQueries({ queryKey: queryKeys.deviceModelsAll })
@@ -631,7 +631,7 @@ function DeviceModelDetail({ id }: { id: string }) {
           const label = rev.name?.trim() || `配置 #${rev.revision_no}`
           confirm({
             title: `发布设备配置「${label}」`,
-            description: "发布后配置内容永久只读，将可供新建到货单选择。",
+            description: "发布后配置内容永久只读，将可供新建采购订单选择。",
             confirmText: "确认发布",
             onConfirm: () => publishRevisionMutation.mutateAsync(rev),
           })
@@ -643,8 +643,8 @@ function DeviceModelDetail({ id }: { id: string }) {
             title: `${actionText}设备配置「${label}」`,
             description:
               nextStatus === 2
-                ? "停用后新建到货单明细将不再列出该配置；已有的到货单、验收单和设备资产不受影响。"
-                : "启用后该配置将重新出现在新建到货单明细的可选列表中。",
+                ? "停用后新建采购订单明细将不再列出该配置；已有的采购订单、验收单和设备资产不受影响。"
+                : "启用后该配置将重新出现在新建采购订单明细的可选列表中。",
             confirmText: `确认${actionText}`,
             tone: nextStatus === 2 ? "destructive" : "default",
             onConfirm: () => toggleRevisionStatusMutation.mutateAsync({ rev, nextStatus }),
@@ -753,7 +753,7 @@ function DeviceModelDetail({ id }: { id: string }) {
                   </div>
                   <p className="text-xs text-muted-foreground">
                     {editable
-                      ? "按组件分类维护每台设备出厂标配组件及数量（供到货单快速带出计划配置）。发布前每项标配需已在「型号兼容清单」中确认兼容。"
+                      ? "按组件分类维护每台设备出厂标配组件及数量（供采购订单快速带出计划配置）。发布前每项标配需已在「型号兼容清单」中确认兼容。"
                       : "以下为该配置的出厂标配组件清单与核心硬件规格汇总（已发布只读）。"}
                   </p>
                 </div>

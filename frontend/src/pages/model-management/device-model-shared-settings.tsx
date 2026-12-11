@@ -249,6 +249,7 @@ export function DeviceModelSharedSettings({
                     <Label htmlFor="model-mounting-type">安装形态</Label>
                     <NativeSelect
                       id="model-mounting-type"
+                      className="w-full"
                       value={physical.mounting_type}
                       onChange={(event) => {
                         const mountingType = event.target.value as MountingType

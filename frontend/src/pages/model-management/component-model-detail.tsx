@@ -310,7 +310,7 @@ function ComponentModelDetail({ id }: { id: string }) {
           }
           confirm({
             title: `发布版本 v${rev.revision_no}`,
-            description: "发布后版本内容将被锁定为只读，无法再修改或删除，并可被设备型号与到货单引用。",
+            description: "发布后版本内容将被锁定为只读，无法再修改或删除，并可被设备型号与采购订单引用。",
             confirmText: "确认发布",
             onConfirm: () => publishRevisionMutation.mutateAsync(rev),
           })

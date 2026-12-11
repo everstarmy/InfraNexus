@@ -252,7 +252,7 @@ export function ModelRevisionShell({
                 </div>
                 <CardDescription className="text-xs">
                   {isConfig
-                    ? "草稿可修改或发布；已发布配置永久只读，供到货单选用。"
+                    ? "草稿可修改或发布；已发布配置永久只读，供采购订单选用。"
                     : "草稿可修改或发布；已发布版本永久只读，供后续业务引用。"}
                 </CardDescription>
               </CardHeader>

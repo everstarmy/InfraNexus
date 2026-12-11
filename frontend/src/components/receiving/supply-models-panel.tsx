@@ -712,7 +712,7 @@ export function SupplyModelsPanel({
               </div>
               <CardDescription className="text-xs">
                 {side === "model"
-                  ? "维护可向该设备型号供货的供应商渠道；到货单将校验供货关系与双方启用状态。"
+                  ? "维护可向该设备型号供货的供应商渠道；采购订单将校验供货关系与双方启用状态。"
                   : "维护该供应商可供应的设备型号；停用关系不影响已生成的历史单据。"}
               </CardDescription>
             </div>
@@ -838,8 +838,8 @@ export function SupplyModelsPanel({
                     {hasActiveFilter
                       ? "请尝试调整搜索关键词或切换状态筛选条件。"
                       : side === "model"
-                        ? "添加供应商后，到货单录入该设备型号时可选用对应供货渠道。"
-                        : "添加设备型号后，到货单选择该供应商时可校验并选用对应型号。"}
+                        ? "添加供应商后，采购订单录入该设备型号时可选用对应供货渠道。"
+                        : "添加设备型号后，采购订单选择该供应商时可校验并选用对应型号。"}
                   </EmptyDescription>
                 </EmptyHeader>
                 <EmptyContent>
