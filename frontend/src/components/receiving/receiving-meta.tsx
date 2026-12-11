@@ -28,6 +28,73 @@ export function useCompanyName(companyId?: string | null, enabled = true) {
   })
 }
 
+export function useCompanyNameDirectory(
+  companyIds: ReadonlyArray<string | null | undefined>,
+  enabled = true,
+) {
+  const key = Array.from(
+    new Set(companyIds.filter((id): id is string => Boolean(id && id.trim()))),
+  )
+    .sort()
+    .join(",")
+  const stableIds = useMemo(() => (key ? key.split(",") : []), [key])
+
+  return useQueries({
+    queries: stableIds.map((id) => ({
+      queryKey: queryKeys.company(id),
+      queryFn: ({ signal }: { signal: AbortSignal }) => companiesService.get(id, signal),
+      enabled,
+      staleTime: 60 * 1000,
+      retry: false,
+    })),
+    combine: (results) => {
+      const names = new Map<string, string>()
+      const pendingIds = new Set<string>()
+      stableIds.forEach((id, index) => {
+        const result = results[index]
+        const name = result?.data?.data.name
+        if (name) {
+          names.set(id, name)
+        } else if (enabled && result?.isPending) {
+          pendingIds.add(id)
+        }
+      })
+      return { names, pendingIds }
+    },
+  })
+}
+
+export function CompanyNameCell({
+  id,
+  names,
+  pendingIds,
+}: {
+  id?: string | null
+  names: Map<string, string>
+  pendingIds: Set<string>
+}) {
+  if (!id) {
+    return <span className="text-xs text-muted-foreground">—</span>
+  }
+  const name = names.get(id)
+  if (name) {
+    return <span className="text-xs">{name}</span>
+  }
+  if (pendingIds.has(id)) {
+    return (
+      <span
+        aria-label="加载中"
+        className="inline-block h-3.5 w-24 animate-pulse rounded bg-muted align-middle"
+      />
+    )
+  }
+  return (
+    <span title={id} className="text-xs text-muted-foreground">
+      未知企业
+    </span>
+  )
+}
+
 export function useCompanyNames(companyIds: ReadonlyArray<string | null | undefined>, enabled = true) {
   const key = Array.from(
     new Set(companyIds.filter((id): id is string => Boolean(id && id.trim()))),
@@ -226,6 +293,10 @@ export const STATE_BADGE_MAP: Record<
   in_stock: { label: "在库", variant: "secondary" },
   pre_mount: { label: "预上架", variant: "outline" },
   in_service: { label: "服役中", variant: "default" },
+  usable: { label: "可用", variant: "secondary" },
+  healthy: { label: "正常", variant: "default" },
+  degraded: { label: "降级", variant: "outline" },
+  faulty: { label: "故障", variant: "destructive" },
   good: { label: "良品", variant: "default" },
   defective: { label: "故障", variant: "destructive" },
   // Diff change

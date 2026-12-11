@@ -4,7 +4,7 @@ import { hasProcurementRole, warrantyLabel } from "@/lib/procurement"
 import { SearchPicker } from "@/components/receiving/search-picker"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
 import { useEffect, useMemo, useState } from "react"
-import { useNavigate, useParams } from "react-router-dom"
+import { Link, useNavigate, useParams } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   ArrowLeft,
@@ -174,6 +174,14 @@ export default function ArrivalOrderDetailPage() {
   const componentRevMap = useMemo(() => {
     const m = new Map<string, string>()
     for (const opt of componentRevisionsQuery.data ?? []) m.set(opt.revision.id, opt.label)
+    return m
+  }, [componentRevisionsQuery.data])
+
+  const componentRevKindMap = useMemo(() => {
+    const m = new Map<string, string>()
+    for (const opt of componentRevisionsQuery.data ?? []) {
+      if (opt.model.kind) m.set(opt.revision.id, opt.model.kind)
+    }
     return m
   }, [componentRevisionsQuery.data])
 
@@ -551,25 +559,52 @@ export default function ArrivalOrderDetailPage() {
                   {line.expected_components.length === 0 ? (
                     <div className="text-xs text-muted-foreground">无计划组件要求（空机框验收）</div>
                   ) : (
-                    <div className="grid grid-cols-12 gap-2 text-xs">
-                      {line.expected_components.map((comp) => (
-                        <div
-                          key={comp.id}
-                          className="col-span-12 md:col-span-6 flex items-center justify-between rounded border bg-background px-3 py-2"
-                        >
-                          <div className="min-w-0 pr-2">
-                            <div className="font-medium truncate">
-                              {componentRevMap.get(comp.part_model_revision_id) ?? comp.part_model_revision_id}
+                    <div className="space-y-3 text-xs">
+                      {(() => {
+                        const byKind = new Map<string, typeof line.expected_components>()
+                        for (const comp of line.expected_components) {
+                          const kind = componentRevKindMap.get(comp.part_model_revision_id) || "other"
+                          const list = byKind.get(kind) ?? []
+                          list.push(comp)
+                          byKind.set(kind, list)
+                        }
+                        const orderedKinds = [
+                          ...new Set([...Object.keys(COMPONENT_KIND_LABELS), ...byKind.keys()]),
+                        ].filter((kind) => byKind.has(kind))
+                        return orderedKinds.map((kind) => {
+                          const comps = byKind.get(kind)!
+                          const kindQty = comps.reduce((sum, c) => sum + c.quantity, 0)
+                          return (
+                            <div key={kind} className="space-y-1.5">
+                              <div className="flex items-center justify-between rounded bg-muted/60 px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
+                                <span>{labelComponentKind(kind)}</span>
+                                <span className="font-mono">{kindQty} 件</span>
+                              </div>
+                              <div className="grid grid-cols-12 gap-2">
+                                {comps.map((comp) => (
+                                  <div
+                                    key={comp.id}
+                                    className="col-span-12 md:col-span-6 flex items-center justify-between rounded border bg-background px-3 py-2"
+                                  >
+                                    <div className="min-w-0 pr-2">
+                                      <div className="font-medium truncate">
+                                        {componentRevMap.get(comp.part_model_revision_id) ??
+                                          comp.part_model_revision_id}
+                                      </div>
+                                      <div className="text-[11px] text-muted-foreground">
+                                        {comp.required ? "必配" : "选配"}
+                                      </div>
+                                    </div>
+                                    <Badge variant="secondary" className="shrink-0 font-mono">
+                                      x {comp.quantity}
+                                    </Badge>
+                                  </div>
+                                ))}
+                              </div>
                             </div>
-                            <div className="text-[11px] text-muted-foreground">
-                              {comp.required ? "必配" : "选配"}
-                            </div>
-                          </div>
-                          <Badge variant="secondary" className="shrink-0 font-mono">
-                            x {comp.quantity}
-                          </Badge>
-                        </div>
-                      ))}
+                          )
+                        })
+                      })()}
                     </div>
                   )}
                 </div>
@@ -587,6 +622,8 @@ export default function ArrivalOrderDetailPage() {
           ready={linesQuery.isSuccess && !linesQuery.isFetching && lines.length === linesQuery.data.data.total}
           dirty={headerDirty}
           names={deviceRevMap}
+          onStartReceiving={allowReceive ? () => launchReceiptMutation.mutate() : undefined}
+          launchingReceipt={launchReceiptMutation.isPending}
         />
       )}
       {canReadReceipts && (relatedReceiptsQuery.data?.data.items.length ?? 0) > 0 && (
@@ -731,6 +768,12 @@ function AddArrivalLineDialog({
     () => selectableRevisionsQuery.data ?? [],
     [selectableRevisionsQuery.data],
   )
+  useEffect(() => {
+    if (!deviceModelId || !selectableRevisionsQuery.isSuccess) return
+    if (selectableRevisions.length === 1 && deviceRevId !== selectableRevisions[0].id) {
+      setDeviceRevId(selectableRevisions[0].id)
+    }
+  }, [deviceModelId, deviceRevId, selectableRevisions, selectableRevisionsQuery.isSuccess])
   const selectedRevision = useMemo(
     () => selectableRevisions.find((r) => r.id === deviceRevId),
     [selectableRevisions, deviceRevId],
@@ -833,7 +876,22 @@ function AddArrivalLineDialog({
               ) : deviceModelsQuery.isLoading || modelSearch.trim() !== deferredModelSearch ? (
                 <p role="status" className="p-3 text-sm">正在加载型号…</p>
               ) : deviceModels.length === 0 ? (
-                <p className="p-3 text-sm">{deferredModelSearch ? "未找到匹配型号" : "供应商暂无可供型号"}</p>
+                <div className="space-y-1.5 p-3 text-xs text-muted-foreground">
+                  <p>
+                    {deferredModelSearch
+                      ? "未找到匹配的供应商可供型号（请确认该型号已发布配置并绑定当前供应商）。"
+                      : "当前供应商暂无可供设备型号，请先在「设备型号 → 可供货供应商」中完成绑定。"}
+                  </p>
+                  {canReadDeviceModels && (
+                    <Link
+                      to="/model-management/device-models"
+                      onClick={() => onOpenChange(false)}
+                      className="inline-block font-medium text-primary hover:underline"
+                    >
+                      前往设备型号绑定可供货供应商 →
+                    </Link>
+                  )}
+                </div>
               ) : undefined}
               footer={(modelPage > 1 || (deviceModelsQuery.data?.data.total ?? 0) > 20) && (
                 <div className="flex items-center justify-between gap-2 border-t p-2">
@@ -843,6 +901,11 @@ function AddArrivalLineDialog({
                 </div>
               )}
             />
+            {!selectedModel && (
+              <p className="text-[11px] text-muted-foreground">
+                仅显示已发布且已绑定当前供应商的设备型号；未搜到新建型号时，请先在设备型号的「可供货供应商」中完成绑定。
+              </p>
+            )}
           </div>
 
           <div className="space-y-1.5">

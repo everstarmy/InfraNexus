@@ -1,15 +1,26 @@
+import { useMemo } from "react"
 import { useNavigate } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 import { ArrowRight, CheckCircle2, Cpu, HardDrive, XCircle } from "lucide-react"
-import { AssetStatusBadge } from "@/components/receiving/receiving-meta"
+import { AssetStatusBadge, labelDeviceCategory } from "@/components/receiving/receiving-meta"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { formatDateTime } from "@/lib/format"
 import { queryKeys } from "@/lib/query-keys"
-import { receiptsService } from "@/services/receipts"
+import { equipmentDetailPath } from "@/routing/device-asset-views"
+import { receiptsService, type ReceiptItemDTO } from "@/services/receipts"
 import { useAuth } from "@/stores/auth-context"
 
-export function ReceiptResultView({ receiptId }: { receiptId: string }) {
+export function ReceiptResultView({
+  receiptId,
+  receiptItems = [],
+  deviceRevMeta,
+}: {
+  receiptId: string
+  receiptItems?: ReceiptItemDTO[]
+  deviceRevMeta?: Map<string, { label: string; category?: string }>
+}) {
   const navigate = useNavigate()
   const { can } = useAuth()
   const canReadDevices = can("assets:devices:read")
@@ -27,8 +38,28 @@ export function ReceiptResultView({ receiptId }: { receiptId: string }) {
     enabled: Boolean(receiptId),
   })
 
+  const receiptItemMap = useMemo(
+    () => new Map(receiptItems.map((ri) => [ri.id, ri])),
+    [receiptItems],
+  )
+
+  const receiptItemOrderMap = useMemo(
+    () => new Map(receiptItems.map((ri, index) => [ri.id, index])),
+    [receiptItems],
+  )
+
+  const rawItems = itemsQuery.data?.data.items
+  const items = useMemo(() => {
+    const list = rawItems ?? []
+    if (list.length <= 1 || receiptItemOrderMap.size === 0) return list
+    return [...list].sort((a, b) => {
+      const ia = receiptItemOrderMap.get(a.receipt_item_id) ?? Number.MAX_SAFE_INTEGER
+      const ib = receiptItemOrderMap.get(b.receipt_item_id) ?? Number.MAX_SAFE_INTEGER
+      return ia - ib
+    })
+  }, [rawItems, receiptItemOrderMap])
+
   const summary = resultQuery.data?.data
-  const items = itemsQuery.data?.data.items ?? []
 
   if (!summary) return null
 
@@ -82,34 +113,69 @@ export function ReceiptResultView({ receiptId }: { receiptId: string }) {
 
         <div className="space-y-2">
           <div className="text-xs font-medium text-muted-foreground">逐台生成资产明细 ({items.length})</div>
-          {items.map((item, idx) => (
-            <div
-              key={item.receipt_item_id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-xs"
-            >
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-muted-foreground">#{idx + 1}</span>
-                <AssetStatusBadge state={item.inspection_result} />
-                {item.device_id ? (
-                  <span className="font-mono">设备 ID: {item.device_id}</span>
-                ) : (
-                  <span className="text-muted-foreground">已拒收，未建设备资产</span>
-                )}
-                <span className="text-muted-foreground">· 建账组件 {item.part_count} 件</span>
-              </div>
+          {items.map((item, idx) => {
+            const receiptItem = receiptItemMap.get(item.receipt_item_id)
+            const meta = receiptItem ? deviceRevMeta?.get(receiptItem.device_model_revision_id) : undefined
+            const equipPath = equipmentDetailPath(meta?.category, item.device_id)
+            return (
+              <div
+                key={item.receipt_item_id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-xs"
+              >
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <span className="font-mono text-muted-foreground">#{idx + 1}</span>
+                  <AssetStatusBadge state={item.inspection_result} />
+                  {meta?.category && (
+                    <Badge variant="secondary" className="h-5 px-1.5 text-[10px] font-normal">
+                      {labelDeviceCategory(meta.category)}
+                    </Badge>
+                  )}
+                  {meta?.label && <span className="font-medium text-foreground">{meta.label}</span>}
+                  {receiptItem?.serial_number && (
+                    <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+                      SN {receiptItem.serial_number}
+                    </span>
+                  )}
+                  {!meta?.label && !receiptItem?.serial_number && item.device_id && (
+                    <span className="font-mono">设备 ID: {item.device_id}</span>
+                  )}
+                  {!item.device_id && (
+                    <span className="text-muted-foreground">已拒收，未建设备资产</span>
+                  )}
+                  <span className="text-muted-foreground">· 建账组件 {item.part_count} 件</span>
+                </div>
 
-              {item.device_id && canReadDevices && (
-                <Button
-                  size="xs"
-                  variant="outline"
-                  onClick={() => navigate(`/assets/devices/${item.device_id}`)}
-                >
-                  查看设备资产详情
-                  <ArrowRight className="ml-1 size-3.5" />
-                </Button>
-              )}
-            </div>
-          ))}
+                {item.device_id && canReadDevices && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {equipPath ? (
+                      <>
+                        <Button size="xs" variant="outline" onClick={() => navigate(equipPath)}>
+                          进入{labelDeviceCategory(meta?.category)}详情
+                          <ArrowRight className="ml-1 size-3.5" />
+                        </Button>
+                        <Button
+                          size="xs"
+                          variant="ghost"
+                          onClick={() => navigate(`/assets/devices/${item.device_id}`)}
+                        >
+                          资产档案
+                        </Button>
+                      </>
+                    ) : (
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        onClick={() => navigate(`/assets/devices/${item.device_id}`)}
+                      >
+                        查看设备资产详情
+                        <ArrowRight className="ml-1 size-3.5" />
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )
+          })}
         </div>
       </CardContent>
     </Card>

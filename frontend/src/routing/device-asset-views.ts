@@ -43,3 +43,20 @@ export const deviceAssetViews: Record<string, DeviceAssetView> = {
     category: "fc_switch",
   },
 }
+
+export function equipmentDetailPath(
+  category?: string | null,
+  id?: string | null,
+): string | null {
+  if (!id) return null
+  switch (category) {
+    case "server":
+      return `/assets/servers/${id}`
+    case "storage":
+      return `/assets/storage/${id}`
+    case "fc_switch":
+      return `/assets/fc-switches/${id}`
+    default:
+      return null
+  }
+}

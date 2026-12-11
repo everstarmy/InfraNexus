@@ -275,11 +275,15 @@ async function listPublishedRevisionOptions(
   const revLists = await Promise.all(
     withRev.map(async (model) => {
       const revsRes = await client.listRevisions(model.id, { state: "published", page: 1, page_size: 100 }, signal)
-      return revsRes.data.items.map((revision) => ({
-        model,
-        revision,
-        label: `${model.name} (${model.part_no || model.model_name || model.kind || model.category || ""}) · ${formatRevisionTitle(revision)}`,
-      }))
+      return revsRes.data.items.map((revision) => {
+        const code = model.part_no || model.model_name || model.kind || model.category || ""
+        const codePart = code && code !== model.name ? ` (${code})` : ""
+        return {
+          model,
+          revision,
+          label: `${model.name}${codePart} · ${formatRevisionTitle(revision)}`,
+        }
+      })
     }),
   )
   return revLists.flat()

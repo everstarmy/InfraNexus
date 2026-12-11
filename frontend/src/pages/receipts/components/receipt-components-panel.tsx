@@ -118,7 +118,7 @@ export function ReceiptComponentsPanel({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <CardTitle className="text-sm font-semibold">
-              实收组件明细 ({total} 件)
+              {listQuery.isPending ? "实收组件明细（加载中…）" : `实收组件明细 (${total} 件)`}
             </CardTitle>
             <CardDescription className="text-xs">
               按计划预填后可增删或修改实收件数；组件序列号可暂时留空，整单入库后再从组件资产页补录。
@@ -178,7 +178,18 @@ export function ReceiptComponentsPanel({
       </CardHeader>
 
       <CardContent className="space-y-3">
-        {components.length === 0 ? (
+        {listQuery.isPending ? (
+          <div className="rounded-lg border border-dashed p-6 text-center text-xs text-muted-foreground">
+            正在加载实收组件明细…
+          </div>
+        ) : listQuery.isError ? (
+          <div className="flex items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-xs">
+            <span className="text-destructive">实收组件明细加载失败</span>
+            <Button size="sm" variant="outline" onClick={() => void listQuery.refetch()}>
+              重试
+            </Button>
+          </div>
+        ) : components.length === 0 ? (
           <div className="rounded-lg border border-dashed p-6 text-center text-xs text-muted-foreground">
             当前筛选条件下暂无组件记录。
           </div>

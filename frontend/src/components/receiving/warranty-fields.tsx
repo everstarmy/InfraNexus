@@ -27,9 +27,10 @@ export function WarrantyFields({
   return (
     <fieldset disabled={disabled} className="grid gap-3 rounded-lg border p-3 sm:grid-cols-2">
       <legend className="px-1 text-sm font-medium">设备维保</legend>
-      <label className="grid gap-1 text-xs">
+      <label className={mode === "dates" ? "grid gap-1 text-xs sm:col-span-2" : "grid gap-1 text-xs"}>
         期限类型
         <NativeSelect
+          className="w-full"
           value={mode}
           onChange={(e) =>
             onChange(
@@ -46,20 +47,6 @@ export function WarrantyFields({
           <NativeSelectOption value="dates">{datesLabel}</NativeSelectOption>
         </NativeSelect>
       </label>
-      {mode !== "none" && (
-        <label className="grid gap-1 text-xs">
-          维保服务商
-          <Input
-            maxLength={128}
-            value={w.provider ?? ""}
-            onChange={(e) => onChange({ ...w, provider: e.target.value })}
-          />
-        </label>
-      )}
-      {mode !== "none" && <>
-        {showContractNumber && <label>维保合同号<Input maxLength={128} value={w.contract_no ?? ""} onChange={(e) => onChange({ ...w, contract_no: e.target.value })} /></label>}
-        <label>服务时限（SLA）<Input maxLength={256} value={w.sla ?? ""} onChange={(e) => onChange({ ...w, sla: e.target.value })} /></label>
-      </>}
       {mode === "months" && (
         <label className="grid gap-1 text-xs">
           期限（月）
@@ -67,6 +54,7 @@ export function WarrantyFields({
             type="number"
             min={1}
             max={600}
+            placeholder="如 36"
             value={w.months || ""}
             onChange={(e) => onChange({ ...w, months: Number(e.target.value) })}
           />
@@ -91,6 +79,39 @@ export function WarrantyFields({
               min={w.start_date ?? undefined}
               value={w.end_date ?? ""}
               onChange={(e) => onChange({ ...w, end_date: e.target.value })}
+            />
+          </label>
+        </>
+      )}
+      {mode !== "none" && (
+        <>
+          <label className="grid gap-1 text-xs">
+            维保服务商
+            <Input
+              maxLength={128}
+              placeholder="如：原厂 / 供应商名称"
+              value={w.provider ?? ""}
+              onChange={(e) => onChange({ ...w, provider: e.target.value })}
+            />
+          </label>
+          {showContractNumber && (
+            <label className="grid gap-1 text-xs">
+              维保合同号
+              <Input
+                maxLength={128}
+                placeholder="如：HT-2026-01"
+                value={w.contract_no ?? ""}
+                onChange={(e) => onChange({ ...w, contract_no: e.target.value })}
+              />
+            </label>
+          )}
+          <label className="grid gap-1 text-xs">
+            服务时限（SLA）
+            <Input
+              maxLength={256}
+              placeholder="如：7×24 4小时响应"
+              value={w.sla ?? ""}
+              onChange={(e) => onChange({ ...w, sla: e.target.value })}
             />
           </label>
         </>

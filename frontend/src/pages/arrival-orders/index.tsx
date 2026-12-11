@@ -14,8 +14,9 @@ import { SupplierPicker } from "@/components/common/company-picker"
 import { PageHeader } from "@/components/common/page-header"
 import {
   AssetStatusBadge,
+  CompanyNameCell,
   hasAllowedAction,
-  useCompanyNames,
+  useCompanyNameDirectory,
 } from "@/components/receiving/receiving-meta"
 import { ReceivingHistorySheet } from "@/components/receiving/receiving-history-sheet"
 import { Button } from "@/components/ui/button"
@@ -90,7 +91,7 @@ export default function ArrivalOrdersPage() {
     () => (listQuery.data?.data.items ?? []).map((item) => item.supplier_id),
     [listQuery.data],
   )
-  const supplierMap = useCompanyNames(supplierIds, canRead)
+  const supplierDirectory = useCompanyNameDirectory(supplierIds, canRead)
 
   const launchReceiptMutation = useMutation({
     mutationFn: (order: ArrivalOrderDTO) =>
@@ -128,7 +129,11 @@ export default function ArrivalOrdersPage() {
         id: "supplier",
         header: "供应商",
         cell: ({ row }) => (
-          <span className="text-xs">{supplierMap.get(row.original.supplier_id) ?? row.original.supplier_id}</span>
+          <CompanyNameCell
+            id={row.original.supplier_id}
+            names={supplierDirectory.names}
+            pendingIds={supplierDirectory.pendingIds}
+          />
         ),
       },
       {
@@ -198,7 +203,7 @@ export default function ArrivalOrdersPage() {
         ],
       }),
     ],
-    [canCreateReceipt, canHistory, launchReceiptMutation, navigate, supplierMap],
+    [canCreateReceipt, canHistory, launchReceiptMutation, navigate, supplierDirectory],
   )
 
   return (
@@ -417,7 +422,7 @@ function ArrivalOrderCreateDialog({
               />
             </div>
 
-            <div className="col-span-12 sm:col-span-6 space-y-1.5">
+            <div className="col-span-12 space-y-1.5">
               <Label htmlFor="arr-supplier" className="text-xs">
                 供应商 *
               </Label>

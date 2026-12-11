@@ -1,5 +1,5 @@
 import { useDraftSwitch } from "@/components/receiving/use-draft-switch"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ArrowLeft, Ban, History, Info, Plus, Save, Trash2 } from "lucide-react"
@@ -85,7 +85,11 @@ export default function ReceiptDetailPage() {
   })
 
   const receipt = receiptQuery.data?.data
-  const items = itemsQuery.data?.data.items ?? []
+  const rawItems = itemsQuery.data?.data.items
+  const items = useMemo(
+    () => (rawItems ? [...rawItems].sort((a, b) => a.created_at.localeCompare(b.created_at)) : []),
+    [rawItems],
+  )
 
   const orderQuery = useQuery({
     queryKey: queryKeys.arrivalOrder(receipt?.purchase_batch_id ?? ""),
@@ -112,6 +116,14 @@ export default function ReceiptDetailPage() {
     staleTime: 60 * 1000,
   })
 
+  const deviceRevMeta = useMemo(() => {
+    const m = new Map<string, { label: string; category?: string }>()
+    for (const opt of deviceRevQuery.data ?? []) {
+      m.set(opt.revision.id, { label: opt.label, category: opt.model.category })
+    }
+    return m
+  }, [deviceRevQuery.data])
+
   const deviceRevMap = useMemo(() => {
     const m = new Map<string, string>()
     for (const opt of deviceRevQuery.data ?? []) m.set(opt.revision.id, opt.label)
@@ -131,6 +143,7 @@ export default function ReceiptDetailPage() {
   }, [lines])
 
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null)
+  const pendingSelectItemIdRef = useRef<string | null>(null)
   const [addItemOpen, setAddItemOpen] = useState(false)
   const [cancelOpen, setCancelOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
@@ -153,6 +166,15 @@ export default function ReceiptDetailPage() {
   const [itemDirty, setItemDirty] = useState(false)
 
   useEffect(() => {
+    const pendingId = pendingSelectItemIdRef.current
+    if (pendingId) {
+      if (items.some((x) => x.id === pendingId)) {
+        pendingSelectItemIdRef.current = null
+        return
+      }
+      if (itemsQuery.isFetching) return
+      pendingSelectItemIdRef.current = null
+    }
     if (items.length === 0) {
       setSelectedItemId(null)
       return
@@ -161,7 +183,15 @@ export default function ReceiptDetailPage() {
       setSelectedItemId(items[0].id)
       setItemDirty(false)
     }
-  }, [items, selectedItemId])
+  }, [items, itemsQuery.isFetching, selectedItemId])
+
+  const itemLabels = useMemo(() => {
+    const map = new Map<string, string>()
+    items.forEach((item, idx) => {
+      map.set(item.id, `#${idx + 1} · ${item.serial_number || "待填SN"}`)
+    })
+    return map
+  }, [items])
 
   const selectedItem = useMemo(
     () => items.find((x) => x.id === selectedItemId) ?? null,
@@ -201,6 +231,8 @@ export default function ReceiptDetailPage() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: queryKeys.receipt(id) }),
       queryClient.invalidateQueries({ queryKey: ["receiving", "receipts", "items", id] }),
+      queryClient.invalidateQueries({ queryKey: ["receiving", "receipts", "components", id] }),
+      queryClient.invalidateQueries({ queryKey: ["receiving", "receipts", "photos", id] }),
       queryClient.invalidateQueries({ queryKey: ["receiving", "receipts", "item-diff-check", id] }),
       queryClient.invalidateQueries({ queryKey: queryKeys.arrivalOrdersAll }),
     ])
@@ -378,7 +410,13 @@ export default function ReceiptDetailPage() {
         }}
       />
 
-      {receipt?.state === "completed" && <ReceiptResultView receiptId={receipt.id} />}
+      {receipt?.state === "completed" && (
+        <ReceiptResultView
+          receiptId={receipt.id}
+          receiptItems={items}
+          deviceRevMeta={deviceRevMeta}
+        />
+      )}
 
       {receipt?.state === "draft" && (
         <Alert>
@@ -392,7 +430,7 @@ export default function ReceiptDetailPage() {
 
       {receipt && (
         <div className="grid grid-cols-12 gap-4 md:gap-6">
-          <div className="col-span-12 lg:col-span-4 2xl:col-span-3 space-y-4">
+          <div className="col-span-12 space-y-4 lg:sticky lg:top-4 lg:self-start lg:col-span-4 2xl:col-span-3">
             <Card>
               <CardHeader className="pb-3">
                 <div className="flex items-center justify-between gap-2">
@@ -490,6 +528,7 @@ export default function ReceiptDetailPage() {
                 receiptVersion={receipt.version}
                 canComplete={allowComplete}
                 hasUnsavedItemChanges={itemDirty || saveItemMutation.isPending}
+                itemLabels={itemLabels}
                 onLocateIssue={handleLocateIssue}
                 onCompleted={refreshReceipt}
                 onVersionConflict={(err) => handleVersionConflict(err)}
@@ -599,6 +638,7 @@ export default function ReceiptDetailPage() {
                     >
                       <Label className="text-xs font-medium">入库保管位置（库房 / 库位）*</Label>
                       <AssetLocationPicker
+                        key={`loc-${selectedItem.id}`}
                         value={itemForm.location}
                         disabled={!allowEdit || saveItemMutation.isPending}
                         showLabels={false}
@@ -702,7 +742,20 @@ export default function ReceiptDetailPage() {
                   </CardContent>
                 </Card>
 
+                <ReceiptPhotosPanel
+                  key={`photo-${selectedItem.id}`}
+                  receiptId={receipt.id}
+                  itemId={selectedItem.id}
+                  receiptVersion={receipt.version}
+                  canUpload={allowEvidence}
+                  canDelete={allowEvidence}
+                  highlighted={focusedIssue?.field === "photos"}
+                  onVersionUpdate={() => refreshReceipt()}
+                  onVersionConflict={(err) => handleVersionConflict(err)}
+                />
+
                 <ReceiptComponentsPanel
+                  key={`comp-${selectedItem.id}`}
                   receiptId={receipt.id}
                   itemId={selectedItem.id}
                   receiptVersion={receipt.version}
@@ -714,17 +767,6 @@ export default function ReceiptDetailPage() {
                   highlightedField={focusedIssue?.field}
                   onVersionUpdate={() => refreshReceipt()}
                   onVersionConflict={(err, summary) => handleVersionConflict(err, summary)}
-                />
-
-                <ReceiptPhotosPanel
-                  receiptId={receipt.id}
-                  itemId={selectedItem.id}
-                  receiptVersion={receipt.version}
-                  canUpload={allowEvidence}
-                  canDelete={allowEvidence}
-                  highlighted={focusedIssue?.field === "photos"}
-                  onVersionUpdate={() => refreshReceipt()}
-                  onVersionConflict={(err) => handleVersionConflict(err)}
                 />
               </>
             ) : (
@@ -749,9 +791,10 @@ export default function ReceiptDetailPage() {
             deviceRevMap={deviceRevMap}
             onConflict={(err) => handleVersionConflict(err)}
             onAdded={async (newItemId) => {
-              await refreshReceipt()
+              pendingSelectItemIdRef.current = newItemId
               setSelectedItemId(newItemId)
               setItemDirty(false)
+              await refreshReceipt()
             }}
           />
 
@@ -810,13 +853,18 @@ function AddReceiptItemDialog({
   const [serialNumber, setSerialNumber] = useState("")
   const [idemKey, setIdemKey] = useState(() => createIdempotencyKey("rcpt-item"))
 
+  const sortedLines = useMemo(
+    () => [...lines].sort((a, b) => a.line_no - b.line_no),
+    [lines],
+  )
+
   useEffect(() => {
     if (!open) return
-    const available = lines.find((l) => l.remaining_quantity > 0) ?? lines[0]
+    const available = sortedLines.find((l) => l.remaining_quantity > 0) ?? sortedLines[0]
     setLineId(available?.id ?? "")
     setSerialNumber("")
     setIdemKey(createIdempotencyKey("rcpt-item"))
-  }, [open, lines])
+  }, [open, sortedLines])
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -847,7 +895,7 @@ function AddReceiptItemDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>添加待验设备</DialogTitle>
           <DialogDescription className="text-xs">
@@ -869,7 +917,7 @@ function AddReceiptItemDialog({
             <Label className="text-xs">采购订单明细行 *</Label>
             <NativeSelect className="w-full" value={lineId} onChange={(e) => setLineId(e.target.value)}>
               <NativeSelectOption value="">请选择明细行</NativeSelectOption>
-              {lines.map((l) => (
+              {sortedLines.map((l) => (
                 <NativeSelectOption key={l.id} value={l.id}>
                   行 #{l.line_no} · {deviceRevMap.get(l.device_model_revision_id) ?? l.device_model_revision_id} (剩余 {l.remaining_quantity} 台)
                 </NativeSelectOption>

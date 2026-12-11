@@ -62,8 +62,15 @@ export function StorageLocationCascader({
   const [shelfSearch, setShelfSearch] = useState("")
   const [binSearch, setBinSearch] = useState("")
 
-  const [pickedShelfId, setPickedShelfId] = useState<string | null>(null)
-  const [knownNames, setKnownNames] = useState<{ wh?: string; shelf?: string; bin?: string }>({})
+  const [pickedShelf, setPickedShelf] = useState<{ warehouseId: string; shelfId: string } | null>(null)
+  const [knownNames, setKnownNames] = useState<{
+    whId?: string
+    wh?: string
+    shelfId?: string
+    shelf?: string
+    binId?: string
+    bin?: string
+  }>({})
 
   const whTerm = useDebouncedValue(whSearch.trim(), 200)
   const shelfTerm = useDebouncedValue(shelfSearch.trim(), 200)
@@ -83,7 +90,7 @@ export function StorageLocationCascader({
     initialPageParam: 1,
     getNextPageParam: ({ data }) =>
       data.total > data.page * data.page_size ? data.page + 1 : undefined,
-    enabled: !disabled && (whOpen || Boolean(selectedWarehouseId)),
+    enabled: Boolean(selectedWarehouseId) || (!disabled && whOpen),
     staleTime: 60 * 1000,
   })
   const warehouses = useMemo(
@@ -99,7 +106,11 @@ export function StorageLocationCascader({
   })
   const hydratedShelfId = currentBinQuery.data?.data?.shelf_id ?? ""
   const effectiveShelfId =
-    selectedWarehouseId === "" ? "" : (pickedShelfId ?? hydratedShelfId)
+    selectedWarehouseId === ""
+      ? ""
+      : pickedShelf?.warehouseId === selectedWarehouseId
+        ? pickedShelf.shelfId
+        : hydratedShelfId
 
   const shelvesQuery = useInfiniteQuery({
     queryKey: ["storage-cascader", "shelves", selectedWarehouseId, shelfTerm],
@@ -119,9 +130,8 @@ export function StorageLocationCascader({
       data.total > data.page * data.page_size ? data.page + 1 : undefined,
     enabled:
       !warehouseOnly &&
-      !disabled &&
       Boolean(selectedWarehouseId) &&
-      (shelfOpen || Boolean(hydratedShelfId)),
+      (Boolean(hydratedShelfId) || (!disabled && shelfOpen)),
     staleTime: 60 * 1000,
   })
   const shelves = useMemo(
@@ -186,17 +196,25 @@ export function StorageLocationCascader({
     [bins],
   )
 
-  const selectedWhLabel =
-    warehouses.find((w) => w.id === selectedWarehouseId)?.name || knownNames.wh || ""
-  const selectedShelfLabel =
-    shelves.find((s) => s.id === effectiveShelfId)?.name || knownNames.shelf || ""
+  const selectedWhLabel = selectedWarehouseId
+    ? warehouses.find((w) => w.id === selectedWarehouseId)?.name ||
+      (knownNames.whId === selectedWarehouseId ? knownNames.wh : "") ||
+      ""
+    : ""
+  const selectedShelfLabel = effectiveShelfId
+    ? shelves.find((s) => s.id === effectiveShelfId)?.name ||
+      (knownNames.shelfId === effectiveShelfId ? knownNames.shelf : "") ||
+      ""
+    : ""
   const selectedBinObj =
     currentBinQuery.data?.data?.id === selectedBinId
       ? currentBinQuery.data.data
       : bins.find((b) => b.id === selectedBinId)
-  const selectedBinLabel = selectedBinObj
-    ? `${selectedBinObj.name} (L${selectedBinObj.layer})`
-    : knownNames.bin || ""
+  const selectedBinLabel = selectedBinId
+    ? selectedBinObj
+      ? `${selectedBinObj.name} (L${selectedBinObj.layer})`
+      : (knownNames.binId === selectedBinId ? knownNames.bin : "") || ""
+    : ""
 
   // Mode 1: Single searchable warehouse dropdown (for toolbar filters)
   if (warehouseOnly) {
@@ -230,7 +248,7 @@ export function StorageLocationCascader({
             return
           }
           const matched = warehouses.find((w) => w.id === nextId)
-          setKnownNames({ wh: matched?.name })
+          setKnownNames({ whId: nextId, wh: matched?.name })
           onChange({ warehouse_id: nextId, bin_id: null })
         }}
       />
@@ -269,14 +287,15 @@ export function StorageLocationCascader({
           aria-invalid={ariaInvalid}
           emptyText="未找到匹配库房"
           onChange={(nextId) => {
-            setPickedShelfId("")
             if (!nextId) {
+              setPickedShelf(null)
               setKnownNames({})
               onChange(null)
               return
             }
+            setPickedShelf({ warehouseId: nextId, shelfId: "" })
             const matched = warehouses.find((w) => w.id === nextId)
-            setKnownNames({ wh: matched?.name })
+            setKnownNames({ whId: nextId, wh: matched?.name })
             onChange({ warehouse_id: nextId, bin_id: null })
           }}
         />
@@ -309,9 +328,15 @@ export function StorageLocationCascader({
           size={size}
           emptyText="该库房暂未配置货架"
           onChange={(nextId) => {
-            setPickedShelfId(nextId ?? "")
+            const shelfId = nextId ?? ""
+            setPickedShelf(selectedWarehouseId ? { warehouseId: selectedWarehouseId, shelfId } : null)
             const matched = nextId ? shelves.find((s) => s.id === nextId) : undefined
-            setKnownNames((prev) => ({ wh: prev.wh, shelf: matched?.name }))
+            setKnownNames((prev) => ({
+              whId: selectedWarehouseId,
+              wh: prev.whId === selectedWarehouseId ? prev.wh : undefined,
+              shelfId: shelfId || undefined,
+              shelf: matched?.name,
+            }))
             if (selectedWarehouseId) {
               onChange({ warehouse_id: selectedWarehouseId, bin_id: null })
             }
@@ -349,6 +374,7 @@ export function StorageLocationCascader({
             const matched = nextId ? bins.find((b) => b.id === nextId) : undefined
             setKnownNames((prev) => ({
               ...prev,
+              binId: nextId || undefined,
               bin: matched ? `${matched.name} (L${matched.layer})` : undefined,
             }))
             if (selectedWarehouseId) {
@@ -409,7 +435,7 @@ export function StorageLocationCascader({
             aria-label={`清除${ariaLabel}`}
             onClick={(e) => {
               e.stopPropagation()
-              setPickedShelfId("")
+              setPickedShelf(null)
               setKnownNames({})
               onChange(null)
             }}

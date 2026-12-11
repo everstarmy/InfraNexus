@@ -351,5 +351,29 @@ describe("lazy cascading location dropdowns & rack elevation", () => {
     await selectComboboxOption(container!.querySelector<HTMLElement>('[aria-label="货架"]'), "重型货架 A1")
     await selectComboboxOption(container!.querySelector<HTMLElement>('[aria-label="库位"]'), "A1-02")
     expect(onChange).toHaveBeenLastCalledWith({ warehouse_id: "wh-1", bin_id: "bin-1" })
+
+    // Switching to another item with empty location must clear displayed labels and disable shelf.
+    renderWithProviders(
+      <StorageLocationCascader inline value={null} onChange={onChange} allowClear />,
+    )
+    expect(container!.querySelector<HTMLElement>('[aria-label="库房"]')?.textContent).toContain("请选择库房")
+    expect(container!.querySelector<HTMLButtonElement>('[aria-label="货架"]')?.disabled).toBe(true)
+
+    // Completed/disabled receipt mode must still hydrate the warehouse label.
+    renderWithProviders(
+      <StorageLocationCascader
+        inline
+        disabled
+        value={{ warehouse_id: "wh-1", bin_id: null }}
+        onChange={vi.fn()}
+      />,
+    )
+    await waitFor(() =>
+      Boolean(
+        container!
+          .querySelector<HTMLElement>('[aria-label="库房"]')
+          ?.textContent?.includes("华北中心库房"),
+      ),
+    )
   })
 })

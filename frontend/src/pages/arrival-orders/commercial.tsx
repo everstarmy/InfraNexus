@@ -20,8 +20,18 @@ interface Props {
   ready: boolean
   dirty: boolean
   names: Map<string, string>
+  onStartReceiving?: () => void
+  launchingReceipt?: boolean
 }
-export function OrderCommercial({ order, lines, ready, dirty, names }: Props) {
+export function OrderCommercial({
+  order,
+  lines,
+  ready,
+  dirty,
+  names,
+  onStartReceiving,
+  launchingReceipt = false,
+}: Props) {
   const { can } = useAuth()
   const client = useQueryClient()
   const confirm = useConfirm()
@@ -197,7 +207,7 @@ export function OrderCommercial({ order, lines, ready, dirty, names }: Props) {
                     <p className="text-sm text-muted-foreground">尚未上传合同</p>
                   )}
                   {contracts.data.data.items.map((f) => (
-                    <div key={f.id} className="flex items-baseline gap-2 border-t pt-2 text-sm">
+                    <div key={f.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-1 border-t pt-2 text-sm">
                       <span className="shrink-0 text-muted-foreground">
                         {f.id === order.submitted_contract_id
                           ? "已签定稿"
@@ -209,7 +219,8 @@ export function OrderCommercial({ order, lines, ready, dirty, names }: Props) {
                       <a
                         href={procurement.downloadUrl(order.id, f.id)}
                         download
-                        className="break-all text-primary underline"
+                        title={f.filename}
+                        className="max-w-full truncate text-primary underline"
                       >
                         {f.filename}
                       </a>
@@ -286,6 +297,7 @@ export function OrderCommercial({ order, lines, ready, dirty, names }: Props) {
                       title: "正式提交订单？",
                       description: `含税合计 ${formatYuan(total)}。提交后所有角色都无法更改价格、数量及配置。`,
                       confirmText: "确认提交并锁价",
+                      tone: "default",
                       onConfirm: () => send.mutateAsync(),
                     })
                   }
@@ -303,22 +315,41 @@ export function OrderCommercial({ order, lines, ready, dirty, names }: Props) {
                 <p>正在读取金额…</p>
               ) : (
                 <>
-                  {pricing.data.data.lines.map((p) => (
-                    <div
-                      key={p.line_id}
-                      className="flex flex-wrap justify-between gap-2 border-b pb-2 text-sm"
-                    >
-                      <span>
-                        明细 #{p.line_no} · {p.quantity} 台
-                      </span>
-                      <span>
-                        {formatYuan(p.unit_price_cents)} / 台　小计 {formatYuan(p.amount_cents)}
-                      </span>
-                    </div>
-                  ))}
-                  <p className="font-medium">
-                    含税合计　{formatYuan(pricing.data.data.total_cents)}
-                  </p>
+                  {pricing.data.data.lines.map((p) => {
+                    const matchedLine = lines.find((l) => l.id === p.line_id)
+                    const modelLabel = matchedLine
+                      ? names.get(matchedLine.device_model_revision_id)
+                      : undefined
+                    return (
+                      <div
+                        key={p.line_id}
+                        className="flex flex-wrap justify-between gap-2 border-b pb-2 text-sm"
+                      >
+                        <span>
+                          明细 #{p.line_no}
+                          {modelLabel ? ` · ${modelLabel}` : ""} · {p.quantity} 台
+                        </span>
+                        <span>
+                          {formatYuan(p.unit_price_cents)} / 台　小计 {formatYuan(p.amount_cents)}
+                        </span>
+                      </div>
+                    )
+                  })}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <p className="font-medium">
+                      含税合计　{formatYuan(pricing.data.data.total_cents)}
+                    </p>
+                    {order.state === "open" && onStartReceiving && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={launchingReceipt}
+                        onClick={onStartReceiving}
+                      >
+                        {launchingReceipt ? "创建验收单中..." : "发起分批验收 →"}
+                      </Button>
+                    )}
+                  </div>
                 </>
               ))}
           </CardContent>
