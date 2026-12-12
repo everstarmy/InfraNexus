@@ -1,5 +1,5 @@
 import { useRef, useState } from "react"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
 import { Eye, ImagePlus, Trash2 } from "lucide-react"
 import { useConfirm } from "@/components/common/confirm-dialog"
 import { useReceivingMetadata } from "@/components/receiving/receiving-meta"
@@ -28,6 +28,8 @@ export function ReceiptPhotosPanel({
   receiptVersion,
   canUpload,
   canDelete,
+  writePending,
+  onBusyChange,
   onVersionUpdate,
   onVersionConflict,
   highlighted,
@@ -37,11 +39,12 @@ export function ReceiptPhotosPanel({
   receiptVersion: number
   canUpload: boolean
   canDelete: boolean
-  onVersionUpdate: (nextVersion: number) => void
+  writePending: boolean
+  onBusyChange: (busy: boolean) => void
+  onVersionUpdate: (nextVersion: number) => Promise<void>
   onVersionConflict: (err: unknown) => void
   highlighted?: boolean
 }) {
-  const queryClient = useQueryClient()
   const confirm = useConfirm()
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const metadataQuery = useReceivingMetadata()
@@ -62,9 +65,11 @@ export function ReceiptPhotosPanel({
   const acceptedTypes = metadataQuery.data?.data.accepted_image_types ?? ["image/jpeg", "image/png"]
 
   const handleFilesSelected = async (files: FileList | null) => {
-    if (!files || files.length === 0) return
+    if (!files || files.length === 0 || writePending) return
     let currentVersion = receiptVersion
 
+    let photoCount = photos.length
+    onBusyChange(true)
     for (const file of Array.from(files)) {
       if (!acceptedTypes.includes(file.type)) {
         notify.error(`文件「${file.name}」格式不受支持，仅支持 ${acceptedTypes.join(", ")}`)
@@ -74,7 +79,7 @@ export function ReceiptPhotosPanel({
         notify.error(`文件「${file.name}」超过大小限制（最大 ${(maxBytes / 1024 / 1024).toFixed(1)} MB）`)
         continue
       }
-      if (photos.length >= maxPhotos) {
+      if (photoCount >= maxPhotos) {
         notify.warning(`单台设备最多上传 ${maxPhotos} 张图片`)
         break
       }
@@ -91,9 +96,8 @@ export function ReceiptPhotosPanel({
           (pct) => setUploadPercent(pct),
         )
         currentVersion = res.data.receipt_version
-        onVersionUpdate(currentVersion)
-        await queryClient.invalidateQueries({ queryKey: queryKeys.receiptItemPhotos(receiptId, itemId) })
-        await queryClient.invalidateQueries({ queryKey: queryKeys.receipt(receiptId) })
+        photoCount++
+        await onVersionUpdate(currentVersion)
         notify.success(`图片「${file.name}」已上传`)
       } catch (err) {
         if (isVersionConflict(err)) {
@@ -114,6 +118,7 @@ export function ReceiptPhotosPanel({
       }
     }
 
+    onBusyChange(false)
     if (fileInputRef.current) {
       fileInputRef.current.value = ""
     }
@@ -126,11 +131,10 @@ export function ReceiptPhotosPanel({
       confirmText: "确认删除",
       tone: "destructive",
       onConfirm: async () => {
+        onBusyChange(true)
         try {
           const res = await receiptsService.deletePhoto(receiptId, itemId, photo.id, receiptVersion)
-          onVersionUpdate(res.data.receipt_version)
-          await queryClient.invalidateQueries({ queryKey: queryKeys.receiptItemPhotos(receiptId, itemId) })
-          await queryClient.invalidateQueries({ queryKey: queryKeys.receipt(receiptId) })
+          await onVersionUpdate(res.data.receipt_version)
           notify.success("照片已删除")
         } catch (err) {
           if (isVersionConflict(err)) {
@@ -138,6 +142,8 @@ export function ReceiptPhotosPanel({
             return
           }
           notify.error(getErrorMessage(err, "删除照片失败"))
+        } finally {
+          onBusyChange(false)
         }
       },
     })
@@ -163,6 +169,7 @@ export function ReceiptPhotosPanel({
                   type="file"
                   accept={acceptedTypes.join(",")}
                   multiple
+                  disabled={writePending}
                   className="hidden"
                   onChange={(e) => handleFilesSelected(e.target.files)}
                 />
@@ -170,7 +177,7 @@ export function ReceiptPhotosPanel({
                   type="button"
                   size="sm"
                   variant="outline"
-                  disabled={Boolean(uploadingName)}
+                  disabled={writePending}
                   onClick={() => fileInputRef.current?.click()}
                 >
                   <ImagePlus className="mr-1.5 size-4" />
@@ -236,6 +243,7 @@ export function ReceiptPhotosPanel({
                           variant="ghost"
                           className="size-6 text-destructive"
                           title="删除照片"
+                          disabled={writePending}
                           onClick={() => handleDelete(photo)}
                         >
                           <Trash2 className="size-3.5" />

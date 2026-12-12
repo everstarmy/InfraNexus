@@ -1,3 +1,5 @@
+import { serialFromLabel, validateSerialLabel } from "@/components/receiving/serial-label"
+import { BarcodeScanButton } from "@/components/barcode-scanner"
 import { useMemo, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
@@ -64,7 +66,7 @@ function StocktakeList() {
         <PageHeader
           title="库房硬盘盘点"
           actions={
-            <Button render={<Link to="/assets/components" />} variant="outline">
+            <Button nativeButton={false} render={<Link to="/assets/components" />} variant="outline">
               组件台账
             </Button>
           }
@@ -268,7 +270,7 @@ function CountSheet({ id }: { id: string }) {
           .filter(Boolean)
           .join(" · ")}
         actions={
-          <Button variant="outline" render={<Link to="/assets/stocktakes" />}>
+          <Button variant="outline" nativeButton={false} render={<Link to="/assets/stocktakes" />}>
             盘点列表
           </Button>
         }
@@ -296,6 +298,13 @@ function CountSheet({ id }: { id: string }) {
             onChange={(e) => setLabel(e.target.value)}
             autoFocus
             readOnly={command.isPending}
+          />
+          <BarcodeScanButton
+            disabled={command.isPending}
+            title="扫描硬盘标签"
+            description="扫描硬盘 SN 或内部编码，核对后点击「登记扫码」。"
+            validate={text => validateSerialLabel(text, "硬盘 SN 或内部编码")}
+            onScan={text => setLabel(serialFromLabel(text))}
           />
           <Button type="submit" disabled={!label.trim() || command.isPending}>
             登记扫码

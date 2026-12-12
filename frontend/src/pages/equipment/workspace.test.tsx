@@ -31,7 +31,7 @@ const examples = [
     section: "光模块规格与数量",
     kind: "optical_module",
     spec: { speed_mbps: 32000 },
-    value: "32000 Mbps",
+    value: "32 Gbps",
   },
   {
     path: "/assets/storage",
@@ -147,6 +147,7 @@ it.each(examples)("$title 使用独立列表和详情，按类别查询并保留
     await act(async () => host.querySelector<HTMLAnchorElement>(detailLink)!.click())
     await wait(() => expect(host.textContent).toContain(example.section))
     expect(host.textContent).toContain(example.value)
+    expect(host.textContent).toContain("活动告警：—（待采集）")
     expect(host.textContent).toContain("在位分布")
     const procurementTab = Array.from(host.querySelectorAll<HTMLElement>('[role="tab"]')).find(
       (tab) => tab.textContent === "采购与验收",
@@ -520,6 +521,15 @@ it("存储和光纤交换机展示可视化逻辑配置，服务器隐藏该分�
     expect(host.textContent).toContain("FC1/0")
     expect(host.textContent).toContain("zone_db_01")
     expect(host.textContent).toContain("app01_hba0")
+    const ports = () => Array.from(host.querySelectorAll("button")).find(b => b.textContent?.startsWith("交换机端口"))
+    expect(ports()?.textContent).toBe("交换机端口1")
+    for (const logical_config of [[], undefined]) {
+      client.setQueryData(queryKeys.assetDevice("unit-1"), {
+        ...envelope, data: { ...fcDevice, observation: { ...fcDevice.observation, logical_config } },
+      })
+      await wait(() => expect(ports()?.textContent).toBe(logical_config ? "交换机端口0" : "交换机端口—"))
+    }
+
   } finally {
     await act(async () => root.unmount())
     client.clear()

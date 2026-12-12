@@ -159,7 +159,7 @@ export function OperationsSummary({
           </span>
           <span className="inline-flex items-center gap-1.5 text-muted-foreground">
             <Bell size={14} />
-            活动告警：0 条
+            活动告警：—（待采集）
           </span>
         </div>
         {onOpenAlerts && (
@@ -468,7 +468,7 @@ export function AlertsWorkspace({ device }: { device: Device }) {
       <div className="grid grid-cols-12 gap-4">
         <div className="col-span-6 rounded-xl border bg-card p-4 sm:col-span-3">
           <p className="text-xs text-muted-foreground">活动告警总计</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{stats.activeCount}</p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums">{device.observation?.alerts ? stats.activeCount : "—"}</p>
         </div>
         <div className="col-span-6 rounded-xl border bg-card p-4 sm:col-span-3">
           <p className="text-xs text-muted-foreground">待处理 / 跟进中</p>
@@ -479,7 +479,7 @@ export function AlertsWorkspace({ device }: { device: Device }) {
         <div className="col-span-6 rounded-xl border bg-card p-4 sm:col-span-3">
           <p className="text-xs text-muted-foreground">严重故障级</p>
           <p className="mt-1 text-2xl font-semibold tabular-nums text-destructive">
-            {stats.critical}
+            {device.observation?.alerts ? stats.critical : "—"}
           </p>
         </div>
         <div className="col-span-6 rounded-xl border bg-card p-4 sm:col-span-3">

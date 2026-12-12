@@ -217,6 +217,10 @@ export function formatBytes(bytes?: number | null): string {
   return `${formatted} ${units[idx]} (${bytes.toLocaleString("zh-CN")} B)`
 }
 
+export function formatOpticalSpeed(mbps: number): string {
+  return `${mbps / 1000} Gbps`
+}
+
 function formatSpeedMbps(mbps: number): string {
   if (mbps >= 1000 && mbps % 1000 === 0) {
     return `${mbps / 1000} Gbps`
@@ -224,7 +228,7 @@ function formatSpeedMbps(mbps: number): string {
   return `${mbps} Mbps`
 }
 
-export function getSpecHighlightTokens(spec?: AssetSpec | null): string[] {
+export function getSpecHighlightTokens(spec?: AssetSpec | null, kind?: string): string[] {
   if (!spec) return []
   const parts: string[] = []
   if (spec.memory_generation) parts.push(spec.memory_generation)
@@ -242,7 +246,9 @@ export function getSpecHighlightTokens(spec?: AssetSpec | null): string[] {
   if (spec.connector) parts.push(spec.connector)
   if (typeof spec.wavelength_nm === "number") parts.push(`${spec.wavelength_nm} nm`)
   if (typeof spec.port_count === "number") parts.push(`${spec.port_count} 口`)
-  if (typeof spec.speed_mbps === "number") parts.push(formatSpeedMbps(spec.speed_mbps))
+  if (typeof spec.speed_mbps === "number") {
+    parts.push(kind === "optical_module" ? formatOpticalSpeed(spec.speed_mbps) : formatSpeedMbps(spec.speed_mbps))
+  }
   if (typeof spec.rated_power_w === "number") parts.push(`${spec.rated_power_w} W`)
   if (spec.input_type) parts.push(spec.input_type)
   if (typeof spec.cache_bytes === "number" && spec.cache_bytes > 0) {

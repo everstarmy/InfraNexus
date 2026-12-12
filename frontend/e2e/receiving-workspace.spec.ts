@@ -352,3 +352,40 @@ for (const width of [360, 390]) {
     expect(await station.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
   })
 }
+
+test("混合订单自动选中唯一可录明细并保留本台序列号", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockReceiving(page)
+  const ok = (data: unknown) => ({ json: { code: 200000, data } })
+  await page.route("**/api/v1/receipts/check", route =>
+    route.fulfill(ok({ id: "check", number: "R1", purchase_batch_id: "order", state: "draft",
+      allowed_actions: ["update"], version: 1, device_count: 1, component_count: 0 })),
+  )
+  await page.route("**/api/v1/receipts/check/items?**", route =>
+    route.fulfill(ok({ items: [{ id: "A", serial_number: "SERVER-01", purchase_line_id: "server",
+      created_at: "2026-12-11T12:00:00Z", inspection_result: "pass", configuration_confirmed: true }], total: 1 })),
+  )
+  await page.route("**/api/v1/arrival-orders/order/lines?**", route =>
+    route.fulfill(ok({ items: ["server", "fc-switch"].map((id, i) => ({
+      id, line_no: i + 1, device_model_revision_id: id, remaining_quantity: 1,
+      planned_quantity: 1, accepted_quantity: 0, expected_components: [],
+    })), total: 2 })),
+  )
+  await page.goto("/receipts/check")
+  await page.getByRole("button", { name: "添加设备", exact: true }).click()
+  const line = page.getByLabel("采购订单明细行")
+  await expect(line).toHaveValue("fc-switch")
+  await expect(line.locator('option[value="server"]')).toBeDisabled()
+  const serial = page.getByLabel("设备序列号（可先留空，稍后录入）")
+  await serial.fill("FC-02")
+  const add = page.getByRole("button", { name: "确定添加" })
+  await expect(add).toBeInViewport()
+  await page.route("**/api/v1/receipts/check/items", route =>
+    route.fulfill(ok({ item: { id: "B" }, receipt_version: 2 })),
+  )
+  const [request] = await Promise.all([
+    page.waitForRequest(req => req.method() === "POST" && req.url().endsWith("/receipts/check/items")),
+    add.click(),
+  ])
+  expect(request.postDataJSON()).toMatchObject({ purchase_line_id: "fc-switch", serial_number: "FC-02" })
+})

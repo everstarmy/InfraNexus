@@ -268,12 +268,13 @@ export function LogicalConfiguration({ device }: { device: Device }) {
       {/* Category Summary KPI Cards */}
       <div className="grid grid-cols-12 gap-2.5">
         {schema.map(({ kind, label, icon: Icon }) => {
-          const count = counts.get(kind) ?? 0
+          const count = rows ? counts.get(kind) ?? 0 : "—"
           const active = selectedKind === kind
           return (
             <button
               key={kind}
               type="button"
+              disabled={!rows?.length}
               onClick={() => setSelectedKind((prev) => (prev === kind ? "all" : kind))}
               className={
                 "col-span-6 rounded-xl border p-3 text-left transition sm:col-span-4 " +

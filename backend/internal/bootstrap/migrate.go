@@ -85,6 +85,13 @@ var migrations = []migration{
 		);
 		CREATE INDEX ix_equipment_alert_handling_device ON ast_equipment_alert_handling (device_id, updated_at DESC);`).Error
 	}},
+	{version: "20261212_v37_receipt_inspection_fields", apply: func(tx *gorm.DB) error {
+		return tx.Exec(`ALTER TABLE ast_receipt_item
+          ADD COLUMN IF NOT EXISTS inspector_name varchar(128) NOT NULL DEFAULT '',
+          ADD COLUMN IF NOT EXISTS inspection_note varchar(1024) NOT NULL DEFAULT '';
+          ALTER TABLE ast_receipt_component ADD COLUMN IF NOT EXISTS slot_key varchar(64);
+          CREATE UNIQUE INDEX ux_receipt_component_slot ON ast_receipt_component (receipt_item_id, lower(slot_key)) WHERE slot_key IS NOT NULL;`).Error
+	}},
 }
 
 var legacyIndexes = []legacyIndex{

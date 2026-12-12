@@ -263,6 +263,22 @@ func TestReceivingAtomicAcceptanceAndImmutableBaseline(t *testing.T) {
 		t.Fatal(e)
 	}
 	receivingOK[domain.AssetPart](t, f.app, "PATCH", "/assets/components/"+parts[0].ID.String()+"/serial-number", f.token, map[string]any{"expected_version": parts[0].Version, "serial_number": "MEM-0001", "reason": "read label"})
+	for _, tc := range []struct {
+		receiptID uuid.UUID
+		status    string
+		total     int64
+	}{
+		{rec.ID, "missing", 15},
+		{rec.ID, "present", 1},
+		{uuid.New(), "missing", 0},
+	} {
+		list := "/assets/components?source_receipt_id=" + tc.receiptID.String() + "&serial_status=" + tc.status + "&page_size=1"
+		page := receivingOK[response.PageData[domain.AssetPart]](t, f.app, "GET", list, f.token, nil)
+		if page.Total != tc.total {
+			t.Fatalf("scoped component count for %s: got %d, want %d", tc.status, page.Total, tc.total)
+		}
+	}
+
 	var unchanged domain.ReceiptBaselineItem
 	if e = f.container.DB.First(&unchanged, "id = ?", original.ID).Error; e != nil {
 		t.Fatal(e)

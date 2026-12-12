@@ -141,3 +141,15 @@ export const arrivalOrdersService = {
       { headers: idempotencyHeaders(idempotencyKey) },
     ) as Promise<Envelope<ArrivalOrderDTO>>,
 }
+
+export async function listAllOrderLines(id: string, signal?: AbortSignal) {
+  const first = await arrivalOrdersService.listLines(id, { page: 1, page_size: 100 }, signal)
+  const remaining = Math.max(0, Math.ceil(first.data.total / 100) - 1)
+  const pages = await Promise.all(
+    Array.from({ length: remaining }, (_, i) =>
+      arrivalOrdersService.listLines(id, { page: i + 2, page_size: 100 }, signal),
+    ),
+  )
+  const items = [first, ...pages].flatMap(res => res.data.items).sort((a, b) => a.line_no - b.line_no)
+  return { ...first, data: { ...first.data, items } }
+}

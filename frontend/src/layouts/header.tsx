@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowRight,
@@ -7,6 +7,7 @@ import {
   CheckCheck,
   CheckCircle2,
   Moon,
+  ScanLine,
   Sun,
   Trash2,
   Volume2,
@@ -38,6 +39,35 @@ import {
 } from "@/stores/notifications";
 import { findNavByPath } from "./nav-config";
 import { AppCommandPalette } from "@/components/common/app-command-palette";
+
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { tracePermissions } from "@/lib/asset-label";
+
+const GlobalScan = lazy(() => import("./components/global-scan"));
+
+function GlobalScanButton() {
+  const [open, setOpen] = useState(false);
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger render={<Button aria-label="全局扫码查询" title="全局扫码查询" variant="ghost" size="sm" className="size-8 rounded-lg text-muted-foreground sm:w-auto" />}>
+        <ScanLine className="size-4 text-primary" />
+        <span className="hidden sm:inline">扫码查询</span>
+      </DialogTrigger>
+      <DialogContent
+        className="max-h-[92dvh] gap-0 overflow-y-auto p-0 sm:max-w-md"
+        onClick={event => {
+          if (event.target instanceof Element && event.target.closest("a[href]")) setOpen(false);
+        }}
+      >
+        {open && (
+          <Suspense fallback={<DialogTitle className="p-5">正在加载扫码功能…</DialogTitle>}>
+            <GlobalScan />
+          </Suspense>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 const toneDot: Record<NotificationTone, string> = {
   info: "bg-sky-500",
@@ -86,7 +116,7 @@ export function Header({ onLogout }: { onLogout: () => void }) {
           orientation="vertical"
           className="mx-1 h-3.5 bg-border/80 data-vertical:self-center"
         />
-        <Breadcrumb>
+        <Breadcrumb className="min-w-0">
           <BreadcrumbList className="text-xs sm:gap-1.5">
             <BreadcrumbItem className="hidden text-muted-foreground/85 sm:inline-flex">
               {current?.group.label ?? "工作台"}
@@ -100,8 +130,8 @@ export function Header({ onLogout }: { onLogout: () => void }) {
               </>
             )}
             <BreadcrumbSeparator className="hidden text-muted-foreground/50 sm:inline-flex" />
-            <BreadcrumbItem>
-              <BreadcrumbPage className="text-[13px] font-medium text-foreground">
+            <BreadcrumbItem className="min-w-0">
+              <BreadcrumbPage className="truncate text-[13px] font-medium text-foreground">
                 {current?.item.title ?? "控制台"}
               </BreadcrumbPage>
             </BreadcrumbItem>
@@ -109,7 +139,8 @@ export function Header({ onLogout }: { onLogout: () => void }) {
         </Breadcrumb>
       </div>
 
-      <div className="flex items-center gap-1.5">
+      <div className="flex shrink-0 items-center gap-1.5">
+        {Object.values(tracePermissions).some(code => can(code)) && <GlobalScanButton key={location.pathname} />}
         <AppCommandPalette
           onLogout={onLogout}
           isDark={isDark}

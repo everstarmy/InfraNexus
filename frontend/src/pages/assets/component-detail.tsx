@@ -1,7 +1,8 @@
+import { SerialScanInput } from "@/components/receiving/serial-scan-input"
 import { useState } from "react"
-import { useNavigate, useParams } from "react-router-dom"
+import { useLocation, useNavigate, useParams } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ArrowLeft, ArrowRight, CheckCircle2, History, KeyRound } from "lucide-react"
+import { ArrowLeft, CheckCircle2, History, KeyRound } from "lucide-react"
 import { PageHeader } from "@/components/common/page-header"
 import { AssetStatusBadge, useCompanyName } from "@/components/receiving/receiving-meta"
 import { ReceivingHistorySheet } from "@/components/receiving/receiving-history-sheet"
@@ -10,7 +11,6 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
@@ -19,11 +19,13 @@ import { formatDateTime } from "@/lib/format"
 import { notify } from "@/lib/notify"
 import { queryKeys } from "@/lib/query-keys"
 import { assetsService } from "@/services/assets"
+import { ComponentTrace } from "@/components/receiving/asset-trace-links"
 import { createIdempotencyKey } from "@/services/receiving-metadata"
 import { useAuth } from "@/stores/auth-context"
 
 export default function ComponentAssetDetailPage() {
   const { id = "" } = useParams<{ id: string }>()
+  const { search } = useLocation()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { can } = useAuth()
@@ -31,7 +33,6 @@ export default function ComponentAssetDetailPage() {
   const canRead = can("assets:components:read")
   const canFillSerial = can("assets:components:serial")
   const canHistory = can("assets:components:history")
-  const canReadDevices = can("assets:devices:read")
 
   const [serialNumber, setSerialNumber] = useState("")
   const [reason, setReason] = useState("现场拆机核对后补录厂商序列号")
@@ -100,7 +101,7 @@ export default function ComponentAssetDetailPage() {
         badge={part ? <AssetStatusBadge state={part.quality_state} /> : undefined}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="outline" onClick={() => navigate("/assets/components")}>
+            <Button size="sm" variant="outline" onClick={() => navigate("/assets/components" + search)}>
               <ArrowLeft className="mr-1.5 size-4" />
               返回列表
             </Button>
@@ -134,59 +135,13 @@ export default function ComponentAssetDetailPage() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="grid grid-cols-12 gap-4 text-xs">
-                <div className="col-span-12 sm:col-span-6 rounded-lg border p-3 space-y-1.5">
-                  <div className="text-muted-foreground">入库来源设备 (Source Device)</div>
-                  <div className="font-mono font-medium break-all">{part.source_device_id ?? "维保厂商供件"}</div>
-                  {part.source_device_id && canReadDevices && (
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      onClick={() => navigate(`/assets/devices/${part.source_device_id}`)}
-                    >
-                      打开来源设备
-                      <ArrowRight className="ml-1 size-3.5" />
-                    </Button>
-                  )}
-                </div>
-
-                <div className="col-span-12 sm:col-span-6 rounded-lg border p-3 space-y-1.5">
-                  <div className="text-muted-foreground flex items-center gap-2">
-                    <span>当前安装设备 (Current Device)</span>
-                    <AssetStatusBadge state={part.placement.kind} />
-                  </div>
-                  {part.current_device_id ? (
-                    <>
-                      <div className="font-mono font-medium break-all">{part.current_device_id}</div>
-                      <div className="text-muted-foreground">安装槽位：{part.slot_key || "未指定槽位"}</div>
-                      {canReadDevices && (
-                        <Button
-                          size="xs"
-                          variant="outline"
-                          onClick={() => navigate(`/assets/devices/${part.current_device_id}`)}
-                        >
-                          打开当前所在设备
-                          <ArrowRight className="ml-1 size-3.5" />
-                        </Button>
-                      )}
-                    </>
-                  ) : (
-                    <div className="text-muted-foreground">{part.placement.kind === "disposed" ? "已完成报废交接" : part.placement.kind === "vendor" ? "故障件已交维保厂商" : part.placement.kind === "quarantined" ? "故障件已隔离留存" : "当前暂存库房（未安装在设备内）"}</div>
-                  )}
-                </div>
-
-                <div className="col-span-12 rounded-lg border bg-muted/20 p-3 space-y-1">
+                <div className="col-span-12"><ComponentTrace part={part} /></div>
+                {Boolean(part.repairs?.length) && <div className="col-span-12 rounded-lg border bg-muted/20 p-3 space-y-1">
                   {part.repairs?.map(r=><div className="flex flex-wrap items-center gap-2" key={r.id}>
                     {r.vendor} · {r.failed_id===id?"拆下的故障件":r.received_id===id?"厂商补库件":"维修装机件"}
                     {can("work-orders:read") && <Button variant="link" onClick={()=>navigate(`/work-orders/${r.order_id}`)}>维修工单</Button>}
                   </div>)}
-                  <div className="text-muted-foreground">当前保管库房 / 库位</div>
-                  <div className="font-medium">
-                    {part.location?.path ||
-                      [part.location?.warehouse_name, part.location?.bin_name].filter(Boolean).join(" / ") ||
-                      part.placement.custody_location_id ||
-                      "—"}
-                  </div>
-                </div>
+                </div>}
               </CardContent>
             </Card>
           </div>
@@ -235,12 +190,12 @@ export default function ComponentAssetDetailPage() {
                       <Label htmlFor="fill-part-sn" className="text-xs">
                         厂商序列号 (1～128 位可打印 ASCII 字符) *
                       </Label>
-                      <Input
+                      <SerialScanInput
                         id="fill-part-sn"
                         value={serialNumber}
                         disabled={fillMutation.isPending}
-                        placeholder="扫描或输入内存/硬盘标签序列号"
-                        onChange={(e) => setSerialNumber(e.target.value)}
+                        placeholder="扫描或输入组件标签序列号"
+                        onValueChange={(value) => setSerialNumber(value)}
                       />
                     </div>
                     <div className="space-y-1.5">

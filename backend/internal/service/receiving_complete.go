@@ -295,14 +295,14 @@ func (s *receivingService) completeReceipt(ctx context.Context, r domain.Receivi
 					return nil, e
 				}
 			}
-			b := domain.ReceiptBaselineItem{BaselineID: baseline.ID, PartItemID: part.ID, PartModelRevisionID: pr.ID, Snapshot: datatypes.NewJSONType(snapshot), SerialNumberAtReceipt: p.SerialNumber, OriginalPlacement: p.InitialPlacement}
+			b := domain.ReceiptBaselineItem{BaselineID: baseline.ID, PartItemID: part.ID, PartModelRevisionID: pr.ID, Snapshot: datatypes.NewJSONType(snapshot), SerialNumberAtReceipt: p.SerialNumber, OriginalPlacement: p.InitialPlacement, OriginalSlotKey: p.SlotKey}
 			if e = r.ReceiptBaselineItems.Create(ctx, &b); e != nil {
 				return nil, e
 			}
 			place := domain.PartPlacement{PartItemID: part.ID, Kind: p.InitialPlacement, CustodyLocationID: p.CustodyLocationID, LastActionID: action.ID}
 			event := domain.PartMovement{PartItemID: part.ID, ActionID: action.ID, RecordedAt: now, EffectiveAt: item.InspectedAt}
 			if p.InitialPlacement == "installed" {
-				allocation := domain.PartAllocation{PartItemID: part.ID, DeviceID: device.ID, RecordedAt: now, StartActionID: action.ID}
+				allocation := domain.PartAllocation{PartItemID: part.ID, DeviceID: device.ID, SlotKey: p.SlotKey, RecordedAt: now, StartActionID: action.ID}
 				if e = r.PartAllocations.Create(ctx, &allocation); e != nil {
 					return nil, e
 				}

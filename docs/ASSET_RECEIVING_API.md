@@ -157,12 +157,13 @@ expected_components 每项为 `{id?,part_model_revision_id,quantity,required}`�
 | PUT `/receipts/:id` | expected_version + data{note} |
 | GET `/receipts/:id/items` | 分页设备草稿，包含已保存的 location 和 receipt_version；未选择保管位置时 location 为 null |
 | POST `/receipts/:id/items` | expected_version、purchase_line_id、serial_number?、configuration_source="order"；创建一台草稿并展开每台计划组件，返回 item/receipt_version |
+| PUT `/receipts/:id/items` | expected_version、item_ids（1–50 个不重复的本单待验项）、location?、inspector_name?、inspection_note?。只补空白，至少提供一项共同信息。事务内校验全部目标，返回变更的 items（ID 列表）及 receipt_version。有变更才递增一次整单版本，不更改判定、核验时间、配置、照片或 SN |
 | GET `/receipts/:id/items/:itemID` | 逐台详情及 receipt_version，含 location、inspection_result、configuration_confirmed、图片摘要和差异汇总 |
-| PUT `/receipts/:id/items/:itemID` | expected_version + data{serial_number,location,inspection_result,inspected_at,difference_reason,reject_reason,configuration_confirmed} |
+| PUT `/receipts/:id/items/:itemID` | expected_version + data{serial_number,location,inspector_name?,inspection_note?,inspection_result,inspected_at,difference_reason,reject_reason,configuration_confirmed}。现场验收人和验收备注省略保留、空串清除，分别最多 128、1024 字节。现场验收人仅供记录，操作审计仍使用登录身份 |
 | DELETE `/receipts/:id/items/:itemID` | expected_version；只删草稿项及其草稿组件，解除草稿附件关联；不删除已冻结证据 |
 | GET `/receipts/:id/items/:itemID/components` | 分页组件草稿，支持 kind、serial_status=known/missing、placement_kind |
 | POST `/receipts/:id/items/:itemID/components` | 批量按数量添加组件草稿，见下方示例 |
-| PATCH `/receipts/:id/items/:itemID/components/:componentID` | expected_version + data，可改 serial_number、initial_placement、location；型号错误删旧项后新增，不偷换草稿身份 |
+| PATCH `/receipts/:id/items/:itemID/components/:componentID` | expected_version + data，可改 serial_number、initial_placement、location、slot_key（装机可选，省略保留，空串清除，同台忽略大小写查重，暂存时清空）。入库后保留原始槽位和当前装机槽位。型号错误删旧项后新增，不偷换草稿身份 |
 | DELETE `/receipts/:id/items/:itemID/components/:componentID` | expected_version；只删草稿组件 |
 | POST `/receipts/:id/preview` | expected_version；只读预检，不修改版本、不预占资源 |
 | POST `/receipts/:id/complete` | expected_version；原子验收归档及生成实物 |
@@ -300,7 +301,7 @@ complete 只提交 `{expected_version:9}`，不让前端重复上传一整份已
 | GET `/assets/devices/:id/current-configuration/items` | 分页有效安装成员；含 part_item_id、当前 SN、slot_key、型号版本、allocation_id |
 | GET `/assets/devices/:id/configuration-diff` | 分页按实物 ID 比较原始安装成员与当前安装成员，filter=added/removed/moved/unchanged；返回 baseline_id/configuration_version |
 | GET `/assets/devices/:id/history` | 验收和后续资产动作，单独 history 权限 |
-| GET `/assets/components` | search、part_model_id、source_device_id、current_device_id、warehouse_id、placement_kind、serial_status；分页组件摘要 |
+| GET `/assets/components` | source_receipt_id（按原始验收单）、search、part_model_id、source_device_id、current_device_id、warehouse_id、placement_kind、serial_status；分页组件摘要 |
 | GET `/assets/components/:id` | 当前身份、来源基线/验收、当前安装或库房位置、version；source_device 与 current_device 明确分开 |
 | PATCH `/assets/components/:id/serial-number` | expected_version、serial_number、reason；只填未知 SN，不移动实物；必带 Idempotency-Key |
 | GET `/assets/components/:id/history` | 身份补录、初始收货及未来移动事件，recorded_at 与 effective_at 分开 |

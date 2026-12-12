@@ -476,7 +476,7 @@ func validateReceivingInput(v reflect.Value) error {
 		if value.Kind() == reflect.String {
 			limit := 1024
 			switch name {
-			case "name", "part_no", "model_name", "serial_number", "external_order_no":
+			case "name", "inspector_name", "part_no", "model_name", "serial_number", "external_order_no":
 				limit = 128
 			case "stable_key", "slot_key", "interface", "form_factor", "socket", "protocol", "connector", "input_type":
 				limit = 64

@@ -1,5 +1,6 @@
+import { SerialScanButton, SerialScanInput } from "@/components/receiving/serial-scan-input"
 import { useEffect, useState } from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQuery } from "@tanstack/react-query"
 import { Plus, Save, Trash2 } from "lucide-react"
 import { AssetLocationPicker } from "@/components/receiving/asset-location-picker"
 import { ComponentRevisionPicker } from "@/components/receiving/component-revision-picker"
@@ -42,6 +43,8 @@ export function ReceiptComponentsPanel({
   receiptVersion,
   totalReceiptComponents,
   canEdit,
+  editingId,
+  onEditingChange,
   componentRevOptions,
   componentRevLabelMap,
   highlightedComponentId,
@@ -58,10 +61,11 @@ export function ReceiptComponentsPanel({
   componentRevLabelMap: Map<string, string>
   highlightedComponentId?: string | null
   highlightedField?: string | null
-  onVersionUpdate: (nextVersion: number) => void
+  editingId: string | null
+  onEditingChange: (id: string | null) => void
+  onVersionUpdate: (nextVersion: number) => Promise<void>
   onVersionConflict: (err: unknown, summary?: string) => void
 }) {
-  const queryClient = useQueryClient()
   const metadataQuery = useReceivingMetadata()
 
   const [kindFilter, setKindFilter] = useState("")
@@ -102,14 +106,8 @@ export function ReceiptComponentsPanel({
   const batchLimit = Math.min(maxExpand, remainingBudget || maxExpand)
 
   const invalidate = async (nextVersion: number) => {
-    onVersionUpdate(nextVersion)
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: queryKeys.receiptItemComponents(receiptId, itemId, undefined) }),
-      queryClient.invalidateQueries({ queryKey: ["receiving", "receipts", "components", receiptId, itemId] }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.receipt(receiptId) }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.receiptItems(receiptId, undefined) }),
-      queryClient.invalidateQueries({ queryKey: ["receiving", "receipts", "items", receiptId] }),
-    ])
+    await onVersionUpdate(nextVersion)
+    onEditingChange(null)
   }
 
   return (
@@ -121,11 +119,11 @@ export function ReceiptComponentsPanel({
               {listQuery.isPending ? "实收组件明细（加载中…）" : `实收组件明细 (${total} 件)`}
             </CardTitle>
             <CardDescription className="text-xs">
-              按计划预填后可增删或修改实收件数；组件序列号可暂时留空，整单入库后再从组件资产页补录。
+              按机身标识填写槽位，例如内存 DIMM_A1、光模块 FC-01。每台设备的槽位不可重复，序列号可入库后补录。
             </CardDescription>
           </div>
           {canEdit && (
-            <Button size="sm" variant="outline" disabled={componentRevOptions.length === 0} onClick={() => setAddOpen(true)}>
+            <Button size="sm" variant="outline" disabled={Boolean(editingId) || componentRevOptions.length === 0} onClick={() => setAddOpen(true)}>
               <Plus className="mr-1.5 size-4" />
               批量添加实收组件
             </Button>
@@ -134,6 +132,7 @@ export function ReceiptComponentsPanel({
 
         <div className="flex flex-wrap items-center gap-2 pt-2">
           <NativeSelect
+            disabled={Boolean(editingId)}
             aria-label="按组件类别筛选"
             value={kindFilter}
             onChange={(e) => {
@@ -150,6 +149,7 @@ export function ReceiptComponentsPanel({
           </NativeSelect>
 
           <NativeSelect
+            disabled={Boolean(editingId)}
             aria-label="按序列号状态筛选"
             value={serialStatusFilter}
             onChange={(e) => {
@@ -163,6 +163,7 @@ export function ReceiptComponentsPanel({
           </NativeSelect>
 
           <NativeSelect
+            disabled={Boolean(editingId)}
             aria-label="按初始放置方式筛选"
             value={placementFilter}
             onChange={(e) => {
@@ -204,7 +205,9 @@ export function ReceiptComponentsPanel({
                 receiptVersion={receiptVersion}
                 component={comp}
                 label={componentRevLabelMap.get(comp.part_model_revision_id) ?? comp.part_model_revision_id}
-                canEdit={canEdit}
+                canEdit={canEdit && (!editingId || editingId === comp.id)}
+                dirty={editingId === comp.id}
+                onEditingChange={onEditingChange}
                 isHighlighted={highlightedComponentId === comp.id}
                 highlightedField={highlightedComponentId === comp.id ? highlightedField : null}
                 onMutated={invalidate}
@@ -218,10 +221,10 @@ export function ReceiptComponentsPanel({
           <div className="flex items-center justify-between pt-2 text-xs text-muted-foreground">
             <span>共 {total} 件组件，当前第 {page} 页</span>
             <div className="flex items-center gap-2">
-              <Button size="xs" variant="outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+              <Button size="xs" variant="outline" disabled={Boolean(editingId) || page <= 1} onClick={() => setPage((p) => p - 1)}>
                 上一页
               </Button>
-              <Button size="xs" variant="outline" disabled={page * 50 >= total} onClick={() => setPage((p) => p + 1)}>
+              <Button size="xs" variant="outline" disabled={Boolean(editingId) || page * 50 >= total} onClick={() => setPage((p) => p + 1)}>
                 下一页
               </Button>
             </div>
@@ -252,6 +255,8 @@ function ReceiptComponentRow({
   component,
   label,
   canEdit,
+  dirty,
+  onEditingChange,
   isHighlighted,
   highlightedField,
   onMutated,
@@ -264,6 +269,8 @@ function ReceiptComponentRow({
   component: ReceiptComponentDTO
   label: string
   canEdit: boolean
+  dirty: boolean
+  onEditingChange: (id: string | null) => void
   isHighlighted: boolean
   highlightedField?: string | null
   onMutated: (nextVersion: number) => Promise<void>
@@ -272,10 +279,11 @@ function ReceiptComponentRow({
   const [serialNumber, setSerialNumber] = useState(component.serial_number ?? "")
   const [placement, setPlacement] = useState<PlacementKind>(component.initial_placement)
   const [location, setLocation] = useState<AssetLocationInput | null>(null)
-  const [dirty, setDirty] = useState(false)
+  const [slot, setSlot] = useState(component.slot_key ?? "")
 
   useEffect(() => {
     if (!dirty) {
+      setSlot(component.slot_key ?? "")
       setSerialNumber(component.serial_number ?? "")
       setPlacement(component.initial_placement)
       setLocation(null)
@@ -285,12 +293,12 @@ function ReceiptComponentRow({
   const updateMutation = useMutation({
     mutationFn: () =>
       receiptsService.updateComponent(receiptId, itemId, component.id, receiptVersion, {
+        slot_key: placement === "installed" ? slot.trim() : "",
         serial_number: serialNumber.trim() || null,
         initial_placement: placement,
         location: placement === "stored" ? location : null,
       }),
     onSuccess: async (res) => {
-      setDirty(false)
       await onMutated(res.data.receipt_version)
       notify.success(`组件 #${index} 已更新`)
     },
@@ -341,11 +349,15 @@ function ReceiptComponentRow({
 
         {canEdit && (
           <div className="flex items-center gap-1.5">
+            {dirty && (
+              <Button size="xs" variant="ghost" disabled={updateMutation.isPending}
+                onClick={() => onEditingChange(null)}>撤销修改</Button>
+            )}
             <Button
               type="button"
               size="xs"
               variant={dirty ? "default" : "outline"}
-              disabled={updateMutation.isPending}
+              disabled={!dirty || updateMutation.isPending}
               onClick={() => {
                 if (placement === "stored" && !location?.warehouse_id) {
                   notify.warning("暂存库房的组件必须选择保管库房")
@@ -362,7 +374,7 @@ function ReceiptComponentRow({
               size="xs"
               variant="ghost"
               className="text-destructive"
-              disabled={deleteMutation.isPending}
+              disabled={dirty || deleteMutation.isPending}
               onClick={() => deleteMutation.mutate()}
             >
               <Trash2 className="size-3.5" />
@@ -374,14 +386,14 @@ function ReceiptComponentRow({
       <div className="grid grid-cols-12 gap-2.5">
         <div className="col-span-12 sm:col-span-4 space-y-1">
           <Label className="text-[11px]">组件序列号（可留空待补）</Label>
-          <Input
-            disabled={!canEdit}
+          <SerialScanInput
+            disabled={!canEdit || updateMutation.isPending}
             value={serialNumber}
             className={isHighlighted && highlightedField === "serial_number" ? "border-amber-500" : undefined}
             placeholder="留空则入库后补录"
-            onChange={(e) => {
-              setSerialNumber(e.target.value)
-              setDirty(true)
+            onValueChange={(value) => {
+              setSerialNumber(value)
+              onEditingChange(component.id)
             }}
           />
         </div>
@@ -390,13 +402,13 @@ function ReceiptComponentRow({
           <Label className="text-[11px]">放置方式</Label>
           <NativeSelect
             className="w-full"
-            disabled={!canEdit}
+            disabled={!canEdit || updateMutation.isPending}
             value={placement}
             onChange={(e) => {
               const next = e.target.value as PlacementKind
               setPlacement(next)
               if (next === "installed") setLocation(null)
-              setDirty(true)
+              onEditingChange(component.id)
             }}
           >
             <NativeSelectOption value="installed">安装在本机内 (installed)</NativeSelectOption>
@@ -404,17 +416,29 @@ function ReceiptComponentRow({
           </NativeSelect>
         </div>
 
+        {placement === "installed" && (
+          <div className="col-span-6 space-y-1 sm:col-span-4">
+            <Label className="text-[11px]" htmlFor={`slot-${component.id}`}>组件槽位（选填）</Label>
+            <Input id={`slot-${component.id}`} value={slot} maxLength={64}
+              placeholder="如 DIMM_A1 或 FC-01" disabled={!canEdit || updateMutation.isPending}
+              onChange={event => {
+                setSlot(event.target.value)
+                onEditingChange(component.id)
+              }} />
+          </div>
+        )}
+
         {placement === "stored" && (
           <div className="col-span-12 space-y-1">
             <Label className="text-[11px]">暂存库房 / 库位 *</Label>
             <AssetLocationPicker
               value={location}
-              disabled={!canEdit}
+              disabled={!canEdit || updateMutation.isPending}
               showLabels={false}
               idPrefix={`comp-loc-${component.id}`}
               onChange={(loc) => {
                 setLocation(loc)
-                setDirty(true)
+                onEditingChange(component.id)
               }}
             />
           </div>
@@ -574,9 +598,26 @@ function BatchAddComponentsDialog({
             )}
 
             <div className="col-span-12 space-y-1.5">
-              <Label className="text-xs">序列号列表（可选，每行一个，留空则待补）</Label>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Label htmlFor="receipt-part-serials" className="text-xs">序列号列表（可选，每行一个，留空则待补）</Label>
+                <SerialScanButton disabled={mutation.isPending} onScan={value => {
+                  const entries = serialLines.split(/\r?\n/)
+                  if (entries.some(entry => entry.trim().toUpperCase() === value.toUpperCase())) {
+                    notify.warning("此序列号已在本批列表中")
+                    return
+                  }
+                  const slot = Array.from({ length: quantity }, (_, i) => i).find(i => !entries[i]?.trim())
+                  if (slot === undefined) {
+                    notify.warning("当前数量的序列号已录满，请先调整添加数量")
+                    return
+                  }
+                  entries[slot] = value
+                  setSerialLines(entries.join("\n"))
+                }} />
+              </div>
               <Textarea
                 rows={3}
+                id="receipt-part-serials"
                 value={serialLines}
                 placeholder="可留空；如需录入，每行填写一个序列号"
                 onChange={(e) => setSerialLines(e.target.value)}

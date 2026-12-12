@@ -1,3 +1,4 @@
+import { useLocation } from "react-router-dom"
 import { useEffect, useState } from "react"
 import {
   Boxes,
@@ -17,6 +18,7 @@ import {
 import { toneStyles } from "@/components/common/stat-card"
 import {
   formatBytes,
+  formatOpticalSpeed,
   getSpecHighlightTokens,
   MOUNTING_TYPE_LABELS,
   SPEC_FIELD_LABELS,
@@ -31,7 +33,8 @@ import {
 import { formatDateTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { HardwareGroup } from "@/services/assets"
-import { EquipmentChassisVisual } from "./chassis-visual"
+import { SlotMap } from "./slot-map"
+import { StorageChassisVisual } from "./chassis-visual"
 import {
   HardwareBreakdownChart,
   HardwareCategoryBarChart,
@@ -46,7 +49,7 @@ import {
 } from "./equipment-data"
 import { InstalledParts } from "./installed-parts"
 
-function SpecFields({ spec }: { spec: Record<string, unknown> }) {
+function SpecFields({ spec, kind }: { spec: Record<string, unknown>; kind?: string }) {
   const entries = Object.entries(spec).filter(
     ([field, v]) => field !== "schema_version" && v != null && v !== "",
   )
@@ -61,10 +64,12 @@ function SpecFields({ spec }: { spec: Record<string, unknown> }) {
           className="col-span-6 rounded-lg border border-border/50 bg-muted/35 px-2.5 py-2 sm:col-span-4"
         >
           <dt className="text-[11px] text-muted-foreground">
-            {(SPEC_FIELD_LABELS[field] || field).replace(" (GB)", "")}
+            {kind === "optical_module" && field === "speed_mbps" ? "速率" : (SPEC_FIELD_LABELS[field] || field).replace(" (GB)", "")}
           </dt>
           <dd className="mt-0.5 font-medium text-foreground wrap-anywhere">
-            {field.endsWith("_bytes") && typeof v === "number"
+            {kind === "optical_module" && field === "speed_mbps" && typeof v === "number"
+              ? formatOpticalSpeed(v)
+              : field.endsWith("_bytes") && typeof v === "number"
               ? formatBytes(v)
               : typeof v === "boolean"
                 ? v
@@ -98,7 +103,7 @@ function SubsystemItemRow({
   group: HardwareGroup
   showKindBadge?: boolean
 }) {
-  const tokens = getSpecHighlightTokens(group.spec)
+  const tokens = getSpecHighlightTokens(group.spec, group.kind)
   return (
     <div className="space-y-1.5 text-xs">
       <div className="flex items-center justify-between gap-2">
@@ -296,26 +301,6 @@ function HardwareSubsystem({
           </Carousel>
         ) : card.items.length === 1 ? (
           <SubsystemItemRow group={card.items[0]} />
-        ) : card.specChips?.length ? (
-          <div className="space-y-1.5 text-xs">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-medium text-foreground">在位光模块汇总参数</span>
-              <span className="shrink-0 rounded-full border border-primary/20 bg-primary/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-primary">
-                {card.specChips.length} 项规格
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-1">
-              {card.specChips.map(([label, val]) => (
-                <span
-                  key={label}
-                  className="inline-flex items-center gap-1 rounded bg-muted/70 px-1.5 py-0.5 text-[10px] text-muted-foreground"
-                >
-                  <span>{label}</span>
-                  <span className="font-mono text-foreground">{val}</span>
-                </span>
-              ))}
-            </div>
-          </div>
         ) : (
           <p className="text-xs leading-5 text-muted-foreground">
             {card.emptyText || "暂未登记组件"}
@@ -333,6 +318,8 @@ export function InventorySummary({
   device: Device
   profile: EquipmentProfile
 }) {
+  const { hash, key } = useLocation()
+  const target = hash.startsWith("#part-") ? hash.slice(6) : ""
   const inventory = device.equipment
   const summary = specCompleteness(device, profile)
   const subsystems = buildHardwareSubsystems(device)
@@ -345,12 +332,13 @@ export function InventorySummary({
   const totalHardwareUnits = (device.hardware ?? []).reduce((s, g) => s + g.quantity, 0)
   const sysEntries = Object.entries(device.observation?.system_info ?? {})
   const cardColClass =
-    profile.category === "server"
+    profile.category !== "storage"
       ? "col-span-12 md:col-span-6 xl:col-span-4"
       : "col-span-12 md:col-span-6"
 
   return (
     <div className="w-full min-w-0 space-y-4 animate-in fade-in-0 duration-200">
+      {profile.category !== "storage" && <SlotMap device={device} key={target ? key : device.id} target={target} />}
       <section aria-label="硬件装机配置摘要" className="grid grid-cols-12 items-stretch gap-3.5">
         {subsystems.map((card, index) => (
           <HardwareSubsystem
@@ -445,16 +433,19 @@ export function InventorySummary({
       </section>
 
       {/* Installed Parts DataTable (bounded container prevents horizontal overflow) */}
-      <div className="w-full min-w-0 overflow-hidden">
+      <section aria-label="在位硬件明细" className="w-full min-w-0 overflow-hidden">
         <InstalledParts device={device} key={device.id + ":" + device.configuration_version} />
-      </div>
+      </section>
 
       {/* Chassis Schematic + Physical Specs */}
       <div className="grid grid-cols-12 items-stretch gap-4">
-        <div className="col-span-12 min-w-0 lg:col-span-6">
-          <EquipmentChassisVisual category={profile.category} device={device} />
-        </div>
-        <section className="col-span-12 min-w-0 rounded-xl border border-border/80 bg-card p-5 shadow-2xs lg:col-span-6">
+        {profile.category === "storage" && (
+          <div className="col-span-12 min-w-0 lg:col-span-6">
+            <StorageChassisVisual device={device} />
+          </div>
+        )}
+        <section className={cn("col-span-12 min-w-0 rounded-xl border border-border/80 bg-card p-5 shadow-2xs",
+          profile.category === "storage" && "lg:col-span-6")}>
           <h2 className="flex items-center gap-2 font-semibold">
             <Ruler size={16} className="text-primary" />
             整机物理规格
@@ -511,7 +502,7 @@ export function InventorySummary({
                             {labelComponentKind(group.kind)}
                           </span>
                         </div>
-                        <SpecFields spec={group.spec} />
+                        <SpecFields spec={group.spec} kind={group.kind} />
                       </div>
                       <span className="shrink-0 rounded-full border border-primary/20 bg-primary/10 px-2.5 py-0.5 font-mono text-xs font-semibold text-primary">
                         × {group.quantity}

@@ -57,6 +57,7 @@ import { notify } from "@/lib/notify"
 import { queryKeys } from "@/lib/query-keys"
 import {
   arrivalOrdersService,
+  listAllOrderLines,
   type ArrivalComponentEditInput,
   type ArrivalLineDTO,
 } from "@/services/arrival-orders"
@@ -120,17 +121,7 @@ export default function ArrivalOrderDetailPage() {
 
   const linesQuery = useQuery({
     queryKey: [...queryKeys.arrivalOrderLines(id), "all"],
-    queryFn: async ({ signal }) => {
-      const first = await arrivalOrdersService.listLines(id, { page: 1, page_size: 100 }, signal)
-      const remaining = Math.max(0, Math.ceil(first.data.total / 100) - 1)
-      const pages = await Promise.all(
-        Array.from({ length: remaining }, (_, i) =>
-          arrivalOrdersService.listLines(id, { page: i + 2, page_size: 100 }, signal),
-        ),
-      )
-      const items = [first, ...pages].flatMap(res => res.data.items).sort((a, b) => a.line_no - b.line_no)
-      return { ...first, data: { ...first.data, items } }
-    },
+    queryFn: ({ signal }) => listAllOrderLines(id, signal),
     enabled: canRead && Boolean(id),
   })
 
@@ -397,7 +388,7 @@ export default function ArrivalOrderDetailPage() {
         </div>
       )}
 
-      {order && (
+      {order && allowEdit && (
         <Card>
           <CardHeader className="pb-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -490,7 +481,7 @@ export default function ArrivalOrderDetailPage() {
             <div>
               <CardTitle className="text-base">设备明细与每台计划配置 ({lines.length})</CardTitle>
               <CardDescription className="text-xs">
-                添加已发布设备型号后自动带出标配组件清单，支持按采购合同微调每台计划组件及数量。
+                {allowEdit ? "选择已发布的型号配置，核对采购数量与标配组件。" : "按订单行核对计划、已收与剩余数量。"}
               </CardDescription>
             </div>
             {allowEdit && (
@@ -613,6 +604,22 @@ export default function ArrivalOrderDetailPage() {
           )}
         </CardContent>
       </Card>
+
+      {order && !allowEdit && (
+        <details className="rounded-lg border bg-card p-3 text-sm">
+          <summary className="cursor-pointer font-medium">单据基本信息</summary>
+          <dl className="mt-3 grid grid-cols-12 gap-3">
+            {[
+              ["名称", order.name], ["供应商", supplierName], ["外部采购单号", order.external_order_no],
+              ["预计到货日期", order.expected_arrival_date], ["备注", order.description], ["关闭原因", order.close_reason],
+            ].filter(([, value]) => value).map(([label, value]) => (
+              <div key={label} className="col-span-12 sm:col-span-6 lg:col-span-4">
+                <dt className="text-xs text-muted-foreground">{label}</dt><dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      )}
 
       {order && hasProcurementRole(user) && (
         <OrderCommercial

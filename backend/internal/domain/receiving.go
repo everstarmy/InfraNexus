@@ -286,7 +286,9 @@ type Receipt struct {
 func (Receipt) TableName() string { return "ast_receipt" }
 
 type ReceiptItem struct {
-	SNRuleVersion int `gorm:"not null;default:1" json:"sn_rule_version"`
+	InspectorName  string `gorm:"size:128;not null;default:''" json:"inspector_name"`
+	InspectionNote string `gorm:"size:1024;not null;default:''" json:"inspection_note"`
+	SNRuleVersion  int    `gorm:"not null;default:1" json:"sn_rule_version"`
 	AssetRecord
 	ReceiptID              uuid.UUID  `gorm:"type:uuid;not null" json:"receipt_id"`
 	PurchaseLineID         uuid.UUID  `gorm:"type:uuid;not null" json:"purchase_line_id"`
@@ -304,7 +306,8 @@ type ReceiptItem struct {
 func (ReceiptItem) TableName() string { return "ast_receipt_item" }
 
 type ReceiptComponent struct {
-	SNRuleVersion int `gorm:"not null;default:1" json:"sn_rule_version"`
+	SlotKey       *string `gorm:"size:64" json:"slot_key"`
+	SNRuleVersion int     `gorm:"not null;default:1" json:"sn_rule_version"`
 	AssetRecord
 	ReceiptItemID       uuid.UUID  `gorm:"type:uuid;not null" json:"receipt_item_id"`
 	PartModelRevisionID uuid.UUID  `gorm:"type:uuid;not null" json:"part_model_revision_id"`
@@ -410,19 +413,19 @@ type EquipmentAlertHistoryEntry struct {
 }
 
 type EquipmentAlertHandling struct {
-	ID            uuid.UUID                                     `gorm:"type:uuid;primaryKey" json:"id"`
-	DeviceID      uuid.UUID                                     `gorm:"type:uuid;not null" json:"device_id"`
-	Fingerprint   string                                        `gorm:"size:64;not null" json:"fingerprint"`
-	Level         string                                        `gorm:"size:16;not null" json:"level"`
-	Subject       string                                        `gorm:"size:256;not null;default:''" json:"subject"`
-	Message       string                                        `gorm:"size:1024;not null;default:''" json:"message"`
-	Status        string                                        `gorm:"size:24;not null" json:"status"`
-	Note          string                                        `gorm:"size:1024;not null;default:''" json:"note"`
-	WorkOrderID   *uuid.UUID                                    `gorm:"type:uuid" json:"work_order_id,omitempty"`
-	HandledBy     uuid.UUID                                     `gorm:"type:uuid;not null" json:"handled_by"`
-	HandledByName string                                        `gorm:"size:128;not null;default:''" json:"handled_by_name"`
-	HandledAt     time.Time                                     `gorm:"not null" json:"handled_at"`
-	UpdatedAt     time.Time                                     `gorm:"not null" json:"updated_at"`
+	ID            uuid.UUID                                       `gorm:"type:uuid;primaryKey" json:"id"`
+	DeviceID      uuid.UUID                                       `gorm:"type:uuid;not null" json:"device_id"`
+	Fingerprint   string                                          `gorm:"size:64;not null" json:"fingerprint"`
+	Level         string                                          `gorm:"size:16;not null" json:"level"`
+	Subject       string                                          `gorm:"size:256;not null;default:''" json:"subject"`
+	Message       string                                          `gorm:"size:1024;not null;default:''" json:"message"`
+	Status        string                                          `gorm:"size:24;not null" json:"status"`
+	Note          string                                          `gorm:"size:1024;not null;default:''" json:"note"`
+	WorkOrderID   *uuid.UUID                                      `gorm:"type:uuid" json:"work_order_id,omitempty"`
+	HandledBy     uuid.UUID                                       `gorm:"type:uuid;not null" json:"handled_by"`
+	HandledByName string                                          `gorm:"size:128;not null;default:''" json:"handled_by_name"`
+	HandledAt     time.Time                                       `gorm:"not null" json:"handled_at"`
+	UpdatedAt     time.Time                                       `gorm:"not null" json:"updated_at"`
 	History       datatypes.JSONSlice[EquipmentAlertHistoryEntry] `gorm:"type:jsonb;not null" json:"history"`
 }
 
@@ -446,13 +449,13 @@ type ObservedMetricReading struct {
 }
 
 type ObservationSummary struct {
-	ObservedAt         *time.Time `json:"observed_at,omitempty"`
-	Source             string     `json:"source,omitempty"`
-	Health             string     `json:"health"`
-	ActiveAlertCount   int        `json:"active_alert_count"`
-	UnhandledAlertCount int       `json:"unhandled_alert_count"`
-	CriticalAlertCount int        `json:"critical_alert_count"`
-	LogicalObjectCount int        `json:"logical_object_count"`
+	ObservedAt          *time.Time `json:"observed_at,omitempty"`
+	Source              string     `json:"source,omitempty"`
+	Health              string     `json:"health"`
+	ActiveAlertCount    int        `json:"active_alert_count"`
+	UnhandledAlertCount int        `json:"unhandled_alert_count"`
+	CriticalAlertCount  int        `json:"critical_alert_count"`
+	LogicalObjectCount  int        `json:"logical_object_count"`
 }
 
 type LogicalObject struct {

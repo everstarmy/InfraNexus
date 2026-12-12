@@ -19,7 +19,9 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
 import { formatDateTime } from "@/lib/format"
 import { queryKeys } from "@/lib/query-keys"
-import { assetsService, type AssetPartDetailDTO } from "@/services/assets"
+import { assetsService, type AssetComponentListParams, type AssetPartDetailDTO } from "@/services/assets"
+import { formatDeviceHeadline } from "@/pages/work-orders/device-identity"
+import { SerialEntryDialog } from "./serial-entry-dialog"
 import { DiskRepairReport } from "./disk-repair-report"
 import { DiskStockPolicies } from "./disk-stock-policies"
 import { DeviceRepairs } from "./device-repairs"
@@ -38,6 +40,17 @@ export default function ComponentAssetsPage() {
   const canHistory = can("assets:components:history")
   const canReadDevices = can("assets:devices:read")
 
+  const receiptId = searchParams.get("source_receipt_id") || undefined
+  const deviceParams = { source_receipt_id: receiptId, page_size: 100 }
+  const receiptDevices = useQuery({
+    queryKey: queryKeys.assetDevices(deviceParams),
+    queryFn: ({ signal }) => assetsService.listDevices(deviceParams, signal),
+    enabled: Boolean(receiptId) && canReadDevices,
+  })
+  const deviceNames = useMemo(() => new Map(receiptDevices.data?.data.items.map(d =>
+    [d.id, formatDeviceHeadline(d, d.asset_code)]
+  )), [receiptDevices.data])
+  const listSearch = searchParams.toString()
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 20 })
   const [search, setSearch] = useState("")
   const [partModelFilter, setPartModelFilter] = useState("all")
@@ -61,15 +74,17 @@ export default function ComponentAssetsPage() {
     }, { replace: true })
   }
   const [placementFilter, setPlacementFilter] = useState<"all" | PlacementKind>("all")
-  const [serialStatusFilter, setSerialStatusFilter] = useState<"all" | "present" | "missing">(
-    (searchParams.get("serial_status") as "present" | "missing") || "all",
-  )
-  const [sourceDeviceId, setSourceDeviceId] = useState(searchParams.get("source_device_id") ?? "")
+  const serialParam = searchParams.get("serial_status")
+  const serialStatusFilter = serialParam === "missing" || serialParam === "present" ? serialParam : "all"
+  const [sourceInput, setSourceDeviceId] = useState(searchParams.get("source_device_id") ?? "")
+  const sourceDeviceId = receiptId ? searchParams.get("source_device_id") ?? "" : sourceInput
   const [currentDeviceId, setCurrentDeviceId] = useState(searchParams.get("current_device_id") ?? "")
+  const [serialEntry, setSerialEntry] = useState<{ filters: AssetComponentListParams; deviceId: string; deviceName: string } | null>(null)
   const [historyTarget, setHistoryTarget] = useState<AssetPartDetailDTO | null>(null)
 
   const debouncedSearch = useDebouncedValue(search.trim(), 250)
-  const debouncedSourceDevice = useDebouncedValue(sourceDeviceId.trim(), 250)
+  const debouncedSourceInput = useDebouncedValue(sourceInput.trim(), 250)
+  const sourceFilter = receiptId ? sourceDeviceId : debouncedSourceInput
   const debouncedCurrentDevice = useDebouncedValue(currentDeviceId.trim(), 250)
 
   const componentModelsQuery = useQuery({
@@ -81,20 +96,22 @@ export default function ComponentAssetsPage() {
 
   const queryParams = useMemo(
     () => ({
+      source_receipt_id: receiptId,
       search: debouncedSearch || undefined,
       part_model_id: partModelFilter === "all" ? undefined : partModelFilter,
-      source_device_id: debouncedSourceDevice || undefined,
+      source_device_id: sourceFilter || undefined,
       current_device_id: debouncedCurrentDevice || undefined,
       warehouse_id: warehouseFilter === "all" ? undefined : warehouseFilter,
       placement_kind: placementFilter === "all" ? undefined : placementFilter,
       serial_status: serialStatusFilter === "all" ? undefined : serialStatusFilter,
       page: pagination.pageIndex + 1,
       page_size: pagination.pageSize,
-    }),
+    } satisfies AssetComponentListParams),
     [
+      receiptId,
       debouncedSearch,
       partModelFilter,
-      debouncedSourceDevice,
+      sourceFilter,
       debouncedCurrentDevice,
       warehouseFilter,
       placementFilter,
@@ -121,7 +138,7 @@ export default function ComponentAssetsPage() {
               <button
                 type="button"
                 className="font-mono text-xs font-semibold text-primary hover:underline block"
-                onClick={() => navigate(`/assets/components/${item.id}`)}
+                onClick={() => navigate(`/assets/components/${item.id}${listSearch ? "?" + listSearch : ""}`)}
               >
                 {item.internal_code}
               </button>
@@ -158,7 +175,7 @@ export default function ComponentAssetsPage() {
       },
       {
         id: "devices_relation",
-        header: "来源设备 vs 当前安装设备",
+        header: "来源设备 / 当前安装设备",
         cell: ({ row }) => {
           const item = row.original
           return (
@@ -168,10 +185,10 @@ export default function ComponentAssetsPage() {
                 {item.source_device_id && canReadDevices ? (
                   <button
                     type="button"
-                    className="text-primary hover:underline truncate max-w-36"
+                    className="text-left wrap-anywhere text-primary hover:underline"
                     onClick={() => navigate(`/assets/devices/${item.source_device_id}`)}
                   >
-                    {item.source_device_id}
+                    {deviceNames.get(item.source_device_id) ?? item.source_device_id}
                   </button>
                 ) : (
                   <span className="truncate max-w-36">{item.source_device_id ?? "维保厂商供件"}</span>
@@ -179,14 +196,16 @@ export default function ComponentAssetsPage() {
               </div>
               <div className="flex items-center gap-1">
                 <span className="text-muted-foreground font-sans">当前:</span>
-                {item.current_device_id ? (
+                {item.current_device_id && item.current_device_id === item.source_device_id ? (
+                  <span>仍装于来源设备</span>
+                ) : item.current_device_id ? (
                   canReadDevices ? (
                     <button
                       type="button"
-                      className="text-primary hover:underline truncate max-w-36"
+                      className="text-left wrap-anywhere text-primary hover:underline"
                       onClick={() => navigate(`/assets/devices/${item.current_device_id}`)}
                     >
-                      {item.current_device_id}
+                      {deviceNames.get(item.current_device_id) ?? item.current_device_id}
                     </button>
                   ) : (
                     <span className="truncate max-w-36">{item.current_device_id}</span>
@@ -217,7 +236,7 @@ export default function ComponentAssetsPage() {
             key: "detail",
             label: item.serial_number ? "查看组件详情" : "详情与补录序列号",
             icon: <Eye />,
-            onSelect: () => navigate(`/assets/components/${item.id}`),
+            onSelect: () => navigate(`/assets/components/${item.id}${listSearch ? "?" + listSearch : ""}`),
           },
           {
             key: "history",
@@ -229,7 +248,7 @@ export default function ComponentAssetsPage() {
         ],
       }),
     ],
-    [canHistory, canReadDevices, navigate],
+    [canHistory, canReadDevices, navigate, deviceNames, listSearch],
   )
 
   return (
@@ -248,6 +267,7 @@ export default function ComponentAssetsPage() {
         icon={Cpu}
       />
 
+      {serialEntry && <SerialEntryDialog {...serialEntry} onClose={() => setSerialEntry(null)} />}
       <Dialog open={searchParams.has("stockPolicies")} onOpenChange={showPolicies}>
         <DialogContent className="max-h-[85svh] overflow-y-auto sm:max-w-4xl">
           <DialogTitle>硬盘安全库存</DialogTitle>
@@ -258,7 +278,7 @@ export default function ComponentAssetsPage() {
       <Dialog open={showReplenishments} onOpenChange={setShowReplenishments}><DialogContent className="max-h-[85svh] overflow-y-auto"><DialogTitle>库房垫件追踪</DialogTitle>{showReplenishments && <DeviceRepairs />}</DialogContent></Dialog>
       <DataTableCard
         className="table-workspace-body"
-        title={<DataTableTitle title="逐件组件台账" count={listQuery.data?.data.total} />}
+        title={<DataTableTitle title={receiptId ? "本次验收组件" : "逐件组件台账"} count={listQuery.data?.data.total} />}
         isPlaceholderData={listQuery.isPlaceholderData}
         error={listQuery.error}
         hasData={Boolean(listQuery.data)}
@@ -272,6 +292,10 @@ export default function ComponentAssetsPage() {
             pending: listQuery.isPlaceholderData,
             queryKey: JSON.stringify(queryParams),
           }}
+          groupBy={receiptId && !sourceDeviceId ? {
+            label: "本页来源设备",
+            key: part => part.source_device_id ? (deviceNames.get(part.source_device_id) ?? part.source_device_id) : "来源未登记",
+          } : undefined}
           columns={columns}
           data={listQuery.data?.data.items ?? []}
           loading={listQuery.isLoading}
@@ -299,7 +323,10 @@ export default function ComponentAssetsPage() {
                 aria-label="按序列号状态筛选"
                 value={serialStatusFilter}
                 onChange={(e) => {
-                  setSerialStatusFilter(e.target.value as "all" | "present" | "missing")
+                  const next = new URLSearchParams(searchParams)
+                  if (e.target.value === "all") next.delete("serial_status")
+                  else next.set("serial_status", e.target.value)
+                  setSearchParams(next, { replace: true })
                   setPagination((p) => ({ ...p, pageIndex: 0 }))
                 }}
               >
@@ -358,7 +385,18 @@ export default function ComponentAssetsPage() {
                 }}
               />
 
-              <Input
+              {receiptId && canReadDevices ? (
+                <NativeSelect aria-label="按本单设备筛选" value={sourceDeviceId} onChange={e => {
+                  const next = new URLSearchParams(searchParams)
+                  if (e.target.value) next.set("source_device_id", e.target.value)
+                  else next.delete("source_device_id")
+                  setSearchParams(next, { replace: true })
+                  setPagination(p => ({ ...p, pageIndex: 0 }))
+                }}>
+                  <NativeSelectOption value="">本单全部设备</NativeSelectOption>
+                  {Array.from(deviceNames, ([id, label]) => <NativeSelectOption key={id} value={id}>{label}</NativeSelectOption>)}
+                </NativeSelect>
+              ) : !receiptId && <Input
                 className="w-40"
                 placeholder="来源设备 ID..."
                 value={sourceDeviceId}
@@ -366,7 +404,14 @@ export default function ComponentAssetsPage() {
                   setSourceDeviceId(e.target.value)
                   setPagination((p) => ({ ...p, pageIndex: 0 }))
                 }}
-              />
+              />}
+              {receiptId && canReadDevices && can("assets:components:serial") && serialStatusFilter !== "present" && (
+                <Button variant="outline" size="sm" disabled={!sourceDeviceId}
+                  title={sourceDeviceId ? undefined : "请先选择本单的一台设备"}
+                  onClick={() => setSerialEntry({ filters: queryParams, deviceId: sourceDeviceId, deviceName: deviceNames.get(sourceDeviceId) ?? sourceDeviceId })}>
+                  连续补录序列号
+                </Button>
+              )}
               <Input
                 className="w-40"
                 placeholder="当前设备 ID..."

@@ -4247,6 +4247,10 @@
       "ReceivingReceiptComponent": {
         "type": "object",
         "properties": {
+          "slot_key": {
+            "type": "string",
+            "nullable": true
+          },
           "sn_rule_version": {
             "type": "integer"
           },
@@ -4288,6 +4292,7 @@
           }
         },
         "required": [
+          "slot_key",
           "sn_rule_version",
           "id",
           "version",
@@ -5300,6 +5305,14 @@
       "ReceivingreceiptItemEdit": {
         "type": "object",
         "properties": {
+          "inspector_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "inspection_note": {
+            "type": "string",
+            "nullable": true
+          },
           "serial_number": {
             "type": "string",
             "nullable": true
@@ -5357,6 +5370,10 @@
       "ReceivingreceiptPartEdit": {
         "type": "object",
         "properties": {
+          "slot_key": {
+            "type": "string",
+            "nullable": true
+          },
           "serial_number": {
             "type": "string",
             "nullable": true
@@ -5382,6 +5399,12 @@
       "ReceivingreceiptItemView": {
         "type": "object",
         "properties": {
+          "inspector_name": {
+            "type": "string"
+          },
+          "inspection_note": {
+            "type": "string"
+          },
           "sn_rule_version": {
             "type": "integer"
           },
@@ -5455,6 +5478,8 @@
           }
         },
         "required": [
+          "inspector_name",
+          "inspection_note",
           "sn_rule_version",
           "id",
           "version",
@@ -10070,6 +10095,40 @@
         "required": [
           "status",
           "note"
+        ]
+      },
+      "ReceivingreceiptBatchFill": {
+        "type": "object",
+        "properties": {
+          "expected_version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "item_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "location": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReceivingAssetLocation"
+              }
+            ],
+            "nullable": true
+          },
+          "inspector_name": {
+            "type": "string"
+          },
+          "inspection_note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_version",
+          "item_ids"
         ]
       }
     },
@@ -33018,6 +33077,104 @@
             }
           }
         }
+      },
+      "put": {
+        "tags": [
+          "到货验收与实物资产"
+        ],
+        "summary": "receipt.items.batch",
+        "operationId": "receipt_items_batch",
+        "x-required-api-permission": "api:PUT:/api/v1/receipts/:id/items",
+        "x-button-permission": "receipts:update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 200000
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ReceivingreceiptWriteResult"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceivingreceiptBatchFill"
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/receipts/{id}/items/{itemID}": {
@@ -35426,6 +35583,14 @@
               "minimum": 1,
               "maximum": 100,
               "default": 20
+            }
+          },
+          {
+            "name": "source_receipt_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           },
           {

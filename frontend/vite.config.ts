@@ -14,6 +14,7 @@ export default defineConfig({
       })
     },
   }],
+  optimizeDeps: { include: ["zxing-wasm/reader"] },
   test: {
     include: ["src/**/*.test.{ts,tsx}"],
   },

@@ -19,8 +19,9 @@ import {
   type DeviceScan,
   type QueueEntry,
 } from "@/services/quick-receiving"
-import { captureReceivingPhoto, useReceivingCamera } from "./receiving-camera"
-import type { createSerialBarcodeReader } from "./serial-barcode-reader"
+import { CameraControls, BarcodeChoicePicker, type BarcodeChoices, useBarcodeRecognition, useCamera } from "@/components/barcode-scanner"
+import { serialFromLabel, validateSerialLabel } from "@/components/receiving/serial-label"
+import { captureReceivingPhoto } from "@/components/receiving/capture-receiving-photo"
 
 type CameraSessionProps = {
   order: string
@@ -50,15 +51,14 @@ export function CameraReceivingDialog({
   onClose,
 }: CameraSessionProps) {
   const [video, setVideo] = useState<HTMLVideoElement | null>(null)
-  const { status: camera, retry } = useReceivingCamera(video)
+  const { status: camera, retry } = useCamera(video)
+  const [choices, setChoices] = useState<BarcodeChoices | null>(null)
   const [target, setTarget] = useState<DeviceScan | null>(null)
   const serial = target?.data.serial_number ?? ""
   const [manual, setManual] = useState(false)
   const [typed, setTyped] = useState("")
   const [error, setError] = useState("")
-  const [readError, setReadError] = useState(false)
-  const [readAttempt, setReadAttempt] = useState(0)
-  const reader = useRef<ReturnType<typeof createSerialBarcodeReader> | null>(null)
+  const [scanError, setScanError] = useState<string | null>(null)
   const ignoreLabel = useRef("")
   const [saving, setSaving] = useState(false)
   const savingLock = useRef(false)
@@ -112,55 +112,24 @@ export function CameraReceivingDialog({
     [line, location],
   )
 
-  useEffect(() => {
-    if (!video || camera.phase !== "ready" || target || manual) return
-    let closed = false
-    let timer: ReturnType<typeof setTimeout>
-    let previous = ""
-    let emptyFrames = 0
-    const preview = video
-    async function start() {
-      try {
-        if (!reader.current) {
-          const { createSerialBarcodeReader } = await import("./serial-barcode-reader")
-          if (closed) return
-          reader.current = createSerialBarcodeReader()
-        }
-        const decode = reader.current
-        function tick() {
-          if (closed) return
-          try {
-            const code = decode(preview)?.trim() ?? ""
-            if (!code) {
-              previous = ""
-              // A label held in view must not become a second device after the shutter.
-              if (++emptyFrames >= 3) ignoreLabel.current = ""
-            } else {
-              emptyFrames = 0
-              if (
-                code.toUpperCase() !== ignoreLabel.current &&
-                code === previous &&
-                lockSerial(code)
-              )
-                return
-              previous = code
-            }
-            timer = setTimeout(tick, 180)
-          } catch {
-            setReadError(true)
-          }
-        }
-        tick()
-      } catch {
-        if (!closed) setReadError(true)
-      }
-    }
-    void start()
-    return () => {
-      closed = true
-      clearTimeout(timer)
-    }
-  }, [video, camera.phase, target, manual, lockSerial, readAttempt])
+  const { failed: readError, retry: retryRecognition, rescan } = useBarcodeRecognition(
+    camera.phase === "ready" && !target && !manual && !choices ? video : null,
+    raw => {
+      const message = validateSerialLabel(raw)
+      setScanError(message)
+      if (message) return false
+      const value = serialFromLabel(raw)
+      return value.toUpperCase() !== ignoreLabel.current && lockSerial(value)
+    },
+    next => {
+      setScanError(null)
+      setChoices(next)
+    },
+    () => {
+      ignoreLabel.current = ""
+      setScanError(null)
+    },
+  )
 
   const item = lookup.data
   const canShoot = orderState === "open" || (orderState === "completed" && !!item)
@@ -234,7 +203,20 @@ export function CameraReceivingDialog({
             {lineName} · 本轮已保存 {lastSaved.count} 张 · 本机待同步 {pending} 条
           </DialogDescription>
         </DialogHeader>
-        <div className="relative overflow-hidden rounded-lg bg-black">
+        {choices && (
+          <BarcodeChoicePicker
+            choices={choices}
+            validate={validateSerialLabel}
+            onChoose={raw => {
+              if (lockSerial(serialFromLabel(raw))) setChoices(null)
+            }}
+            onResume={() => {
+              rescan()
+              setChoices(null)
+            }}
+          />
+        )}
+        <div hidden={!!choices} className="relative overflow-hidden rounded-lg bg-black">
           <video
             ref={setVideo}
             autoPlay
@@ -250,6 +232,7 @@ export function CameraReceivingDialog({
             />
           )}
         </div>
+        {camera.phase === "ready" && !choices && <CameraControls video={video} />}
         {camera.phase === "starting" && <p role="status">正在打开摄像头…</p>}
         {camera.phase === "paused" && <p role="status">摄像头已暂停</p>}
         {orderState !== "open" && (
@@ -361,22 +344,29 @@ export function CameraReceivingDialog({
                 </form>
               ) : (
                 <>
-                  <p role="status">请将一台设备的 SN 条码对准画面中央。</p>
+                  {!choices && (
+                    <p role="status">{scanError || "请将设备 SN 的条码或二维码对准画面中央。"}</p>
+                  )}
                   {readError && (
                     <div role="alert">
                       识别组件未就绪。
                       <Button
                         variant="outline"
-                        onClick={() => {
-                          setReadError(false)
-                          setReadAttempt((n) => n + 1)
-                        }}
+                        onClick={retryRecognition}
                       >
                         重试识别
                       </Button>
                     </div>
                   )}
-                  <Button variant="outline" className="min-h-11" onClick={() => setManual(true)}>
+                  <Button
+                    variant="outline"
+                    className="min-h-11"
+                    onClick={() => {
+                      setChoices(null)
+                      setScanError(null)
+                      setManual(true)
+                    }}
+                  >
                     手输 SN
                   </Button>
                 </>

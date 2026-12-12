@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { formatDateTime } from "@/lib/format"
 import { queryKeys } from "@/lib/query-keys"
 import { equipmentDetailPath } from "@/routing/device-asset-views"
+import { assetsService } from "@/services/assets"
 import { receiptsService, type ReceiptItemDTO } from "@/services/receipts"
 import { useAuth } from "@/stores/auth-context"
 
@@ -38,6 +39,14 @@ export function ReceiptResultView({
     enabled: Boolean(receiptId),
   })
 
+  const deviceParams = { source_receipt_id: receiptId, page_size: 100 }
+  const devicesQuery = useQuery({
+    queryKey: queryKeys.assetDevices(deviceParams),
+    queryFn: ({ signal }) => assetsService.listDevices(deviceParams, signal),
+    enabled: canReadDevices && Boolean(receiptId),
+  })
+  const deviceMap = useMemo(() => new Map(devicesQuery.data?.data.items.map(d => [d.id, d])), [devicesQuery.data])
+
   const receiptItemMap = useMemo(
     () => new Map(receiptItems.map((ri) => [ri.id, ri])),
     [receiptItems],
@@ -61,6 +70,14 @@ export function ReceiptResultView({
 
   const summary = resultQuery.data?.data
 
+  const missingFilter = { source_receipt_id: receiptId, serial_status: "missing", page_size: 1 } as const
+  const missingQuery = useQuery({
+    queryKey: queryKeys.assetComponents(missingFilter),
+    queryFn: ({ signal }) => assetsService.listComponents(missingFilter, signal),
+    enabled: canReadComponents && Boolean(summary?.created_part_count),
+  })
+  const missing = missingQuery.data?.data.total
+
   if (!summary) return null
 
   return (
@@ -73,14 +90,14 @@ export function ReceiptResultView({
               完成于 {formatDateTime(summary.completed_at, "yyyy-MM-dd HH:mm:ss")} · 动作 ID {summary.action_id}
             </CardDescription>
           </div>
-          {canReadComponents && summary.created_part_count > 0 && (
+          {canReadComponents && summary.created_part_count > 0 && missing !== 0 && (
             <Button
               size="sm"
               variant="outline"
-              onClick={() => navigate("/assets/components?serial_status=missing")}
+              onClick={() => navigate(`/assets/components?source_receipt_id=${receiptId}&serial_status=missing`)}
             >
               <Cpu className="mr-1.5 size-4" />
-              前往组件资产补录待补序列号
+              {missing === undefined ? "查看本单待补组件" : `补录本单 ${missing} 件组件序列号`}
             </Button>
           )}
         </div>
@@ -116,7 +133,11 @@ export function ReceiptResultView({
           {items.map((item, idx) => {
             const receiptItem = receiptItemMap.get(item.receipt_item_id)
             const meta = receiptItem ? deviceRevMeta?.get(receiptItem.device_model_revision_id) : undefined
-            const equipPath = equipmentDetailPath(meta?.category, item.device_id)
+            const device = item.device_id ? deviceMap.get(item.device_id) : undefined
+            const category = device?.category ?? meta?.category
+            const model = meta?.label || device?.model_name
+            const serial = receiptItem?.serial_number || device?.serial_number
+            const equipPath = equipmentDetailPath(category, item.device_id)
             return (
               <div
                 key={item.receipt_item_id}
@@ -125,18 +146,18 @@ export function ReceiptResultView({
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <span className="font-mono text-muted-foreground">#{idx + 1}</span>
                   <AssetStatusBadge state={item.inspection_result} />
-                  {meta?.category && (
+                  {category && (
                     <Badge variant="secondary" className="h-5 px-1.5 text-[10px] font-normal">
-                      {labelDeviceCategory(meta.category)}
+                      {labelDeviceCategory(category)}
                     </Badge>
                   )}
-                  {meta?.label && <span className="font-medium text-foreground">{meta.label}</span>}
-                  {receiptItem?.serial_number && (
+                  {model && <span className="font-medium text-foreground">{model}</span>}
+                  {serial && (
                     <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">
-                      SN {receiptItem.serial_number}
+                      SN {serial}
                     </span>
                   )}
-                  {!meta?.label && !receiptItem?.serial_number && item.device_id && (
+                  {!model && !serial && item.device_id && (
                     <span className="font-mono">设备 ID: {item.device_id}</span>
                   )}
                   {!item.device_id && (
@@ -147,28 +168,10 @@ export function ReceiptResultView({
 
                 {item.device_id && canReadDevices && (
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {equipPath ? (
-                      <>
-                        <Button size="xs" variant="outline" onClick={() => navigate(equipPath)}>
-                          进入{labelDeviceCategory(meta?.category)}详情
-                          <ArrowRight className="ml-1 size-3.5" />
-                        </Button>
-                        <Button
-                          size="xs"
-                          variant="ghost"
-                          onClick={() => navigate(`/assets/devices/${item.device_id}`)}
-                        >
-                          资产档案
-                        </Button>
-                      </>
-                    ) : (
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        onClick={() => navigate(`/assets/devices/${item.device_id}`)}
-                      >
-                        查看设备资产详情
-                        <ArrowRight className="ml-1 size-3.5" />
+                    <Button size="xs" variant="outline" onClick={() => navigate(`/assets/devices/${item.device_id}`)}>资产档案</Button>
+                    {equipPath && (
+                      <Button size="xs" variant="outline" onClick={() => navigate(equipPath)}>
+                        设备工作台 <ArrowRight className="size-3.5" />
                       </Button>
                     )}
                   </div>

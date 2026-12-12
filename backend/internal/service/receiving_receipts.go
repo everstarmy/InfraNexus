@@ -28,6 +28,8 @@ type receiptItemCreate struct {
 	ConfigurationSource string    `json:"configuration_source"`
 }
 type receiptItemEdit struct {
+	InspectorName          *string               `json:"inspector_name,omitempty"`
+	InspectionNote         *string               `json:"inspection_note,omitempty"`
 	SerialNumber           *string               `json:"serial_number"`
 	Location               *domain.AssetLocation `json:"location"`
 	InspectionResult       string                `json:"inspection_result"`
@@ -48,6 +50,7 @@ type receiptPartCreate struct {
 	Units               []receiptPartUnit     `json:"units"`
 }
 type receiptPartEdit struct {
+	SlotKey          *string               `json:"slot_key,omitempty"`
 	SerialNumber     *string               `json:"serial_number"`
 	InitialPlacement string                `json:"initial_placement"`
 	Location         *domain.AssetLocation `json:"location"`
@@ -250,6 +253,8 @@ func (s *receivingService) receipt(ctx context.Context, r domain.ReceivingReposi
 		}
 		rec.Note = in.Note
 		return rec, receiptBump(ctx, r, rec)
+	case "items.batch":
+		return fillReceiptItems(ctx, r, rec, c.Body)
 	case "items.create":
 		in, e := assetDecode[receiptItemCreate](c.Body)
 		if e != nil {
@@ -348,6 +353,12 @@ func (s *receivingService) receipt(ctx context.Context, r domain.ReceivingReposi
 		item.SerialNumber = sn
 		item.NormalizedSN = norm
 		item.CustodyLocationID = loc
+		if in.InspectorName != nil {
+			item.InspectorName = strings.TrimSpace(*in.InspectorName)
+		}
+		if in.InspectionNote != nil {
+			item.InspectionNote = strings.TrimSpace(*in.InspectionNote)
+		}
 		item.InspectionResult = in.InspectionResult
 		item.InspectedAt = in.InspectedAt
 		item.DifferenceReason = in.DifferenceReason
@@ -578,6 +589,27 @@ func applyReceiptPart(ctx context.Context, r domain.ReceivingRepositories, item 
 	}
 	p.SerialNumber = sn
 	p.NormalizedSN = norm
+	if in.InitialPlacement == "stored" {
+		if in.SlotKey != nil && strings.TrimSpace(*in.SlotKey) != "" {
+			return assetErr("VALIDATION_FAILED", "暂存组件不能指定装机槽位")
+		}
+		p.SlotKey = nil
+	} else if in.SlotKey != nil {
+		slot := strings.TrimSpace(*in.SlotKey)
+		p.SlotKey = nil
+		if slot != "" {
+			siblings, err := assetAll(ctx, r.ReceiptComponents, "receipt_item_id", item.ID)
+			if err != nil {
+				return err
+			}
+			for _, other := range siblings {
+				if other.ID != p.ID && other.SlotKey != nil && strings.EqualFold(*other.SlotKey, slot) {
+					return assetErr("VALIDATION_FAILED", "本台设备已有组件占用该槽位，请核对实物标识")
+				}
+			}
+			p.SlotKey = &slot
+		}
+	}
 	p.InitialPlacement = in.InitialPlacement
 	p.CustodyLocationID = loc
 	return nil

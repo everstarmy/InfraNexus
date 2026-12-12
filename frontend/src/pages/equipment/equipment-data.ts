@@ -6,7 +6,7 @@ import type {
   EquipmentObservationAlert,
   HardwareGroup,
 } from "@/services/assets"
-import { formatBytes } from "@/components/receiving/receiving-meta"
+import { formatBytes, formatOpticalSpeed } from "@/components/receiving/receiving-meta"
 
 export type Device = AssetDeviceDTO
 
@@ -63,7 +63,6 @@ export interface HardwareSubsystemCard {
   icon: "cpu" | "memory" | "disk" | "nic" | "hba" | "controller" | "optical" | "power"
   tone: "primary" | "info" | "success" | "violet" | "warning" | "default"
   items: HardwareGroup[]
-  specChips?: [string, string][]
   emptyText?: string
 }
 
@@ -88,12 +87,12 @@ function sumIntField(groups: HardwareGroup[], pick: (g: HardwareGroup) => number
   return total
 }
 
-function opticFieldSummary(optics: HardwareGroup[], field: "speed_mbps" | "connector" | "protocol") {
+export function opticFieldSummary(optics: HardwareGroup[], field: "speed_mbps" | "connector" | "protocol") {
   const values = optics
     .map((g) => g.spec[field])
     .filter((v): v is string | number => v != null && v !== "")
   return (
-    [...new Set(values)].map((v) => (field === "speed_mbps" ? v + " Mbps" : String(v))).join(" / ") ||
+    [...new Set(values)].map((v) => (field === "speed_mbps" ? formatOpticalSpeed(Number(v)) : String(v))).join(" / ") ||
     "未登记"
   )
 }
@@ -192,24 +191,11 @@ export function buildHardwareSubsystems(device: Device): HardwareSubsystemCard[]
         id: "fc-optics",
         title: "在位光模块",
         headline: opticQty > 0 ? `${opticQty} 个${speeds !== "未登记" ? ` · ${speeds}` : ""}` : "未登记",
+        subline: [protocols, connectors].filter(v => v !== "未登记").join(" · "),
         icon: "optical",
         tone: "primary",
         items: optics,
         emptyText: "尚未登记在位光模块",
-      },
-      {
-        id: "fc-interface",
-        title: "光接口与协议规格",
-        headline: connectors !== "未登记" ? `${connectors}${protocols !== "未登记" ? ` · ${protocols}` : ""}` : protocols,
-        subline: speeds !== "未登记" ? `标称速率：${speeds}` : undefined,
-        icon: "nic",
-        tone: "violet",
-        items: [],
-        specChips: [
-          ["模块标称速率", speeds],
-          ["光接口类型", connectors],
-          ["模块协议", protocols],
-        ],
       },
       {
         id: "fc-psu",

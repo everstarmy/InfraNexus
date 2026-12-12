@@ -84,6 +84,7 @@ func ReceivingRoutes() []ReceivingRoute {
 		{Method: "GET", Path: "/receipts/:id/result", Operation: "receipt.result", Permission: "receipts:read"},
 		{Method: "GET", Path: "/receipts/:id/result/items", Operation: "receipt.result.items.list", Permission: "receipts:read"},
 		{Method: "GET", Path: "/receipts/:id/items", Operation: "receipt.items.list", Permission: "receipts:read"},
+		{Method: "PUT", Path: "/receipts/:id/items", Operation: "receipt.items.batch", Permission: "receipts:update"},
 		{Method: "POST", Path: "/receipts/:id/items", Operation: "receipt.items.create", Permission: "receipts:update"},
 		{Method: "GET", Path: "/receipts/:id/items/:itemID", Operation: "receipt.items.get", Permission: "receipts:read"},
 		{Method: "PUT", Path: "/receipts/:id/items/:itemID", Operation: "receipt.items.update", Permission: "receipts:update"},

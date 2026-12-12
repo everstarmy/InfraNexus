@@ -1,6 +1,6 @@
-import { useState } from "react"
+import { useInstalledItems } from "./use-installed-items"
 import { Link } from "react-router-dom"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQueryClient } from "@tanstack/react-query"
 import { DataTable, type ColumnDef } from "@/components/data-table"
 import {
   AssetStatusBadge,
@@ -9,24 +9,15 @@ import {
 } from "@/components/receiving/receiving-meta"
 import { queryKeys } from "@/lib/query-keys"
 import { formatDateTime } from "@/lib/format"
-import { assetsService, type CurrentConfigurationItemDTO } from "@/services/assets"
+import type { CurrentConfigurationItemDTO } from "@/services/assets"
 import { useAuth } from "@/stores/auth-context"
 import type { Device } from "./equipment-data"
 
 export function InstalledParts({ device }: { device: Device }) {
   const { can } = useAuth()
   const canReadComponents = can("assets:components:read")
-  const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 20 })
   const client = useQueryClient()
-  const params = {
-    page: pagination.pageIndex + 1,
-    page_size: pagination.pageSize,
-    expected_configuration_version: device.configuration_version,
-  }
-  const query = useQuery({
-    queryKey: queryKeys.assetDeviceCurrentItems(device.id, params),
-    queryFn: ({ signal }) => assetsService.listCurrentConfigurationItems(device.id, params, signal),
-  })
+  const query = useInstalledItems(device)
   const models = new Map((device.hardware ?? []).map((g) => [g.revision_id, g]))
   const columns: ColumnDef<CurrentConfigurationItemDTO>[] = [
     {
@@ -34,7 +25,7 @@ export function InstalledParts({ device }: { device: Device }) {
       header: "组件 / 型号",
       cell: ({ row }) => {
         const model = models.get(row.original.part.part_model_revision_id)
-        const tokens = model ? getSpecHighlightTokens(model.spec) : []
+        const tokens = model ? getSpecHighlightTokens(model.spec, model.kind) : []
         return (
           <div className="space-y-0.5">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -91,7 +82,10 @@ export function InstalledParts({ device }: { device: Device }) {
             {row.original.part.internal_code}
           </Link>
         ) : (
-          <span title={row.original.part.internal_code} className="block max-w-44 truncate font-mono text-xs">
+          <span
+            title={row.original.part.internal_code}
+            className="block max-w-44 truncate font-mono text-xs"
+          >
             {row.original.part.internal_code}
           </span>
         ),
@@ -127,19 +121,15 @@ export function InstalledParts({ device }: { device: Device }) {
   return (
     <DataTable
       columns={columns}
-      data={query.data?.data.items ?? []}
+      data={query.data ?? []}
       getRowId={(r) => r.id}
       toolbarTitle="在位硬件明细"
+      defaultPageSize={20}
       hideSearch
       loading={query.isPending}
       error={query.error}
       onRetry={refresh}
       onRefresh={refresh}
-      serverPagination={{
-        ...pagination,
-        total: query.data?.data.total ?? 0,
-        onChange: setPagination,
-      }}
     />
   )
 }

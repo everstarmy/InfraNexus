@@ -1,20 +1,12 @@
+import { useInstalledItems } from "./use-installed-items"
 import { useMemo, useState } from "react"
-import { useQuery } from "@tanstack/react-query"
-import {
-  ArrowRight,
-  Clock,
-  GitCompareArrows,
-  History,
-  Layers,
-  Minus,
-  Plus,
-  Wrench,
-} from "lucide-react"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { ArrowRight, GitCompareArrows, Layers, Minus, Plus, Wrench } from "lucide-react"
 import { Link, useNavigate } from "react-router-dom"
 import { AssetStatusBadge, labelComponentKind } from "@/components/receiving/receiving-meta"
-import { Badge } from "@/components/ui/badge"
+import { DeviceAudit } from "./device-audit"
+import { PurchaseComparison } from "./purchase-comparison"
 import { Button } from "@/components/ui/button"
-import { Spinner } from "@/components/ui/spinner"
 import { fetchAllPages } from "@/lib/fetch-all-pages"
 import { formatDateTime } from "@/lib/format"
 import { queryKeys } from "@/lib/query-keys"
@@ -32,21 +24,10 @@ const DIFF_LABELS: Record<ConfigurationDiffKind, string> = {
   unchanged: "保持一致",
 }
 
-const ACTION_LABELS: Record<string, string> = {
-  device_configuration_change: "硬件配置变更",
-  "receipt.complete": "到货整单验收",
-  part_serial_fill: "补录组件序列号",
-  device_mount: "设备上架",
-  device_relocate: "设备移机",
-  device_offboard: "设备下架",
-  device_management_ip: "管理地址变更",
-  device_warranty: "维保登记",
-}
-
 export function HardwareChanges({ device }: { device: Device }) {
   const { can } = useAuth()
   const navigate = useNavigate()
-  const canHistory = can("assets:devices:history")
+  const client = useQueryClient()
   const canReadComponents = can("assets:components:read")
   const canWorkOrder =
     can("work-orders:plan") &&
@@ -96,32 +77,7 @@ export function HardwareChanges({ device }: { device: Device }) {
       ),
   })
 
-  const currentItemsQuery = useQuery({
-    queryKey: queryKeys.assetDeviceCurrentItems(device.id, {
-      all: true,
-      page_size: 100,
-      expected_configuration_version: device.configuration_version,
-    }),
-    queryFn: ({ signal }) =>
-      fetchAllPages((page) =>
-        assetsService.listCurrentConfigurationItems(
-          device.id,
-          {
-            page,
-            page_size: 100,
-            expected_configuration_version: device.configuration_version,
-          },
-          signal,
-        ),
-      ),
-  })
-
-  const historyQuery = useQuery({
-    queryKey: queryKeys.assetDeviceHistory(device.id, 1),
-    queryFn: ({ signal }) =>
-      assetsService.getDeviceHistory(device.id, { page: 1, page_size: 20 }, signal),
-    enabled: canHistory,
-  })
+  const currentItemsQuery = useInstalledItems(device)
 
   const original = originalQuery.data?.data
   const diffItems = useMemo(() => diffQuery.data ?? [], [diffQuery.data])
@@ -186,6 +142,26 @@ export function HardwareChanges({ device }: { device: Device }) {
   }, [device.hardware, original?.hardware, originalItems, currentItems])
 
   const totalDiff = diffItems.length
+  const comparisons = [originalQuery, originalItemsQuery, currentItemsQuery, diffQuery]
+  if (comparisons.some((query) => query.isError))
+    return (
+      <div role="alert" className="rounded-xl border bg-card p-4 text-sm">
+        配置数据读取不完整，请刷新后重新核对。
+        <Button
+          variant="link"
+          onClick={async () => {
+            await client.invalidateQueries({ queryKey: queryKeys.assetDevice(device.id) })
+            comparisons.forEach((query) => {
+              if (query.isError) void query.refetch()
+            })
+          }}
+        >
+          重试
+        </Button>
+      </div>
+    )
+  if (comparisons.some((query) => query.isPending))
+    return <p className="text-sm">正在读取配置变动…</p>
 
   return (
     <div className="w-full min-w-0 space-y-4">
@@ -198,8 +174,9 @@ export function HardwareChanges({ device }: { device: Device }) {
               硬件配置基线对比与变动追踪
             </h2>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              验收原始基线（{original ? formatDateTime(original.accepted_at, "yyyy-MM-dd HH:mm") : "读取中"}
-              ） → 当前在位配置 v{device.configuration_version}
+              验收原始基线（
+              {original ? formatDateTime(original.accepted_at, "yyyy-MM-dd HH:mm") : "读取中"}） →
+              当前在位配置 v{device.configuration_version}
             </p>
           </div>
           {canWorkOrder && (
@@ -274,7 +251,9 @@ export function HardwareChanges({ device }: { device: Device }) {
                 onClick={() => setFilter((prev) => (prev === kind ? "changed" : kind))}
                 className={
                   "col-span-6 rounded-xl border p-3 text-left transition sm:col-span-3 " +
-                  (active ? "border-primary bg-primary/5 ring-1 ring-primary/30" : "bg-background hover:bg-muted/40")
+                  (active
+                    ? "border-primary bg-primary/5 ring-1 ring-primary/30"
+                    : "bg-background hover:bg-muted/40")
                 }
               >
                 <span className="text-xs text-muted-foreground">{label}</span>
@@ -285,6 +264,7 @@ export function HardwareChanges({ device }: { device: Device }) {
         </div>
       </section>
 
+      <PurchaseComparison device={device} accepted={originalItems} />
       {/* Baseline vs Current Chart */}
       <BaselineComparisonChart rows={categoryDeltas} />
 
@@ -295,11 +275,7 @@ export function HardwareChanges({ device }: { device: Device }) {
             <Layers size={16} className="text-primary" />
             分品类数量变动
           </h3>
-          {originalQuery.isLoading ? (
-            <div className="flex h-32 items-center justify-center">
-              <Spinner />
-            </div>
-          ) : categoryDeltas.length ? (
+          {categoryDeltas.length ? (
             <ul className="mt-3 divide-y text-sm">
               {categoryDeltas.map((row) => {
                 const delta = row.current - row.baseline
@@ -362,14 +338,10 @@ export function HardwareChanges({ device }: { device: Device }) {
             </div>
           </div>
 
-          {diffQuery.isLoading ? (
-            <div className="flex h-36 items-center justify-center">
-              <Spinner />
-            </div>
-          ) : visibleDiff.length === 0 ? (
+          {visibleDiff.length === 0 ? (
             <div className="rounded-xl border border-dashed bg-muted/20 px-4 py-8 text-center text-xs text-muted-foreground">
               {filter === "changed"
-                ? "当前设备与验收原始基线完全一致，尚无拆装或槽位变更记录。"
+                ? "当前装机与验收装机未发现差异，历史操作见下方变更记录。"
                 : "当前筛选条件下无匹配组件。"}
             </div>
           ) : (
@@ -400,12 +372,14 @@ export function HardwareChanges({ device }: { device: Device }) {
                       <div className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
                         <span>原始槽位：</span>
                         <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">
-                          {row.original_slot_key ?? "未指定"}
+                          {row.change === "added"
+                            ? "验收时未装机"
+                            : (row.original_slot_key ?? "未登记")}
                         </span>
                         <ArrowRight size={12} />
                         <span>当前槽位：</span>
                         <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">
-                          {row.current_slot_key ?? "已拆离 / 未指定"}
+                          {row.change === "removed" ? "已拆离" : (row.current_slot_key ?? "未登记")}
                         </span>
                       </div>
                     </div>
@@ -428,43 +402,7 @@ export function HardwareChanges({ device }: { device: Device }) {
       {/* Repairs & Audit History */}
       <DeviceRepairs device={device.id} />
 
-      {canHistory && (
-        <section className="rounded-xl border bg-card p-5 space-y-3">
-          <h3 className="flex items-center gap-2 text-sm font-semibold">
-            <History size={16} className="text-primary" />
-            设备与配置变更审计时间线
-          </h3>
-          {historyQuery.isLoading ? (
-            <div className="flex h-24 items-center justify-center">
-              <Spinner />
-            </div>
-          ) : historyQuery.data?.data.items.length ? (
-            <ol className="relative space-y-4 border-l border-border/70 pl-4">
-              {historyQuery.data.data.items.map((act) => (
-                <li key={act.id} className="relative space-y-1 text-xs">
-                  <span className="absolute -left-[21px] top-1 size-2.5 rounded-full border border-background bg-primary" />
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <Badge variant="outline" className="text-[11px] font-normal">
-                      {ACTION_LABELS[act.kind] ?? act.kind}
-                    </Badge>
-                    <span className="inline-flex items-center gap-1 text-muted-foreground">
-                      <Clock size={11} />
-                      {formatDateTime(act.created_at)}
-                    </span>
-                  </div>
-                  {act.request_id && (
-                    <p className="font-mono text-[11px] text-muted-foreground">
-                      Req: {act.request_id}
-                    </p>
-                  )}
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <p className="text-xs text-muted-foreground">暂无操作变更记录</p>
-          )}
-        </section>
-      )}
+      <DeviceAudit device={device} key={device.id} />
     </div>
   )
 }

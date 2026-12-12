@@ -1,19 +1,9 @@
 import { Waypoints } from "lucide-react"
-import { components, type Device, type EquipmentProfile } from "./equipment-data"
+import { components, opticFieldSummary, type Device, type EquipmentProfile } from "./equipment-data"
 import { EquipmentWorkspace } from "./workspace"
 
 function optics(d: Device) {
   return components(d, "optical_module")
-}
-
-function opticSpec(d: Device, field: "speed_mbps" | "connector" | "protocol") {
-  const values = optics(d)
-    .map((g) => g.spec[field])
-    .filter((v) => v != null && v !== "")
-  return (
-    [...new Set(values)].map((v) => (field === "speed_mbps" ? v + " Mbps" : v)).join(" / ") ||
-    "未登记"
-  )
 }
 
 const profile: EquipmentProfile = {
@@ -23,9 +13,9 @@ const profile: EquipmentProfile = {
   path: "/assets/fc-switches",
   icon: Waypoints,
   metrics: (d) => [
-    ["模块标称速率", opticSpec(d, "speed_mbps")],
-    ["光接口类型", opticSpec(d, "connector")],
-    ["模块协议", opticSpec(d, "protocol")],
+    ["模块标称速率", opticFieldSummary(optics(d), "speed_mbps")],
+    ["光接口类型", opticFieldSummary(optics(d), "connector")],
+    ["模块协议", opticFieldSummary(optics(d), "protocol")],
   ],
   groups: (d) => [
     ["光模块规格与数量", optics(d)],

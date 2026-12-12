@@ -434,7 +434,11 @@ function DeviceDetail({ id }: { id: string }) {
                   </div>
                 )}
                 <div>订购配置：{device.configuration_name || "未记录"}</div>
-                <div>采购订单：{device.order_number || "未记录"}</div>
+                <div>采购订单：{device.purchase_batch_id && can("arrival-orders:read") ? (
+                  <button className="text-primary wrap-anywhere hover:underline" onClick={() => navigate(`/arrival-orders/${device.purchase_batch_id}`)}>
+                    {device.order_number || "查看采购订单"}
+                  </button>
+                ) : device.order_number || "未记录"}</div>
                 <div>入库验收时间：{formatDateTime(original?.accepted_at, "yyyy-MM-dd HH:mm")}</div>
               </CardContent>
             </Card>

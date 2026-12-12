@@ -20,6 +20,8 @@ export function ReceiptPreviewPanel({
   canComplete,
   hasUnsavedItemChanges,
   itemLabels,
+  mobileReview = false,
+  onReturnToItem,
   onLocateIssue,
   onCompleted,
   onVersionConflict,
@@ -29,6 +31,8 @@ export function ReceiptPreviewPanel({
   receiptVersion: number
   canComplete: boolean
   hasUnsavedItemChanges: boolean
+  mobileReview?: boolean
+  onReturnToItem?: () => void
   itemLabels?: Map<string, string>
   onLocateIssue: (issue: ReceiptIssueDTO) => void
   onCompleted: () => Promise<void>
@@ -67,6 +71,7 @@ export function ReceiptPreviewPanel({
     try {
       const res = await receiptsService.preview(receiptId, receiptVersion)
       setPreviewResult(res.data)
+      if (mobileReview) return
       if (res.data.can_complete) {
         notify.success("预检通过，可确认完成整单验收")
       } else {
@@ -129,20 +134,26 @@ export function ReceiptPreviewPanel({
                 : "预检会校验设备序列号、图片凭证、配置差异原因及组件安装状态。组件序列号可后补。"}
             </CardDescription>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" size="sm" variant="outline" disabled={previewing || completing || hasUnsavedItemChanges} onClick={runPreview}>
-              <FileSearch className="mr-1.5 size-4" />
-              {previewing ? "预检中..." : "执行预检"}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              disabled={previewing || completing || Boolean(pendingCommit) || hasUnsavedItemChanges || previewData?.can_complete === false}
-              onClick={() => executeComplete(createIdempotencyKey("complete"), receiptVersion)}
-            >
-              <Send className="mr-1.5 size-4" />
-              {completing ? "提交入库中..." : "完成整单验收"}
-            </Button>
+          <div data-receipt-mobile-actions={mobileReview || undefined}
+            className={mobileReview ? "fixed inset-x-0 bottom-0 z-10 flex justify-end gap-2 border-t bg-background px-3 pt-2 pb-[max(.5rem,env(safe-area-inset-bottom))]" : "flex flex-wrap items-center gap-2"}>
+            {mobileReview && (
+              <Button type="button" variant="outline" disabled={previewing || completing} onClick={onReturnToItem}>返回本台</Button>
+            )}
+            {(!mobileReview || !previewData?.can_complete) && (
+              <Button type="button" size={mobileReview ? "default" : "sm"} variant={mobileReview ? "default" : "outline"}
+                disabled={previewing || completing || hasUnsavedItemChanges || Boolean(pendingCommit)} onClick={runPreview}>
+                <FileSearch className="size-4" />
+                {previewing ? "预检中..." : "执行预检"}
+              </Button>
+            )}
+            {(!mobileReview || previewData?.can_complete) && (
+              <Button type="button" size={mobileReview ? "default" : "sm"}
+                disabled={previewing || completing || Boolean(pendingCommit) || hasUnsavedItemChanges || !previewData?.can_complete}
+                onClick={() => executeComplete(createIdempotencyKey("complete"), receiptVersion)}>
+                <Send className="size-4" />
+                {completing ? "提交入库中..." : "完成整单验收"}
+              </Button>
+            )}
           </div>
         </div>
       </CardHeader>

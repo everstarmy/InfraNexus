@@ -232,7 +232,7 @@ func (s *receivingService) asset(ctx context.Context, r domain.ReceivingReposito
 		return out, nil
 	}
 	if op == "components.list" {
-		q, e := assetFilterQuery(c, "part_model_id", "source_device_id", "current_device_id", "warehouse_id", "placement_kind", "serial_status")
+		q, e := assetFilterQuery(c, "source_receipt_id", "part_model_id", "source_device_id", "current_device_id", "warehouse_id", "placement_kind", "serial_status")
 		if e != nil {
 			return nil, e
 		}
@@ -370,13 +370,13 @@ func (s *receivingService) asset(ctx context.Context, r domain.ReceivingReposito
 		return struct {
 			domain.AssetDevice
 			domain.DeviceLedgerInfo
-			Observation  *domain.EquipmentObservation   `json:"observation,omitempty"`
+			Observation  *domain.EquipmentObservation    `json:"observation,omitempty"`
 			AlertHistory []domain.EquipmentAlertHandling `json:"alert_history,omitempty"`
-			Equipment    *equipmentInventory            `json:"equipment,omitempty"`
-			Monitoring   *equipmentMonitoring           `json:"monitoring,omitempty"`
-			Contracts    []domain.DeviceContract        `json:"contracts"`
-			Location     *domain.AssetLocation          `json:"location"`
-			BaselineID   uuid.UUID                      `json:"baseline_id"`
+			Equipment    *equipmentInventory             `json:"equipment,omitempty"`
+			Monitoring   *equipmentMonitoring            `json:"monitoring,omitempty"`
+			Contracts    []domain.DeviceContract         `json:"contracts"`
+			Location     *domain.AssetLocation           `json:"location"`
+			BaselineID   uuid.UUID                       `json:"baseline_id"`
 		}{*d, info[d.ID], enrichedObs, alertHistory, equipmentConfiguration(info[d.ID]), monitoringWithObservation(info[d.ID].Category, enrichedObs), contracts, loc, base.ID}, e
 	case "devices.history":
 		q, e := assetPage(c)

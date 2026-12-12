@@ -14,7 +14,7 @@ import { CameraReceivingDialog } from "./camera-receiving-dialog"
 
 const { decode, get, post } = vi.hoisted(() => ({ decode: vi.fn(), get: vi.fn(), post: vi.fn() }))
 vi.mock("@/services/api", () => ({ api: { get, post } }))
-vi.mock("./serial-barcode-reader", () => ({ createSerialBarcodeReader: () => decode }))
+vi.mock("@/components/barcode-scanner/barcode-reader", () => ({ createBarcodeReader: () => decode }))
 
 const warehouse = { warehouse_id: "warehouse", bin_id: null }
 
@@ -118,6 +118,41 @@ describe("手机连续收货", () => {
     await act(async () => button?.click())
   }
 
+  it("连续收货不锁定网址，移开后可以扫设备 SN", async () => {
+    frame = "https://example.test/product"
+    await open()
+    expect(document.body.textContent).toContain("这是网址")
+    expect(get).not.toHaveBeenCalled()
+    decode.mockReturnValue(null)
+    await advance(600)
+    expect(document.body.textContent).not.toContain("这是网址")
+    decode.mockReturnValue("SN-VALID")
+    await advance(600)
+    expect(document.querySelector("strong")?.textContent).toBe("SN-VALID")
+    expect(document.body.textContent).not.toContain("这是网址")
+  })
+
+  it("多个码入镜时等待点选，选中的 SN 只在拍照后入队", async () => {
+    decode.mockReturnValue({
+      image: "data:image/png;base64,AA==",
+      aspectRatio: 1.5,
+      candidates: [
+        { text: "SN-A0001", format: "QRCode", x: 0.25, y: 0.5, width: 0.2, height: 0.2 },
+        { text: "SN-B0002", format: "Code128", x: 0.75, y: 0.5, width: 0.2, height: 0.2 },
+      ],
+    })
+    await open()
+    expect(document.body.textContent).toContain("识别到 2 个码")
+    expect(get).not.toHaveBeenCalled()
+    await press("2")
+    expect(document.querySelector("strong")?.textContent).toBe("SN-B0002")
+    expect(enqueue).not.toHaveBeenCalled()
+    await press("拍照并扫下一台")
+    expect(enqueue.mock.calls[0][0][0].command).toMatchObject({
+      device: { data: { serial_number: "SN-B0002" } },
+    })
+  })
+
   it("锁定已识别的 SN，照片入队后继续扫码，并将两张照片分别上传", async () => {
     await open()
     expect(camera).toHaveBeenCalledWith(
@@ -144,7 +179,7 @@ describe("手机连续收货", () => {
     frame = "SN-A0001"
     await act(async () => finishWrite())
     await advance(900)
-    expect(document.body.textContent).toContain("请将一台设备的 SN 条码对准画面中央")
+    expect(document.body.textContent).toContain("请将设备 SN 的条码或二维码对准画面中央")
     expect(document.body.textContent).not.toContain("当前设备 SN")
     frame = "SN-B0002"
     await advance(360)

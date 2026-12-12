@@ -50,6 +50,8 @@ export interface ReceiptDTO {
 }
 
 export interface ReceiptItemDTO {
+  inspector_name?: string
+  inspection_note?: string
   id: string
   version: number
   created_at: string
@@ -70,6 +72,7 @@ export interface ReceiptItemDTO {
 }
 
 export interface ReceiptComponentDTO {
+  slot_key?: string | null
   id: string
   version: number
   created_at: string
@@ -131,6 +134,8 @@ export interface ReceiptItemCreateInput {
 }
 
 export interface ReceiptItemUpdateInput {
+  inspector_name?: string
+  inspection_note?: string
   serial_number: string | null
   location: AssetLocationInput | null
   inspection_result: InspectionResult
@@ -150,6 +155,7 @@ export interface ReceiptComponentCreateInput {
 }
 
 export interface ReceiptComponentUpdateInput {
+  slot_key?: string
   serial_number: string | null
   initial_placement: PlacementKind
   location: AssetLocationInput | null
@@ -185,6 +191,13 @@ export const receiptsService = {
     api.post(`/receipts/${id}/items`, data, {
       headers: idempotencyHeaders(idempotencyKey),
     }) as Promise<Envelope<{ item: ReceiptItemDTO; receipt_version: number }>>,
+  fillPendingItems: (id: string, data: {
+    expected_version: number
+    item_ids: string[]
+    location: AssetLocationInput | null
+    inspector_name: string
+    inspection_note: string
+  }) => api.put(`/receipts/${id}/items`, data) as Promise<Envelope<{ items: string[]; receipt_version: number }>>,
   updateItem: (id: string, itemId: string, expectedVersion: number, data: ReceiptItemUpdateInput) =>
     api.put(`/receipts/${id}/items/${itemId}`, {
       expected_version: expectedVersion,

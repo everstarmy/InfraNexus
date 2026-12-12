@@ -305,6 +305,7 @@ export interface AssetDeviceListParams {
 }
 
 export interface AssetComponentListParams {
+  source_receipt_id?: string
   page?: number
   page_size?: number
   search?: string

@@ -22,7 +22,7 @@ func TestEquipmentProjection(t *testing.T) {
 		category, field, label string
 		value, qty             int64
 	}{
-		{"server", "cpu_cores", "DDR5", 32, 8}, {"fc_switch", "optical_modules", "32000 Mbps", 6, 6}, {"storage", "controller_cache_bytes", "规格未登记", 0, 6},
+		{"server", "cpu_cores", "DDR5", 32, 8}, {"fc_switch", "optical_modules", "32 Gbps", 6, 6}, {"storage", "controller_cache_bytes", "规格未登记", 0, 6},
 	} {
 		t.Run(tc.category, func(t *testing.T) {
 			projection := equipmentConfiguration(domain.DeviceLedgerInfo{Category: tc.category, Hardware: groups})

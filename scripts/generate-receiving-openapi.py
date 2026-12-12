@@ -148,6 +148,7 @@ def request(op):
         return selected('receiptCreateInput', ['purchase_batch_id','note'], ['purchase_batch_id'])
     if op == 'receipt.update':
         return edited(obj({'note': {'type': 'string', 'maxLength': 1024}}))
+    if op == 'receipt.items.batch': return ref('receiptBatchFill')
     if op == 'receipt.items.create':
         return selected('receiptItemCreate', ['expected_version','purchase_line_id','serial_number','configuration_source'], ['expected_version','purchase_line_id','configuration_source'])
     if op == 'receipt.items.update':
@@ -260,7 +261,7 @@ for method, path, op, permission in routes:
         elif op=='asset.renewals.list': filters=['renewal_bucket']
         elif op=='asset.device-contracts.list': filters=['search','category']
         elif op=='asset.devices.list': filters=['renewal_progress','renewal_group','renewal_bucket','manufacturer_id','supplier_id','lifecycle_state','device_model_id','warehouse_id','source_receipt_id','receipt_number','include_cost','search']
-        elif op=='asset.components.list': filters=['part_model_id','source_device_id','current_device_id','warehouse_id','placement_kind','serial_status','search']
+        elif op=='asset.components.list': filters=['source_receipt_id','part_model_id','source_device_id','current_device_id','warehouse_id','placement_kind','serial_status','search']
         elif op=='receipt.components.list': filters=['serial_status','kind','placement_kind']
         elif op=='model.device.revisions.compatible.list': filters=['kind','search']
         elif op=='model.device.revisions.list': filters=['state','status','selectable']

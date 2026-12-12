@@ -1,3 +1,5 @@
+import { SerialScanInput } from "@/components/receiving/serial-scan-input"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { useDraftSwitch } from "@/components/receiving/use-draft-switch"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate, useParams } from "react-router-dom"
@@ -38,11 +40,12 @@ import { formatDateTime } from "@/lib/format"
 import { notify } from "@/lib/notify"
 import { queryKeys } from "@/lib/query-keys"
 import { cn } from "@/lib/utils"
-import { arrivalOrdersService } from "@/services/arrival-orders"
+import { listAllOrderLines, arrivalOrdersService } from "@/services/arrival-orders"
 import { receiptsService, type InspectionResult, type ReceiptItemDTO } from "@/services/receipts"
 import { createIdempotencyKey, toLocationInput, type AssetLocationInput } from "@/services/receiving-metadata"
 import { listPublishedComponentRevisions, listPublishedDeviceRevisions } from "@/services/receiving-models"
 import { useAuth } from "@/stores/auth-context"
+import { BatchInspectionDialog, InspectionFields } from "./components/batch-inspection-dialog"
 import { ReceiptComponentsPanel } from "./components/receipt-components-panel"
 import { ReceiptPhotosPanel } from "./components/receipt-photos-panel"
 import { ReceiptPreviewPanel } from "./components/receipt-preview-panel"
@@ -98,8 +101,8 @@ export default function ReceiptDetailPage() {
   })
 
   const linesQuery = useQuery({
-    queryKey: queryKeys.arrivalOrderLines(receipt?.purchase_batch_id ?? ""),
-    queryFn: ({ signal }) => arrivalOrdersService.listLines(receipt!.purchase_batch_id, { page: 1, page_size: 100 }, signal),
+    queryKey: [...queryKeys.arrivalOrderLines(receipt?.purchase_batch_id ?? ""), "all"],
+    queryFn: ({ signal }) => listAllOrderLines(receipt!.purchase_batch_id, signal),
     enabled: canRead && can("arrival-orders:read") && Boolean(receipt?.purchase_batch_id),
   })
 
@@ -136,7 +139,18 @@ export default function ReceiptDetailPage() {
     return m
   }, [componentRevQuery.data])
 
-  const lines = linesQuery.data?.data.items ?? []
+  const lines = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const item of items) {
+      if (item.inspection_result !== "reject") {
+        counts.set(item.purchase_line_id, (counts.get(item.purchase_line_id) ?? 0) + 1)
+      }
+    }
+    return (linesQuery.data?.data.items ?? []).map(line => {
+      const reserved = counts.get(line.id) ?? 0
+      return { ...line, reserved, available: Math.max(0, line.remaining_quantity - reserved) }
+    })
+  }, [linesQuery.data, items])
   const lineMap = useMemo(() => {
     const m = new Map(lines.map((l) => [l.id, l]))
     return m
@@ -144,6 +158,14 @@ export default function ReceiptDetailPage() {
 
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null)
   const pendingSelectItemIdRef = useRef<string | null>(null)
+  const mobile = useIsMobile()
+  const [listExpanded, setListExpanded] = useState(false)
+  const [showPreview, setShowPreview] = useState(false)
+  const editorRef = useRef<HTMLDivElement>(null)
+  const previewRef = useRef<HTMLDivElement>(null)
+  const [batchOpen, setBatchOpen] = useState(false)
+  const [lastSavedId, setLastSavedId] = useState<string | null>(null)
+  const [editingComponent, setEditingComponent] = useState<string | null>(null)
   const [addItemOpen, setAddItemOpen] = useState(false)
   const [cancelOpen, setCancelOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
@@ -155,6 +177,8 @@ export default function ReceiptDetailPage() {
   } | null>(null)
 
   const [itemForm, setItemForm] = useState({
+    inspector_name: "",
+    inspection_note: "",
     serial_number: "",
     inspection_result: "pending" as InspectionResult,
     inspected_at_local: toLocalDateTimeInput(),
@@ -164,6 +188,7 @@ export default function ReceiptDetailPage() {
     configuration_confirmed: false,
   })
   const [itemDirty, setItemDirty] = useState(false)
+  const [photoBusy, setPhotoBusy] = useState(false)
 
   useEffect(() => {
     const pendingId = pendingSelectItemIdRef.current
@@ -201,6 +226,8 @@ export default function ReceiptDetailPage() {
   useEffect(() => {
     if (selectedItem && !itemDirty) {
       setItemForm({
+        inspector_name: selectedItem.inspector_name ?? "",
+        inspection_note: selectedItem.inspection_note ?? "",
         serial_number: selectedItem.serial_number ?? "",
         inspection_result: selectedItem.inspection_result,
         inspected_at_local: toLocalDateTimeInput(selectedItem.inspected_at),
@@ -218,6 +245,12 @@ export default function ReceiptDetailPage() {
       receiptsService.listComponents(id, selectedItemId!, { page, page_size: 100 }, signal),
     ),
     enabled: canRead && Boolean(id && selectedItemId),
+  })
+
+  const photoQuery = useQuery({
+    queryKey: queryKeys.receiptItemPhotos(id, selectedItemId ?? ""),
+    queryFn: ({ signal }) => receiptsService.listPhotos(id, selectedItemId!, { page: 1, page_size: 50 }, signal),
+    enabled: canRead && receipt?.state === "draft" && Boolean(selectedItemId),
   })
 
   const expectedComponents = selectedItem && lineMap.get(selectedItem.purchase_line_id)?.expected_components
@@ -238,6 +271,14 @@ export default function ReceiptDetailPage() {
     ])
   }
 
+  const applyReceiptVersion = (version: number) => {
+    queryClient.setQueryData<typeof receiptQuery.data>(queryKeys.receipt(id), current =>
+      current && version > current.data.version
+        ? { ...current, data: { ...current.data, version } }
+        : current,
+    )
+  }
+
   const handleVersionConflict = (err: unknown, summary?: string) => {
     const info = getReceivingError(err)
     setConflict({
@@ -254,6 +295,8 @@ export default function ReceiptDetailPage() {
         ? new Date(itemForm.inspected_at_local).toISOString()
         : new Date().toISOString()
       return receiptsService.updateItem(receipt.id, selectedItem.id, receipt.version, {
+        inspector_name: itemForm.inspector_name.trim(),
+        inspection_note: itemForm.inspection_note.trim(),
         serial_number: itemForm.serial_number.trim() || null,
         location: itemForm.location,
         inspection_result: itemForm.inspection_result,
@@ -263,11 +306,13 @@ export default function ReceiptDetailPage() {
         configuration_confirmed: itemForm.configuration_confirmed,
       })
     },
-    onSuccess: async () => {
-      notify.success("当前设备验收明细已保存")
+    onSuccess: async (response) => {
+      setLastSavedId(response.data.item.id)
+      applyReceiptVersion(response.data.receipt_version)
+      await refreshReceipt()
       setItemDirty(false)
       setConflict(null)
-      await refreshReceipt()
+      notify.success("当前设备验收明细已保存")
     },
     onError: (err) => {
       if (isVersionConflict(err)) {
@@ -314,11 +359,100 @@ export default function ReceiptDetailPage() {
     },
   })
 
+  const itemBusy = saveItemMutation.isPending || photoBusy
+  const writingItem = itemBusy || Boolean(editingComponent)
   const allowEdit = hasAllowedAction(receipt?.allowed_actions, "update", canUpdate)
   const allowEvidence = hasAllowedAction(receipt?.allowed_actions, "evidence", canEvidence)
   const allowComplete = hasAllowedAction(receipt?.allowed_actions, "complete", canComplete)
   const allowCancel = hasAllowedAction(receipt?.allowed_actions, "cancel", canCancel)
   const maxDevices = metadataQuery.data?.data.limits.max_receipt_devices ?? 50
+
+  const hasItemCapacity = itemsQuery.isSuccess && items.length < maxDevices
+  const canAdd = hasItemCapacity && lines.some(line => line.available > 0)
+  const releasedOnSave = Number(itemForm.inspection_result === "reject") - Number(selectedItem?.inspection_result === "reject")
+  const canAddAfterSave = hasItemCapacity && lines.some(line => {
+    const available = line.remaining_quantity - line.reserved
+    return available + (line.id === selectedItem?.purchase_line_id ? releasedOnSave : 0) > 0
+  })
+  const listTitle = receipt?.state === "completed" ? "已验设备" : receipt?.state === "draft" ? "待验设备" : "已登记设备"
+  const pendingItems = items.filter(item => item.inspection_result === "pending")
+  const nextPending = pendingItems.find(item => item.id !== selectedItemId)
+  const previous = items.find(item => item.id === lastSavedId && item.id !== selectedItemId && item.inspection_result !== "reject")
+  const canReuse = previous && itemForm.inspection_result !== "reject" && (
+    (!itemForm.location && previous.location) ||
+    (!itemForm.inspector_name.trim() && previous.inspector_name) ||
+    (!itemForm.inspection_note.trim() && previous.inspection_note)
+  )
+
+  const missingFields: { field: string; label: string }[] = []
+  if (itemForm.inspection_result === "pending") missingFields.push({ field: "inspection_result", label: "验收判定" })
+  if (!itemForm.serial_number.trim()) missingFields.push({ field: "serial_number", label: "设备序列号" })
+  const inspectedAt = new Date(itemForm.inspected_at_local).getTime()
+  if (!Number.isFinite(inspectedAt) || inspectedAt > Date.now()) missingFields.push({ field: "inspected_at", label: "有效核验时间" })
+  if (itemForm.inspection_result === "reject") {
+    if (!itemForm.reject_reason.trim()) missingFields.push({ field: "reject_reason", label: "拒收原因" })
+  } else if (itemForm.inspection_result === "pass") {
+    if (!itemForm.location?.warehouse_id) missingFields.push({ field: "location", label: "入库库房" })
+    if (!itemForm.configuration_confirmed) missingFields.push({ field: "configuration_confirmed", label: "配置确认" })
+    if (configComparison?.hasDiff && !itemForm.difference_reason.trim()) missingFields.push({ field: "difference_reason", label: "配置差异原因" })
+  }
+  if (photoQuery.data?.data.total === 0) missingFields.push({ field: "photos", label: "现场照片" })
+
+  const checkingConfiguration = itemForm.inspection_result === "pass" && can("arrival-orders:read") && !configComparison &&
+    (linesQuery.isLoading || linesQuery.isError || selectedItemAllComponentsQuery.isLoading || selectedItemAllComponentsQuery.isError)
+  const progressLabel = missingFields.length ? "本台待完成"
+    : photoQuery.isError || (checkingConfiguration && (linesQuery.isError || selectedItemAllComponentsQuery.isError)) ? "本台资料读取失败"
+    : !photoQuery.data || checkingConfiguration ? "正在核对本台资料" : "本台必填信息已齐"
+  const continueLabel = nextPending || canAddAfterSave ? "保存并验下一台" : allowComplete ? "保存并进入预检" : "保存本台"
+
+  function locateField(field: string) {
+    handleLocateIssue({ item_id: selectedItemId, field, reason: "LOCAL_CHECK", message: "" })
+  }
+
+  function returnToItem() {
+    setShowPreview(false)
+    requestAnimationFrame(() => editorRef.current?.scrollIntoView({ block: "start" }))
+  }
+
+  function openPreview() {
+    setShowPreview(true)
+    requestAnimationFrame(() => previewRef.current?.scrollIntoView({ block: "start" }))
+  }
+
+  async function saveAndContinue() {
+    if (missingFields.length) {
+      notify.warning(`请先完成本台的${missingFields[0].label}`)
+      locateField(missingFields[0].field)
+      return
+    }
+    if (!photoQuery.data) {
+      void photoQuery.refetch()
+      notify.warning("正在核对现场照片，请稍后继续")
+      return
+    }
+    if (checkingConfiguration) {
+      if (linesQuery.isError) void linesQuery.refetch()
+      if (selectedItemAllComponentsQuery.isError) void selectedItemAllComponentsQuery.refetch()
+      notify.warning("正在核对计划配置，请稍后继续")
+      return
+    }
+    if (itemDirty || !selectedItem?.inspected_at) {
+      try {
+        await saveItemMutation.mutateAsync()
+      } catch {
+        return
+      }
+    }
+    if (nextPending) {
+      setSelectedItemId(nextPending.id)
+      setFocusedIssue(null)
+      editorRef.current?.scrollIntoView({ block: "start" })
+    } else if (canAddAfterSave) {
+      setAddItemOpen(true)
+    } else if (allowComplete) {
+      openPreview()
+    }
+  }
 
   const draftSwitch = useDraftSwitch(itemDirty, saveItemMutation.isPending, async () => {
     try {
@@ -330,7 +464,12 @@ export default function ReceiptDetailPage() {
   })
 
   const handleLocateIssue = (issue: ReceiptIssueDTO) => {
+    if (editingComponent && issue.item_id && issue.item_id !== selectedItemId) {
+      notify.warning("请先保存或撤销正在编辑的组件")
+      return
+    }
     const locate = () => {
+      setShowPreview(false)
       if (issue.item_id && issue.item_id !== selectedItemId) {
         setSelectedItemId(issue.item_id)
         setItemDirty(false)
@@ -342,9 +481,8 @@ export default function ReceiptDetailPage() {
           : `field-${issue.field}`
         const el = document.getElementById(targetId)
         el?.scrollIntoView({ behavior: "smooth", block: "center" })
-        if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
-          el.focus()
-        }
+        const control = el?.matches("input,textarea,select,button") ? el : el?.querySelector('input:not([type="file"]):not([type="hidden"]), textarea, select, button:not([disabled]), [role="checkbox"]')
+        if (control instanceof HTMLElement) control.focus({ preventScroll: true })
       }, 80)
     }
     if (issue.item_id && issue.item_id !== selectedItemId) draftSwitch.request(locate)
@@ -360,11 +498,11 @@ export default function ReceiptDetailPage() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className={cn("space-y-4", mobile && allowEdit && "pb-16")}>
       <PageHeader
-        title={receipt ? `验收单 ${receipt.number}` : "验收工作台"}
+        title={mobile && receipt?.state === "draft" ? "到货验收" : receipt ? `验收单 ${receipt.number}` : "验收工作台"}
         description={
-          receipt
+          mobile && receipt?.state === "draft" ? `本批 ${items.length} 台 · ${receipt.component_count} 件组件` : receipt
             ? `关联采购订单：${orderQuery.data?.data.number ?? receipt.purchase_batch_id} · 单据版本 v${receipt.version} · 共 ${receipt.device_count} 台设备 / ${receipt.component_count} 件组件`
             : ""
         }
@@ -419,33 +557,40 @@ export default function ReceiptDetailPage() {
       )}
 
       {receipt?.state === "draft" && (
-        <Alert>
-          <Info className="size-4" />
-          <AlertTitle className="text-xs font-medium">序列号与配置核对规则提示</AlertTitle>
-          <AlertDescription className="text-xs text-muted-foreground">
-            1) 通过验收的设备<strong>必须录入设备序列号</strong>并上传至少 1 张现场照片；2) 组件序列号<strong>可暂时留空</strong>，预检仅提示待补，资产生成后可逐件补录；3) 实际组件与到货计划不一致时，请填写差异原因后再确认配置。
-          </AlertDescription>
-        </Alert>
+        <details open={!mobile} className="rounded-lg border bg-card">
+          <summary className="cursor-pointer px-3 py-2 text-xs font-medium">核验规则</summary>
+          <Alert className="border-0">
+            <Info className="size-4" />
+            <AlertTitle className="text-xs font-medium">序列号与配置核对规则提示</AlertTitle>
+            <AlertDescription className="text-xs text-muted-foreground">
+              1) 通过验收的设备<strong>必须录入设备序列号</strong>并上传至少 1 张现场照片；2) 组件序列号<strong>可暂时留空</strong>，预检仅提示待补，资产生成后可逐件补录；3) 实际组件与到货计划不一致时，请填写差异原因后再确认配置。
+            </AlertDescription>
+          </Alert>
+        </details>
       )}
 
       {receipt && (
         <div className="grid grid-cols-12 gap-4 md:gap-6">
           <div className="col-span-12 space-y-4 lg:sticky lg:top-4 lg:self-start lg:col-span-4 2xl:col-span-3">
-            <Card>
+            <Card hidden={mobile && showPreview && allowEdit && receipt.state === "draft"}>
               <CardHeader className="pb-3">
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <CardTitle className="text-sm font-semibold">
-                      待验设备列表 ({items.length} / {maxDevices})
+                      {mobile && selectedItem ? (
+                        <button type="button" aria-expanded={listExpanded} onClick={() => setListExpanded(!listExpanded)}>
+                          {listExpanded ? "收起" : "展开"}{listTitle}（{items.length} 台）
+                        </button>
+                      ) : `${listTitle}列表 (${items.length} / ${maxDevices})`}
                     </CardTitle>
                     <CardDescription className="text-xs">
-                      从采购订单明细按计划配置预填逐台验收台次
+                      {receipt.state === "draft" ? "按订单明细登记实物" : "选择设备查看核验记录"}
                     </CardDescription>
                   </div>
                   {allowEdit && (
                     <Button
                       size="sm"
-                      disabled={items.length >= maxDevices || lines.length === 0}
+                      disabled={!canAdd || writingItem}
                       onClick={() => draftSwitch.request(() => setAddItemOpen(true))}
                     >
                       <Plus className="mr-1 size-4" />
@@ -453,8 +598,17 @@ export default function ReceiptDetailPage() {
                     </Button>
                   )}
                 </div>
+                {allowEdit && pendingItems.length > 0 && (
+                  <Button size="sm" variant="outline" disabled={writingItem}
+                    onClick={() => draftSwitch.request(() => {
+                      setItemDirty(false)
+                      setBatchOpen(true)
+                    })}>
+                    批量填写验收信息（{pendingItems.length} 台待验）
+                  </Button>
+                )}
               </CardHeader>
-              <CardContent className="space-y-2">
+              <CardContent className={cn("space-y-2", mobile && selectedItem && !listExpanded && "hidden")}>
                 {items.length === 0 ? (
                   <div className="rounded-lg border border-dashed p-6 text-center text-xs text-muted-foreground">
                     暂无验收台次，点击「添加设备」从采购订单明细预填配置。
@@ -471,8 +625,10 @@ export default function ReceiptDetailPage() {
                           active ? "border-primary bg-primary/5" : "hover:bg-muted/40",
                         )}
                         onClick={() => {
-                          if (active) return
+                          if (active || writingItem) return
                           draftSwitch.request(() => {
+                            setListExpanded(false)
+                            setShowPreview(false)
                             setSelectedItemId(item.id)
                             setItemDirty(false)
                             setFocusedIssue(null)
@@ -491,13 +647,14 @@ export default function ReceiptDetailPage() {
                         </div>
                         <div className="flex items-center justify-between text-[11px] text-muted-foreground">
                           <span>
-                            {line ? `明细 #${line.line_no} (余 ${line.remaining_quantity})` : "到货明细"}
+                            {line ? `明细 #${line.line_no} · 订单未收 ${line.remaining_quantity} 台` : "到货明细"}
                           </span>
                           {allowEdit && (
                             <Button
                               type="button"
                               size="xs"
                               variant="ghost"
+                              disabled={writingItem}
                               className="h-5 px-1.5 text-destructive"
                               onClick={(e) => {
                                 e.stopPropagation()
@@ -522,22 +679,26 @@ export default function ReceiptDetailPage() {
             </Card>
 
             {receipt.state === "draft" && (
-              <ReceiptPreviewPanel
-                key={receipt.id}
-                receiptId={receipt.id}
-                receiptVersion={receipt.version}
-                canComplete={allowComplete}
-                hasUnsavedItemChanges={itemDirty || saveItemMutation.isPending}
-                itemLabels={itemLabels}
-                onLocateIssue={handleLocateIssue}
-                onCompleted={refreshReceipt}
-                onVersionConflict={(err) => handleVersionConflict(err)}
-                onQueryLatestState={refreshReceipt}
-              />
+              <div ref={previewRef} hidden={mobile && allowEdit && !showPreview && Boolean(selectedItem)}>
+                <ReceiptPreviewPanel
+                  key={receipt.id}
+                  receiptId={receipt.id}
+                  receiptVersion={receipt.version}
+                  canComplete={allowComplete}
+                  hasUnsavedItemChanges={itemDirty || writingItem}
+                  itemLabels={itemLabels}
+                  onLocateIssue={handleLocateIssue}
+                  mobileReview={mobile && showPreview && allowEdit && Boolean(selectedItem)}
+                  onReturnToItem={returnToItem}
+                  onCompleted={refreshReceipt}
+                  onVersionConflict={(err) => handleVersionConflict(err)}
+                  onQueryLatestState={refreshReceipt}
+                />
+              </div>
             )}
           </div>
 
-          <div className="col-span-12 lg:col-span-8 2xl:col-span-9 space-y-4">
+          <div ref={editorRef} hidden={mobile && allowEdit && showPreview && receipt.state === "draft"} className="col-span-12 lg:col-span-8 2xl:col-span-9 space-y-4">
             {selectedItem ? (
               <>
                 <Card>
@@ -545,32 +706,61 @@ export default function ReceiptDetailPage() {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <CardTitle className="text-base">
-                          单台核验信息
+                          {mobile ? `第 ${items.indexOf(selectedItem) + 1} / ${items.length} 台 · ${selectedItem.serial_number || "待录 SN"}` : "单台核验信息"}
                         </CardTitle>
                         <CardDescription className="text-xs">
                           {deviceRevMap.get(selectedItem.device_model_revision_id) ?? selectedItem.device_model_revision_id}
                         </CardDescription>
                       </div>
                       {allowEdit && (
-                        <Button
-                          size="sm"
-                          disabled={saveItemMutation.isPending}
-                          onClick={() => saveItemMutation.mutate()}
-                        >
-                          <Save className="mr-1.5 size-3.5" />
-                          {saveItemMutation.isPending ? "保存中..." : "保存本台信息"}
-                        </Button>
+                        <div className="flex flex-wrap gap-2">
+                          {previous && canReuse && (
+                            <Button size="sm" variant="outline" disabled={writingItem}
+                              title={`仅补齐空白的保管位置、验收人和备注，来源 ${itemLabels.get(previous.id)}`}
+                              onClick={() => {
+                                setItemForm(current => ({
+                                  ...current,
+                                  location: current.location ?? toLocationInput(previous.location),
+                                  inspector_name: current.inspector_name.trim() ? current.inspector_name : previous.inspector_name ?? "",
+                                  inspection_note: current.inspection_note.trim() ? current.inspection_note : previous.inspection_note ?? "",
+                                }))
+                                setItemDirty(true)
+                                notify.success(`已从 ${itemLabels.get(previous.id)} 补齐空白项，请核对后保存`)
+                              }}>沿用上一台</Button>
+                          )}
+                          <Button size="sm" variant="outline" disabled={writingItem} onClick={() => saveItemMutation.mutate()}>
+                            <Save className="size-3.5" />
+                            {saveItemMutation.isPending ? "保存中..." : "保存本台信息"}
+                          </Button>
+                          {!mobile && (nextPending || canAddAfterSave || allowComplete) && (
+                            <Button size="sm" disabled={writingItem} onClick={() => void saveAndContinue()}>{continueLabel}</Button>
+                          )}
+                        </div>
                       )}
                     </div>
+                    {allowEdit && (
+                      <div aria-label="本台核验进度" className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+                        {editingComponent && (
+                          <Button variant="outline" size="xs" onClick={() => document.getElementById(`component-row-${editingComponent}`)?.scrollIntoView({ block: "center" })}>
+                            组件修改待保存
+                          </Button>
+                        )}
+                        <span className="font-medium">{progressLabel}</span>
+                        {missingFields.map(({ field, label }) => (
+                          <Button key={field} size="xs" variant="outline" onClick={() => locateField(field)}>{label}</Button>
+                        ))}
+                      </div>
+                    )}
                   </CardHeader>
 
                   <CardContent className="space-y-4">
                     <div className="grid grid-cols-12 gap-3">
                       <div className="col-span-12 sm:col-span-4 space-y-1.5">
                         <Label htmlFor="field-serial_number" className="text-xs">
-                          设备序列号 (SN) {itemForm.inspection_result === "pass" ? "*" : ""}
+                          设备序列号 (SN) *
                         </Label>
-                        <Input
+                        <SerialScanInput
+                          key={selectedItem.id}
                           id="field-serial_number"
                           disabled={!allowEdit || saveItemMutation.isPending}
                           className={
@@ -580,8 +770,8 @@ export default function ReceiptDetailPage() {
                           }
                           value={itemForm.serial_number}
                           placeholder="通过验收时必须填写"
-                          onChange={(e) => {
-                            setItemForm((p) => ({ ...p, serial_number: e.target.value }))
+                          onValueChange={(value) => {
+                            setItemForm((p) => ({ ...p, serial_number: value }))
                             setItemDirty(true)
                           }}
                         />
@@ -628,7 +818,7 @@ export default function ReceiptDetailPage() {
                     </div>
 
                     <div
-                      id="field-custody_location_id"
+                      id="field-location"
                       className={cn(
                         "space-y-1.5 rounded-lg border p-3",
                         focusedIssue?.field === "custody_location_id" || focusedIssue?.field === "location"
@@ -636,7 +826,7 @@ export default function ReceiptDetailPage() {
                           : "",
                       )}
                     >
-                      <Label className="text-xs font-medium">入库保管位置（库房 / 库位）*</Label>
+                      <Label className="text-xs font-medium">入库保管位置（库房 / 库位）{itemForm.inspection_result !== "reject" && " *"}</Label>
                       <AssetLocationPicker
                         key={`loc-${selectedItem.id}`}
                         value={itemForm.location}
@@ -649,6 +839,13 @@ export default function ReceiptDetailPage() {
                         }}
                       />
                     </div>
+
+                    <InspectionFields name={itemForm.inspector_name} note={itemForm.inspection_note}
+                      disabled={!allowEdit || itemBusy}
+                      onChange={change => {
+                        setItemForm(current => ({ ...current, ...change }))
+                        setItemDirty(true)
+                      }} />
 
                     {configComparison && configComparison.rows.length > 0 && (
                       <div className="rounded-lg border bg-muted/20 p-3 space-y-2 text-xs">
@@ -749,8 +946,13 @@ export default function ReceiptDetailPage() {
                   receiptVersion={receipt.version}
                   canUpload={allowEvidence}
                   canDelete={allowEvidence}
+                  writePending={writingItem}
+                  onBusyChange={setPhotoBusy}
                   highlighted={focusedIssue?.field === "photos"}
-                  onVersionUpdate={() => refreshReceipt()}
+                  onVersionUpdate={async version => {
+                    applyReceiptVersion(version)
+                    await refreshReceipt()
+                  }}
                   onVersionConflict={(err) => handleVersionConflict(err)}
                 />
 
@@ -760,19 +962,25 @@ export default function ReceiptDetailPage() {
                   itemId={selectedItem.id}
                   receiptVersion={receipt.version}
                   totalReceiptComponents={receipt.component_count}
-                  canEdit={allowEdit}
+                  canEdit={allowEdit && !itemBusy}
+                  editingId={editingComponent}
+                  onEditingChange={setEditingComponent}
                   componentRevOptions={componentRevQuery.data ?? []}
                   componentRevLabelMap={componentRevMap}
                   highlightedComponentId={focusedIssue?.componentId}
                   highlightedField={focusedIssue?.field}
-                  onVersionUpdate={() => refreshReceipt()}
+                  onVersionUpdate={async version => {
+                    applyReceiptVersion(version)
+                    setItemForm(current => ({ ...current, configuration_confirmed: false }))
+                    await refreshReceipt()
+                  }}
                   onVersionConflict={(err, summary) => handleVersionConflict(err, summary)}
                 />
               </>
             ) : (
               <Card>
                 <CardContent className="py-16 text-center text-xs text-muted-foreground">
-                  请在左侧添加并选择一台设备开始核验。
+                  请添加并选择一台设备开始核验。
                 </CardContent>
               </Card>
             )}
@@ -782,8 +990,35 @@ export default function ReceiptDetailPage() {
 
       {receipt && (
         <>
-          <AddReceiptItemDialog
-            open={addItemOpen}
+          {mobile && selectedItem && allowEdit && !showPreview && (
+            <div data-receipt-mobile-actions className="fixed inset-x-0 bottom-0 z-10 flex justify-end gap-2 border-t bg-background px-3 pt-2 pb-[max(.5rem,env(safe-area-inset-bottom))]">
+              {allowComplete && <Button variant="outline" disabled={writingItem} onClick={async () => {
+                if (itemDirty) {
+                  try { await saveItemMutation.mutateAsync() } catch { return }
+                }
+                openPreview()
+              }}>整单预检</Button>}
+              <Button disabled={writingItem} onClick={() => void saveAndContinue()}>
+                {continueLabel}
+              </Button>
+            </div>
+          )}
+          {batchOpen && allowEdit && <BatchInspectionDialog
+            receiptId={receipt.id}
+            version={receipt.version}
+            pending={pendingItems}
+            labels={itemLabels}
+            models={deviceRevMap}
+            source={selectedItem}
+            onClose={() => setBatchOpen(false)}
+            onConflict={handleVersionConflict}
+            onSaved={async version => {
+              applyReceiptVersion(version)
+              await refreshReceipt()
+            }}
+          />}
+          {addItemOpen && <AddReceiptItemDialog
+            preferredLineId={selectedItem?.purchase_line_id}
             onOpenChange={setAddItemOpen}
             receiptId={receipt.id}
             receiptVersion={receipt.version}
@@ -791,12 +1026,14 @@ export default function ReceiptDetailPage() {
             deviceRevMap={deviceRevMap}
             onConflict={(err) => handleVersionConflict(err)}
             onAdded={async (newItemId) => {
+              setShowPreview(false)
+              setListExpanded(false)
               pendingSelectItemIdRef.current = newItemId
               setSelectedItemId(newItemId)
               setItemDirty(false)
               await refreshReceipt()
             }}
-          />
+          />}
 
           <ReasonPromptDialog
             open={cancelOpen}
@@ -824,7 +1061,7 @@ export default function ReceiptDetailPage() {
 }
 
 function AddReceiptItemDialog({
-  open,
+  preferredLineId,
   onOpenChange,
   receiptId,
   receiptVersion,
@@ -833,10 +1070,10 @@ function AddReceiptItemDialog({
   onConflict,
   onAdded,
 }: {
-  open: boolean
   onOpenChange: (open: boolean) => void
   receiptId: string
   receiptVersion: number
+  preferredLineId?: string
   lines: Array<{
     id: string
     line_no: number
@@ -844,27 +1081,18 @@ function AddReceiptItemDialog({
     planned_quantity: number
     accepted_quantity: number
     remaining_quantity: number
+    reserved: number
+    available: number
   }>
   deviceRevMap: Map<string, string>
   onConflict: (err: unknown) => void
   onAdded: (newItemId: string) => Promise<void>
 }) {
-  const [lineId, setLineId] = useState("")
+  const candidates = lines.filter(line => line.available > 0)
+  const [chosenId, setLineId] = useState(preferredLineId ?? "")
+  const lineId = candidates.find(line => line.id === chosenId)?.id ?? (candidates.length === 1 ? candidates[0].id : "")
   const [serialNumber, setSerialNumber] = useState("")
-  const [idemKey, setIdemKey] = useState(() => createIdempotencyKey("rcpt-item"))
-
-  const sortedLines = useMemo(
-    () => [...lines].sort((a, b) => a.line_no - b.line_no),
-    [lines],
-  )
-
-  useEffect(() => {
-    if (!open) return
-    const available = sortedLines.find((l) => l.remaining_quantity > 0) ?? sortedLines[0]
-    setLineId(available?.id ?? "")
-    setSerialNumber("")
-    setIdemKey(createIdempotencyKey("rcpt-item"))
-  }, [open, sortedLines])
+  const [idemKey] = useState(() => createIdempotencyKey("rcpt-item"))
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -894,7 +1122,7 @@ function AddReceiptItemDialog({
   })
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>添加待验设备</DialogTitle>
@@ -914,29 +1142,31 @@ function AddReceiptItemDialog({
           }}
         >
           <div className="space-y-1.5">
-            <Label className="text-xs">采购订单明细行 *</Label>
-            <NativeSelect className="w-full" value={lineId} onChange={(e) => setLineId(e.target.value)}>
+            <Label htmlFor="receipt-order-line" className="text-xs">采购订单明细行 *</Label>
+            <NativeSelect id="receipt-order-line" className="w-full" value={lineId} onChange={(e) => setLineId(e.target.value)}>
               <NativeSelectOption value="">请选择明细行</NativeSelectOption>
-              {sortedLines.map((l) => (
-                <NativeSelectOption key={l.id} value={l.id}>
-                  行 #{l.line_no} · {deviceRevMap.get(l.device_model_revision_id) ?? l.device_model_revision_id} (剩余 {l.remaining_quantity} 台)
+              {lines.map((l) => (
+                <NativeSelectOption key={l.id} value={l.id} disabled={!l.available}>
+                  行 #{l.line_no} · {deviceRevMap.get(l.device_model_revision_id) ?? l.device_model_revision_id} · 订单未收 {l.remaining_quantity} · 本批占用 {l.reserved} · 可再录 {l.available} 台
                 </NativeSelectOption>
               ))}
             </NativeSelect>
           </div>
           <div className="space-y-1.5">
-            <Label className="text-xs">设备序列号（可先留空，稍后录入）</Label>
-            <Input
+            <Label className="text-xs" htmlFor="receipt-new-sn">设备序列号（可先留空，稍后录入）</Label>
+            <SerialScanInput
               value={serialNumber}
+              id="receipt-new-sn"
+              disabled={mutation.isPending}
               placeholder="扫描或输入设备机身序列号"
-              onChange={(e) => setSerialNumber(e.target.value)}
+              onValueChange={(value) => setSerialNumber(value)}
             />
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               取消
             </Button>
-            <Button type="submit" disabled={mutation.isPending}>
+            <Button type="submit" disabled={mutation.isPending || !lineId}>
               {mutation.isPending ? "预填中..." : "确定添加"}
             </Button>
           </DialogFooter>

@@ -1,3 +1,4 @@
+import { DeviceScanButton } from "./device-scan-button"
 import { BulkContractLink } from "./bulk-contract-link"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom"
@@ -1208,6 +1209,7 @@ export default function DeviceAssetsPage() {
             onChange: setPagination,
           }}
           defaultPageSize={DEFAULT_PAGE_SIZE}
+          searchLeading={canRead && <DeviceScanButton category={view.category} onOpen={openDevice} />}
           searchPlaceholder="搜索资产编码或序列号"
           onRefresh={() => void listQuery.refetch()}
           isRefreshing={listQuery.isFetching}

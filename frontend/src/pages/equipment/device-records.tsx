@@ -1,5 +1,7 @@
+import { DeviceAudit } from "./device-audit"
+import { useDeviceReceipt } from "./use-device-receipt"
 import { useState, type ReactNode } from "react"
-import { Link } from "react-router-dom"
+import { Link, useLocation } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 import { ClipboardCheck, MapPin, ShieldCheck, ShoppingBag } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
@@ -54,6 +56,9 @@ function DocumentNumber({ number, path }: { number: string; path?: string }) {
 
 export function Procurement({ device: d }: { device: Device }) {
   const { can, user } = useAuth()
+  const { search: locationSearch } = useLocation()
+  const receipt = useDeviceReceipt(d)
+  const item = receipt.data?.data
   const showCost =
     hasProcurementRole(user) &&
     can("arrival-orders:pricing") &&
@@ -115,8 +120,54 @@ export function Procurement({ device: d }: { device: Device }) {
               />,
             ],
             ["验收时间", formatDateTime(d.accepted_at)],
+            ...(item
+              ? ([
+                  ["现场验收人", item.inspector_name],
+                  ["验收备注", item.inspection_note],
+                  ["配置差异说明", item.difference_reason || "无"],
+                ] as [string, ReactNode][])
+              : []),
           ]}
         />
+      </div>
+      {receipt.isError && (
+        <p role="alert" className="col-span-12 text-sm">
+          单台验收记录读取失败
+          <Button variant="link" onClick={() => void receipt.refetch()}>
+            重试
+          </Button>
+        </p>
+      )}
+      <section className="col-span-12 space-y-3 rounded-xl border bg-card p-5">
+        <h2 className="text-sm font-semibold">设备履历</h2>
+        <div className="grid grid-cols-12 gap-3 text-xs">
+          <Link
+            className="col-span-12 min-w-0 rounded-lg bg-muted/40 p-3 hover:bg-muted md:col-span-4"
+            to={`/assets/devices/${d.id}`}
+          >
+            <strong className="text-primary">资产建账 →</strong>
+            <p className="my-1 font-mono wrap-anywhere">{d.asset_code}</p>
+            {formatDateTime(d.created_at)}
+          </Link>
+          <Link
+            className="col-span-12 min-w-0 rounded-lg bg-muted/40 p-3 hover:bg-muted md:col-span-4"
+            to={{ search: locationSearch, hash: "changes" }}
+          >
+            <strong className="text-primary">配置变更 →</strong>
+            <p className="my-1">当前版本 v{d.configuration_version}</p>核对采购、验收和在位配置
+          </Link>
+          <Link
+            className="col-span-12 min-w-0 rounded-lg bg-muted/40 p-3 wrap-anywhere hover:bg-muted md:col-span-4"
+            to={{ search: locationSearch, hash: "coverage" }}
+          >
+            <strong className="text-primary">位置与维保 →</strong>
+            <p className="my-1">{d.location_path || "位置未登记"}</p>
+            {warrantyLabel(d.warranty)}
+          </Link>
+        </div>
+      </section>
+      <div className="col-span-12">
+        <DeviceAudit device={d} key={d.id} />
       </div>
     </div>
   )

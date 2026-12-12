@@ -120,7 +120,7 @@ func equipmentConfiguration(info domain.DeviceLedgerInfo) *equipmentInventory {
 		kind, title = "optical_module", "光模块按标称速率分布"
 		classify = func(g domain.HardwareGroup) string {
 			if v := g.Spec.Data().SpeedMbps; v != nil {
-				return strconv.FormatInt(*v, 10) + " Mbps"
+				return strconv.FormatFloat(float64(*v)/1000, 'f', -1, 64) + " Gbps"
 			}
 			return ""
 		}

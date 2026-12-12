@@ -16,7 +16,7 @@ func assetDerivedFilter(q *gorm.DB, table string, f domain.AssetFilter) (*gorm.D
 		switch f.Value {
 		case "missing":
 			return q.Where("normalized_sn IS NULL"), true, nil
-		case "known":
+		case "known", "present":
 			return q.Where("normalized_sn IS NOT NULL"), true, nil
 		default:
 			return q, true, &domain.ReceivingError{Reason: "VALIDATION_FAILED", Message: "序列号筛选无效"}
@@ -72,6 +72,11 @@ func assetDerivedFilter(q *gorm.DB, table string, f domain.AssetFilter) (*gorm.D
 		}
 	case "part_item":
 		switch f.Field {
+		case "source_receipt_id":
+			return q.Where(`source_receipt_component_id IN (
+				SELECT c.id FROM ast_receipt_component c
+				JOIN ast_receipt_item i ON i.id = c.receipt_item_id WHERE i.receipt_id = ?
+			)`, f.Value), true, nil
 		case "part_ids":
 			return q.Where("id IN ?", f.Value), true, nil
 		case "part_model_id":
