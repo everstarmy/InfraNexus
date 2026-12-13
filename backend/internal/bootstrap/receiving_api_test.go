@@ -143,6 +143,12 @@ func receivingFixtureForKind(t *testing.T, kind string, quantity int, moreQuanti
 	warehouse := managedCreate[domain.Warehouse](t, app, token, "/api/v1/locations/warehouses", map[string]any{"name": "Receiving warehouse", "datacenter_id": center.UID})
 	name, number := "32GB memory", "MEM32"
 	spec := map[string]any{"schema_version": 1, "capacity_bytes": 34359738368, "memory_generation": "DDR5", "speed_mt_s": 4800}
+	deviceInput := map[string]any{"manufacturer_id": company.ID, "model_name": "ServerA", "name": "Server A", "category": "server"}
+	if kind == "optical_module" {
+		name, number = "32G SWL", "SFP32"
+		spec = map[string]any{"schema_version": 1, "speed_mbps": 32000, "protocol": "FC"}
+		deviceInput = map[string]any{"manufacturer_id": company.ID, "model_name": "SNS3664", "name": "OceanStor SNS3664", "category": "fc_switch", "brocade_model": "g620"}
+	}
 	if kind == "disk" {
 		name, number = "SAS SSD", "DISK-SAS"
 		spec = map[string]any{"schema_version": 1, "capacity_bytes": 34359738368, "interface": "SAS", "media_type": "SSD"}
@@ -152,7 +158,7 @@ func receivingFixtureForKind(t *testing.T, kind string, quantity int, moreQuanti
 	pr := receivingOK[domain.CatalogRevision](t, app, "POST", partPath, token, map[string]any{})
 	pr = receivingOK[domain.CatalogRevision](t, app, "PUT", partPath+"/"+pr.ID.String(), token, map[string]any{"expected_version": pr.Version, "data": map[string]any{"tracking_mode": "individual", "unit": "piece", "spec": spec}})
 	pr = receivingOK[domain.CatalogRevision](t, app, "POST", partPath+"/"+pr.ID.String()+"/publish", token, map[string]any{"expected_version": pr.Version})
-	device := receivingOK[domain.CatalogModel](t, app, "POST", "/model-management/device-models", token, map[string]any{"manufacturer_id": company.ID, "model_name": "ServerA", "name": "Server A", "category": "server"})
+	device := receivingOK[domain.CatalogModel](t, app, "POST", "/model-management/device-models", token, deviceInput)
 	deviceRoot := "/model-management/device-models/" + device.ID.String()
 	receivingOK[[]domain.SupplierDeviceModel](t, app, "POST", deviceRoot+"/suppliers", token, map[string]any{"supplier_ids": []uuid.UUID{company.ID}})
 	receivingOK[domain.CatalogModel](t, app, "PUT", deviceRoot+"/physical-spec", token, map[string]any{"expected_version": device.Version, "data": map[string]any{"mounting_type": "rack", "height_u": 2, "rated_power_w": 800, "spec": map[string]any{"schema_version": 1}}})
@@ -706,4 +712,78 @@ func TestQuickBatchRegistration(t *testing.T) {
 	}
 	item := list.Items[0]
 	receivingOK[domain.QuickItem](t, f.app, "DELETE", path+"/items/"+item.ID.String()+"?expected_version="+strconv.FormatInt(item.Version, 10), f.token, nil)
+}
+
+func TestReceivingBrocadePanelMapping(t *testing.T) {
+	f := receivingFixtureForKind(t, "optical_module", 1)
+	root := "/model-management/device-models"
+	path := root + "/" + catalogModelID(t, f).String()
+	rec, _ := f.draft(t, "SNS-01")
+	receivingOK[domain.ReceiptResult](t, f.app, "POST", "/receipts/"+rec.ID.String()+"/complete", f.token, map[string]any{"expected_version": rec.Version})
+	check := func(want string) {
+		t.Helper()
+		rows := receivingOK[response.PageData[domain.DeviceLedgerInfo]](t, f.app, "GET", "/assets/devices?category=fc_switch", f.token, nil)
+		if len(rows.Items) != 1 || rows.Items[0].ModelName != "SNS3664" || rows.Items[0].BrocadeModel != want {
+			t.Fatalf("expected SNS3664 mapped to %q, got %+v", want, rows.Items)
+		}
+	}
+	check("G620")
+	m := receivingOK[domain.CatalogModel](t, f.app, "GET", path, f.token, nil)
+	for _, input := range []map[string]any{
+		{"manufacturer_id": m.ManufacturerID, "category": "server", "model_name": "R760", "name": "Server", "brocade_model": "G620"},
+		{"manufacturer_id": m.ManufacturerID, "category": "fc_switch", "model_name": "Unsupported", "name": "Switch", "brocade_model": "unknown"},
+	} {
+		expectCode(t, receivingRequest(t, f.app, "POST", root, f.token, uuid.NewString(), input), 400, response.CodeParamInvalid)
+	}
+	for _, tc := range []struct {
+		value *string
+		want  string
+	}{{nil, "G620"}, {new("GENERIC"), "GENERIC"}, {new("6510"), "6510"}, {new(""), ""}} {
+		data := map[string]any{"name": m.Name}
+		if tc.value != nil {
+			data["brocade_model"] = *tc.value
+		}
+		m = receivingOK[domain.CatalogModel](t, f.app, "PUT", path, f.token, map[string]any{"expected_version": m.Version, "data": data})
+		check(tc.want)
+	}
+}
+
+func TestReceivingSANLedger(t *testing.T) {
+	f := receivingFixtureForKind(t, "optical_module", 1)
+	rec, _ := f.draft(t, "SAN-001")
+	receivingOK[domain.ReceiptResult](t, f.app, "POST", "/receipts/"+rec.ID.String()+"/complete", f.token, map[string]any{"expected_version": rec.Version})
+	var d domain.AssetDevice
+	if err := f.container.DB.First(&d).Error; err != nil {
+		t.Fatal(err)
+	}
+	path := "/assets/devices/" + d.ID.String()
+	rows := []domain.LogicalObject{
+		{Kind: "port", Name: "3/12", Context: "A", FID: new(10), Attributes: map[string]string{"index": "90"}},
+		{Kind: "endpoint", Name: "1000000000000001", Context: "A", FID: new(10), Attributes: map[string]string{"role": "initiator", "port": "3/12"}},
+		{Kind: "endpoint", Name: "5000000000000001", Context: "A", FID: new(10), Attributes: map[string]string{"role": "target", "storage": "array"}},
+		{Kind: "alias", Name: "hba", Context: "A", FID: new(10), Members: []string{"1000000000000001"}},
+		{Kind: "zone", Name: "db", Context: "A", FID: new(10), Members: []string{"hba", "5000000000000001"}},
+		{Kind: "defined_config", Name: "cfg", Context: "A", FID: new(10), Members: []string{"db"}},
+		{Kind: "active_config", Name: "cfg", Context: "A", FID: new(10), Members: []string{"db"}},
+		{Kind: "effective_zone", Name: "db", Context: "A", FID: new(10), Members: []string{"1000000000000001", "5000000000000001"}},
+		{Kind: "mapping", Name: "LUN 12", Context: "A", FID: new(10), Members: []string{"1000000000000001", "5000000000000001"}},
+	}
+	in := map[string]any{"expected_version": 0, "objects": rows}
+	expectCode(t, receivingRequest(t, f.app, "PUT", path+"/san", f.token, uuid.NewString(), map[string]any{"expected_version": 0, "objects": rows[1:]}), 400, response.CodeParamInvalid)
+	first := receivingOK[domain.SANLedger](t, f.app, "PUT", path+"/san", f.token, in)
+	if first.Version != 1 || first.UpdatedBy == uuid.Nil {
+		t.Fatalf("missing audit fields: %+v", first)
+	}
+	expectCode(t, receivingRequest(t, f.app, "PUT", path+"/san", f.token, uuid.NewString(), in), 409, response.CodeResourceConflict)
+	in["expected_version"] = 1
+	rows[1].Attributes["server"] = "db01"
+	receivingOK[domain.SANLedger](t, f.app, "PUT", path+"/san", f.token, in)
+	receivingOK[map[string]any](t, f.app, "POST", path+"/observations", f.token, map[string]any{"source": "test", "observed_at": time.Now().Add(-time.Minute), "health": "healthy", "logical_config": []domain.LogicalObject{{Kind: "defined_config", Name: "cfgA"}}})
+	detail := receivingOK[struct {
+		SAN         domain.SANLedger            `json:"san"`
+		Observation domain.EquipmentObservation `json:"observation"`
+	}](t, f.app, "GET", path, f.token, nil)
+	if detail.SAN.Version != 2 || len(detail.SAN.Objects) != len(rows) || detail.SAN.Objects[1].Attributes["server"] != "db01" || detail.Observation.Source != "test" {
+		t.Fatalf("ledger lost: %+v", detail)
+	}
 }

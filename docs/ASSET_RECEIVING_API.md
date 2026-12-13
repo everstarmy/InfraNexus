@@ -61,9 +61,9 @@ metadata 的 data：`spec_schemas` 按组件 kind 或统一 device 键返回 sch
 | 方法与路径 | 请求/返回 |
 | --- | --- |
 | GET `C` | 支持 manufacturer_id、kind/category、status、search；分页模型摘要，含 latest_published_revision |
-| POST `C` | 组件：manufacturer_id、part_no、name、kind、description?；设备：manufacturer_id、model_name、name、category、description?；返回身份档案，不自动发布版本 |
+| POST `C` | 组件：manufacturer_id、part_no、name、kind、description?；设备：manufacturer_id、model_name、name、category、description?、brocade_model?；返回身份档案，不自动发布版本 |
 | GET `C/:id` | 档案、version、latest_published_revision、引用计数 |
-| PUT `C/:id` | expected_version + data{name,description}；不允许改制造商/料号/类型 |
+| PUT `C/:id` | expected_version + data{name,description,brocade_model?}；不允许改制造商/料号/类型 |
 | PATCH `C/:id/status` | expected_version、status=1/2 |
 | DELETE `C/:id` | 只允许无发布版本及业务引用的误建档案；草稿须先删除 |
 | GET `C/:id/references` | 返回资源种类与数量 |
@@ -454,9 +454,38 @@ ORDER BY b.supplier_id, r.model_id;
 
 监控定义携带指标键、单位和对象范围。当前状态为 not_connected，各指标的 readings 为空数组。后续接入的每条读数携带对象、数值、采样时间与实际来源；同一阵列或交换机的不同存储池、端口可分别显示。计划来源只表示拟接入的接口。本阶段只读展示，不创建采集任务。
 
+### Brocade 手工 SAN 台账
+
+无需部署采集器。进入「实物资产 → 光纤交换机 → 硬件概览」，选中端口后登记端口及对端。一个物理口可录入多个独立的 WWPN（含 NPIV）。远端存储可在「逻辑配置 → 对端 WWPN」中登记，未直连本机的端点将本机端口留空。设备、HBA 与控制器名称由操作员核对填写。手工台账不会改变设备健康度、采样时间、实物配置版本或交换机配置。
+
+在「逻辑配置」中按 Alias、Zone、Defined Config 的顺序维护定义。按设备实际生效记录填写 Active Config，每行形如 `Z_DB = 1000000000000001; 5000000000000002`。可以先从同名定义展开再逐项核对。定义修改不会自动覆盖生效成员。台账仅表示人工核对结果，共同生效分区、主机与存储 WWPN 映射分别呈现，均不能证明路径在线或存在 I/O。当前仅处理普通 Zone，不推断 Peer Zone 权限、默认分区策略或跨交换机链路。
+
+设备详情的 `san` 字段含 `version`、`updated_at`、`updated_by`、`objects`，未创建时省略。保存使用 `PUT /api/v1/assets/devices/:id/san`，按钮权限 `assets:devices:edit-san`，接口权限 `api:PUT:/api/v1/assets/devices/:id/san`。使用 `Idempotency-Key`，重试复用原键。首次创建传版本 0，后续传上次读取的版本。按设备整份替换，上限 1 MiB。版本过期返回 409，刷新后重新核对。清空需显式传空数组。示例如下。
+
+```json
+{
+  "expected_version": 0,
+  "objects": [
+    {"kind":"port","context":"SAN_A","fid":10,"name":"3/12","members":[],"attributes":{"index":"90","domain":"3","type":"F_Port","state":"Online","speed":"32"}},
+    {"kind":"endpoint","context":"SAN_A","fid":10,"name":"1000000000000001","members":[],"attributes":{"port":"3/12","role":"initiator","login":"物理","server":"DB01","hba":"HBA 1","connector":"P0"}},
+    {"kind":"endpoint","context":"SAN_A","fid":10,"name":"5000000000000002","members":[],"attributes":{"role":"target","storage":"Array01","controller":"A","connector":"FC2"}},
+    {"kind":"alias","context":"SAN_A","fid":10,"name":"db_hba","members":["1000000000000001"]},
+    {"kind":"zone","context":"SAN_A","fid":10,"name":"Z_DB","members":["db_hba","5000000000000002"]},
+    {"kind":"defined_config","context":"SAN_A","fid":10,"name":"CFG_A","members":["Z_DB"]},
+    {"kind":"active_config","context":"SAN_A","fid":10,"name":"CFG_A","members":["Z_DB"]},
+    {"kind":"effective_zone","context":"SAN_A","fid":10,"name":"Z_DB","members":["1000000000000001","5000000000000002"]},
+    {"kind":"mapping","context":"SAN_A","fid":10,"name":"LUN 42","members":["1000000000000001","5000000000000002"]}
+  ]
+}
+```
+
+- 本机按 Fabric 标识 `context` 和可选 `fid` 隔离对象。FID 取 1 至 128，省略表示未登记。相同 FID 不会跨设备合并。一个范围只有一份 Active Config。其成员引用独立的 `effective_zone`，允许与当前定义不同。
+- `alias`、`effective_zone` 成员使用 WWPN 或十进制 `Domain,Index`，普通 `zone` 还可引用 Alias。WWPN 支持 16 位十六进制、冒号和短横线分隔。端点角色为 `initiator`、`target` 或 `unknown`。映射的两个成员依次为主机、存储 WWPN。被引用的对象需先解除引用才能删除。
+- 端口使用面板号或 Slot/Port。Index 单独登记。可选端口属性包括 `address`、`blade_model`、`speed`（Gbit/s）、`rx` 和 `tx`（dBm）、`temperature`（°C）、`wavelength`（nm）、`crc`、`discard`、`resets`。状态着色仅反映登记值，手工台账与运行快照各自追溯。
+
 ### 设备运行快照
 
-采集器使用已授权账号向 `POST /api/v1/assets/devices/:id/observations` 上报一次完整快照。接口权限为 `api:POST:/api/v1/assets/devices/:id/observations`，每次新采集使用新的 `Idempotency-Key`，重试复用原键。设备详情 GET 接口的 `observation` 返回该设备最近一次被接受的快照。迟到或相同采集时间的另一份快照返回 409。
+以下接口预留给后续采集模块。采集器使用已授权账号向 `POST /api/v1/assets/devices/:id/observations` 上报一次完整快照。接口权限为 `api:POST:/api/v1/assets/devices/:id/observations`，每次新采集使用新的 `Idempotency-Key`，重试复用原键。设备详情 GET 接口的 `observation` 返回该设备最近一次被接受的快照。迟到或相同采集时间的另一份快照返回 409。
 
 以下为光纤交换机的上报示例。
 
@@ -466,15 +495,40 @@ ORDER BY b.supplier_id, r.model_id;
   "observed_at": "2026-12-01T08:05:00Z",
   "health": "degraded",
   "alerts": [{"level":"warning","subject":"FC 端口 12","message":"链路降级"}],
-  "logical_config": [{"kind":"zone","name":"app01_storage","context":"Fabric A / 生产 Zone Set","members":["app01_hba0","array01_port0"],"attributes":{"分区模式":"标准","生效状态":"已启用"}}]
+  "logical_config": [{"kind":"zone","name":"app01_storage","context":"SAN_A","fid":10,"members":["app01_hba0","array01_port0"],"attributes":{"分区模式":"标准"}}]
 }
 ```
 
 - `health` 支持 healthy、degraded、critical、offline、unknown。活动告警级别支持 critical、warning、info。
-- 交换机对象支持 fabric、vsan、zone_set、zone、alias、port。存储对象支持 pool、volume、host、host_group、mapping。context 表示所属范围，members 列出该对象的成员或映射端点。
+- 交换机对象支持 fabric 和上述 Brocade 台账对象。允许部分上报，未提供展开成员时不推断生效关系。存储对象支持 pool、volume、host、host_group、mapping。context 表示所属范围，members 列出该对象的成员或映射端点。
 - `alerts` 和 `logical_config` 省略表示本次未采集，空数组表示采集成功且没有记录。每次上报整体替换该设备的上一份快照。单份请求上限为 1 MiB。
 
 逻辑对象可用可选的 `attributes` 字符串字典上报逐项设置，键为字段名，值包含实际值及适用单位。例如交换机端口的 WWPN、模式、协商速率，或存储卷的标识、容量、精简配置及映射 LUN 号。详情页逐字段展示。
+
+#### Brocade 端口展示约定
+
+型号库的 `model_name` 始终保存采购型号代码。仅 `fc_switch` 支持在新建、编辑型号时填写 `brocade_model`。可指定下表原型或 X7-4、X7-8，`GENERIC` 强制使用通用槽位图。更新时省略该字段保留原设置，空字符串恢复自动匹配。型号和设备查询返回非空的手动设置。调整设置会改变这个型号下所有设备的展示，不修改已发布规格、验收快照或组件位置。
+
+自动模式由前端根据型号代码独立匹配，支持大小写和常见分隔符，匹配不唯一或未命中时使用通用视图。端口数是硬件上限，不能据此推断授权或在线状态。
+
+| Brocade 原型 | 华为示例 | 物理插位 | FC 端口编号 |
+| --- | --- | --- | --- |
+| 6505 / 6510 / 6520 | SNS2224 / SNS2248 / SNS3096 | 24 / 48 / 96 个 SFP+ | 0–23 / 0–47 / 0–95 |
+| G610 | — | 24 个 SFP+ | 0–23 |
+| G620 / G630 | SNS3664 / SNS3696E | 48 / 96 个 SFP+，另有 4 / 8 个 QSFP | 0–63 / 0–127 |
+| G720 / G730 | — | 48 / 96 个 SFP+，另有 8 / 16 个 SFP-DD | 0–63 / 0–127 |
+
+G620 的 `QSFP0` 对应 FC 48–51，G630 的 `QSFP0` 对应 FC 96–99。可以按物理插位登记模块，但 Index 必须来自具体 FC 端口。对应关系参考 [华为 SNS3664/SNS3696E 数据表](https://docs.broadcom.com/doc/huawei-oceanstor-sns3664-sns3696e-data-sheet)、[第五代 OEM 对照](https://micronode.ru/enterprise/brocade/description/oem_versions) 和 [IBM 型号对照](https://www.ibm.com/docs/en/storage-networking?topic=pd-brocade-product-matrix-1)。
+
+台账的 `slot_key` 记录物理位置，快照 `logical_config` 的每条 `port` 记录一个逻辑端口。Index 使用实际记录，不能根据槽号推算。
+
+- 固定机型光模块填 `FC-04` 或 `4`。X7 刀片按组件登记，例如型号 `FC64-48`、种类 `other`、槽位 `SLOT-3`，该刀片上的光模块填 `3/12`。核心刀片的物理 ICL 插位使用 `5/QSFP0`。一个双通道光模块只登记一次，两条通道分别上报。
+- 推荐采集端把端口地址写入 `name`，或提供 `attributes.slot_port`，也可分为 `slot` 和 `port`。Index 使用 `attributes.index` 或 `port_index`。可用 `blade_model` 补充未建档的刀片型号。字段值为字符串。
+- 页面兼容同时写有端口与 Index 的槽位文本，如 `3/12 #108`。此兼容格式只在展示时解析，数据库仍按整个槽位字符串查重。Index 重复或与采集记录冲突时，按端口地址核对。未识别的业务刀片不生成端口布局，未匹配的装机组件保留在其他组件列表。
+
+```json
+{"kind":"port","name":"3/12","context":"Fabric A","members":[],"attributes":{"index":"108","blade_model":"FC64-48","state":"Online","speed":"64G"}}
+```
 
 上报快照亦支持可选的 `firmware`（固件版本）、`system_info`（系统属性键值）与 `metrics`（指标键值 `key`、对象 `subject`、数值 `value` 及可选采样时间 `observed_at`）；当 `metrics` 包含与设备监控定义匹配的指标时，设备详情 `monitoring.status` 会自动切换为 `connected` 并填充读数。按类别查询设备列表（`GET /api/v1/assets/devices?category=...`）时，每条记录返回 `observation_summary` 摘要。
 

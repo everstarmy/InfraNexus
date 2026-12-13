@@ -205,7 +205,11 @@ func (r *assetRepository[T]) Create(ctx context.Context, in *T) error {
 		}
 		f.Set(reflect.ValueOf(id))
 	}
-	return r.db.WithContext(ctx).Table(r.table).Create(in).Error
+	q := r.db.WithContext(ctx).Table(r.table)
+	if r.table == "part_model" {
+		q = q.Omit("brocade_model")
+	}
+	return q.Create(in).Error
 }
 func (r *assetRepository[T]) Save(ctx context.Context, in *T) error {
 	v := reflect.ValueOf(in).Elem()
@@ -216,6 +220,9 @@ func (r *assetRepository[T]) Save(ctx context.Context, in *T) error {
 	q := r.db.WithContext(ctx).Table(r.table).Where("id = ?", id).Select("*").Omit("id", "created_at")
 	if r.table == "core_attachment" || r.table == "ast_order_contract" {
 		q = q.Omit("id", "created_at", "content")
+	}
+	if r.table == "part_model" {
+		q = q.Omit("id", "created_at", "brocade_model")
 	}
 	result := q.Updates(in)
 	if result.Error != nil {

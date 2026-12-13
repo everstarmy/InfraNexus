@@ -1,3 +1,4 @@
+import type { BrocadeOverride } from "@/lib/brocade-models"
 import type { Warranty, DeviceContract } from "./procurement"
 import { api } from "./api"
 import {
@@ -43,11 +44,7 @@ export interface EquipmentMonitoring {
   }[]
 }
 export type EquipmentAlertStatus =
-  | "open"
-  | "acknowledged"
-  | "in_progress"
-  | "resolved"
-  | "suppressed"
+  "open" | "acknowledged" | "in_progress" | "resolved" | "suppressed"
 
 export interface EquipmentAlertHistoryEntry {
   status: EquipmentAlertStatus
@@ -102,6 +99,21 @@ export interface ObservationSummary {
   logical_object_count: number
 }
 
+export interface LogicalObject {
+  fid?: number
+  attributes?: Record<string, string>
+  kind: string
+  name: string
+  context: string
+  members: string[]
+}
+export interface SANLedger {
+  version: number
+  updated_at: string
+  updated_by: string
+  objects: LogicalObject[]
+}
+
 export interface EquipmentObservation {
   source: string
   observed_at: string
@@ -109,16 +121,12 @@ export interface EquipmentObservation {
   firmware?: string
   system_info?: Record<string, string>
   alerts?: EquipmentObservationAlert[]
-  logical_config?: {
-    attributes?: Record<string, string>
-    kind: string
-    name: string
-    context: string
-    members: string[]
-  }[]
+  logical_config?: LogicalObject[]
   metrics?: ObservedMetricReading[]
 }
 export interface AssetDeviceDTO {
+  san?: SANLedger
+  brocade_model?: BrocadeOverride
   observation?: EquipmentObservation
   observation_summary?: ObservationSummary
   alert_history?: EquipmentAlertHandling[]
@@ -420,6 +428,12 @@ export const assetsService = {
     >,
   getDevice: (id: string, signal?: AbortSignal) =>
     api.get(`/assets/devices/${id}`, { signal }) as Promise<Envelope<AssetDeviceDTO>>,
+  saveSAN: (id: string, expected_version: number, objects: LogicalObject[], key: string) =>
+    api.put(
+      `/assets/devices/${id}/san`,
+      { expected_version, objects },
+      { headers: idempotencyHeaders(key) },
+    ) as Promise<Envelope<SANLedger>>,
   handleDeviceAlert: (
     deviceId: string,
     body: {

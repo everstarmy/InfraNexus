@@ -15,6 +15,7 @@ import (
 )
 
 type catalogInput struct {
+	BrocadeModel   *string   `json:"brocade_model,omitempty"`
 	ManufacturerID uuid.UUID `json:"manufacturer_id"`
 	Name           string    `json:"name"`
 	PartNo         string    `json:"part_no"`
@@ -24,9 +25,29 @@ type catalogInput struct {
 	Description    string    `json:"description"`
 }
 type catalogNameInput struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
+	BrocadeModel *string `json:"brocade_model,omitempty"`
+	Name         string  `json:"name"`
+	Description  string  `json:"description"`
 }
+
+// Omission preserves an existing mapping for older clients. An empty string
+// restores automatic recognition without changing the manufacturer's model.
+func setBrocadeModel(m *domain.CatalogModel, value *string) error {
+	if value == nil {
+		return nil
+	}
+	if m.Category != "fc_switch" {
+		return assetErr("VALIDATION_FAILED", "只有光纤交换机可以指定 Brocade 型号")
+	}
+	switch model := strings.ToUpper(strings.TrimSpace(*value)); model {
+	case "", "GENERIC", "6505", "6510", "6520", "G610", "G620", "G630", "G720", "G730", "X7-4", "X7-8":
+		m.BrocadeModel = model
+		return nil
+	default:
+		return assetErr("VALIDATION_FAILED", "不支持的 Brocade 型号")
+	}
+}
+
 type revisionInput struct {
 	Name         *string `json:"name"`
 	Description  *string `json:"description"`
@@ -148,6 +169,9 @@ func (s *receivingService) model(ctx context.Context, r domain.ReceivingReposito
 		if e = assetText(key, 128, true); e != nil {
 			return nil, e
 		}
+		if e = setBrocadeModel(&m, in.BrocadeModel); e != nil {
+			return nil, e
+		}
 		m.NormalizedKey = strings.ToUpper(key)
 		return &m, models.Create(ctx, &m)
 	}
@@ -208,6 +232,9 @@ func (s *receivingService) model(ctx context.Context, r domain.ReceivingReposito
 			return nil, e
 		}
 		if e = assetText(in.Description, 1024, false); e != nil {
+			return nil, e
+		}
+		if e = setBrocadeModel(m, in.BrocadeModel); e != nil {
 			return nil, e
 		}
 		m.Name = strings.TrimSpace(in.Name)

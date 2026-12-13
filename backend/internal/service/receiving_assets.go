@@ -325,6 +325,9 @@ func (s *receivingService) asset(ctx context.Context, r domain.ReceivingReposito
 	if e != nil {
 		return nil, e
 	}
+	if op == "devices.san" {
+		return saveSAN(ctx, r, c)
+	}
 	if op == "devices.observe" {
 		return storeEquipmentObservation(ctx, r, c)
 	}
@@ -363,6 +366,13 @@ func (s *receivingService) asset(ctx context.Context, r domain.ReceivingReposito
 			return nil, err
 		}
 		enrichedObs, alertHistory := enrichObservation(observation, handlings)
+		var ledger *domain.SANLedger
+		if info[d.ID].Category == "fc_switch" {
+			ledger, err = r.DeviceLedger.SAN(ctx, d.ID)
+			if err != nil {
+				return nil, err
+			}
+		}
 		var loc *domain.AssetLocation
 		if d.CurrentCustodyLocationID != nil {
 			loc, e = assetLocationView(ctx, r, *d.CurrentCustodyLocationID)
@@ -370,6 +380,7 @@ func (s *receivingService) asset(ctx context.Context, r domain.ReceivingReposito
 		return struct {
 			domain.AssetDevice
 			domain.DeviceLedgerInfo
+			SAN          *domain.SANLedger               `json:"san,omitempty"`
 			Observation  *domain.EquipmentObservation    `json:"observation,omitempty"`
 			AlertHistory []domain.EquipmentAlertHandling `json:"alert_history,omitempty"`
 			Equipment    *equipmentInventory             `json:"equipment,omitempty"`
@@ -377,7 +388,7 @@ func (s *receivingService) asset(ctx context.Context, r domain.ReceivingReposito
 			Contracts    []domain.DeviceContract         `json:"contracts"`
 			Location     *domain.AssetLocation           `json:"location"`
 			BaselineID   uuid.UUID                       `json:"baseline_id"`
-		}{*d, info[d.ID], enrichedObs, alertHistory, equipmentConfiguration(info[d.ID]), monitoringWithObservation(info[d.ID].Category, enrichedObs), contracts, loc, base.ID}, e
+		}{*d, info[d.ID], ledger, enrichedObs, alertHistory, equipmentConfiguration(info[d.ID]), monitoringWithObservation(info[d.ID].Category, enrichedObs), contracts, loc, base.ID}, e
 	case "devices.history":
 		q, e := assetPage(c)
 		if e != nil {

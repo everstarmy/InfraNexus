@@ -1,3 +1,5 @@
+import { brocadeModel } from "@/lib/brocade-models"
+import { BrocadePanel } from "./brocade-panel"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Cable, Cpu, HardDrive, MemoryStick, Network, Package, PanelsTopLeft } from "lucide-react"
 import { Link } from "react-router-dom"
@@ -75,6 +77,10 @@ export function SlotMap({ device, target }: { device: Device; target: string }) 
         ) ?? [])
       : []
   const port = ports.length === 1 ? ports[0] : null
+  const model = fc ? brocadeModel(device.model_name ?? "", device.brocade_model) : undefined
+  if (model && query.isSuccess) {
+    return <BrocadePanel key={model} model={model} device={device} items={slots.items} target={target} />
+  }
   const title = fc ? "端口与光模块" : "装机槽位"
   const tokens = getSpecHighlightTokens(active?.model?.spec, active?.kind)
   return (

@@ -23,7 +23,7 @@ func (r *deviceLedgerRepository) Info(ctx context.Context, ids []uuid.UUID) (map
 	err := r.db.WithContext(ctx).Raw(`
  SELECT d.id device_id,manufacturer.name manufacturer_name,supplier.name supplier_name,
  coalesce(nullif(m.model_name,''),m.name) model_name,v.name configuration_name,
- m.category, `+devicePhysicalSpecSQL+` AS physical_spec,
+ m.category, m.brocade_model, `+devicePhysicalSpecSQL+` AS physical_spec,
  CASE WHEN installed.rack_id IS NULL THEN concat_ws(' / ',w.name,s.name,b.name)
       ELSE concat_ws(' / ',center.name,building.name,room.name,rack.name,
            CASE WHEN installed.height_u = 1 THEN 'U' || installed.start_unit
@@ -203,4 +203,28 @@ func (r *deviceLedgerRepository) ActorDisplayName(ctx context.Context, actorID u
 		return "", err
 	}
 	return rows[0].Name, nil
+}
+
+func (r *deviceLedgerRepository) SAN(ctx context.Context, id uuid.UUID) (*domain.SANLedger, error) {
+	var row struct {
+		Snapshot datatypes.JSONType[domain.SANLedger]
+	}
+	result := r.db.WithContext(ctx).Table("ast_san_ledger").Select("snapshot").Where("device_id = ?", id).Find(&row)
+	if result.Error != nil || result.RowsAffected == 0 {
+		return nil, result.Error
+	}
+	v := row.Snapshot.Data()
+	return &v, nil
+}
+
+func (r *deviceLedgerRepository) SaveSAN(ctx context.Context, id uuid.UUID, v domain.SANLedger) (bool, error) {
+	db := r.db.WithContext(ctx)
+	snapshot := datatypes.NewJSONType(v)
+	var result *gorm.DB
+	if v.Version == 1 {
+		result = db.Exec("INSERT INTO ast_san_ledger(device_id,version,snapshot) VALUES (?,1,?) ON CONFLICT(device_id) DO NOTHING", id, snapshot)
+	} else {
+		result = db.Exec("UPDATE ast_san_ledger SET version=?, snapshot=? WHERE device_id=? AND version=?", v.Version, snapshot, id, v.Version-1)
+	}
+	return result.RowsAffected == 1, result.Error
 }

@@ -72,6 +72,8 @@ type AssetSnapshot struct {
 }
 
 type CatalogModel struct {
+	// Shared with part_model. Only ast_device_model stores the optional panel override.
+	BrocadeModel   string                                  `gorm:"-:migration;size:16" json:"brocade_model,omitempty"`
 	PhysicalSpec   *datatypes.JSONType[DevicePhysicalSpec] `gorm:"type:jsonb" json:"physical_spec,omitempty"`
 	LastRevisionNo int                                     `gorm:"not null;default:0" json:"-"`
 	DeletedAt      gorm.DeletedAt                          `gorm:"index" json:"-"`
@@ -364,6 +366,7 @@ type HardwareGroup struct {
 	Spec       datatypes.JSONType[AssetSpec] `json:"spec"`
 }
 type DeviceLedgerInfo struct {
+	BrocadeModel      string                                  `json:"brocade_model,omitempty"`
 	DeviceID          uuid.UUID                               `json:"-"`
 	Category          string                                  `json:"category,omitempty"`
 	PhysicalSpec      *datatypes.JSONType[DevicePhysicalSpec] `json:"physical_spec,omitempty"`
@@ -458,7 +461,15 @@ type ObservationSummary struct {
 	LogicalObjectCount  int        `json:"logical_object_count"`
 }
 
+// SANLedger is maintained independently of time-series observations.
+type SANLedger struct {
+	Version   int64           `json:"version"`
+	UpdatedAt time.Time       `json:"updated_at"`
+	UpdatedBy uuid.UUID       `json:"updated_by"`
+	Objects   []LogicalObject `json:"objects"`
+}
 type LogicalObject struct {
+	FID        *int              `json:"fid,omitempty"`
 	Attributes map[string]string `json:"attributes,omitempty"`
 	Kind       string            `json:"kind"`
 	Name       string            `json:"name"`
@@ -476,6 +487,8 @@ type EquipmentObservation struct {
 	Metrics       *[]ObservedMetricReading `json:"metrics,omitempty"`
 }
 type DeviceLedgerRepository interface {
+	SAN(context.Context, uuid.UUID) (*SANLedger, error)
+	SaveSAN(context.Context, uuid.UUID, SANLedger) (bool, error)
 	Observation(context.Context, uuid.UUID) (*EquipmentObservation, error)
 	Observations(context.Context, []uuid.UUID) (map[uuid.UUID]EquipmentObservation, error)
 	StoreObservation(context.Context, uuid.UUID, EquipmentObservation) (bool, error)

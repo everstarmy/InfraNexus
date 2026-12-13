@@ -1,3 +1,4 @@
+import type { BrocadeOverride } from "@/lib/brocade-models"
 import { api } from "./api"
 import {
   idempotencyHeaders,
@@ -86,6 +87,7 @@ export interface DevicePhysicalSpec {
 }
 
 export interface CatalogModelDTO {
+  brocade_model?: BrocadeOverride
   physical_spec?: DevicePhysicalSpec | null
   id: string
   version: number
@@ -113,6 +115,7 @@ export interface ComponentModelCreateInput {
 }
 
 export interface DeviceModelCreateInput {
+  brocade_model?: BrocadeOverride
   manufacturer_id: string
   name: string
   model_name: string
@@ -121,6 +124,7 @@ export interface DeviceModelCreateInput {
 }
 
 export interface CatalogModelUpdateInput {
+  brocade_model?: BrocadeOverride
   name: string
   description: string
 }

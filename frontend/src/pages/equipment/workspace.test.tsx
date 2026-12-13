@@ -491,7 +491,7 @@ it("存储和光纤交换机展示可视化逻辑配置，服务器隐藏该分�
           {
             kind: "zone",
             name: "zone_db_01",
-            context: "Fabric_A / ZoneSet_Prod",
+            context: "Fabric_A",
             members: ["app01_hba0", "array01_p0"],
           },
         ],
@@ -517,7 +517,7 @@ it("存储和光纤交换机展示可视化逻辑配置，服务器隐藏该分�
         </MemoryRouter>,
       ),
     )
-    await wait(() => expect(host.textContent).toContain("光纤交换机端口状态矩阵"))
+    await wait(() => expect(host.textContent).toContain("Brocade 逻辑配置"))
     expect(host.textContent).toContain("FC1/0")
     expect(host.textContent).toContain("zone_db_01")
     expect(host.textContent).toContain("app01_hba0")

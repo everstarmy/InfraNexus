@@ -127,6 +127,7 @@ func ReceivingRoutes() []ReceivingRoute {
 		{Method: "GET", Path: "/assets/device-contracts", Operation: "asset.device-contracts.list", Permission: "assets:devices:link-contract"},
 		{Method: "POST", Path: "/assets/device-contracts/:id/link", Operation: "asset.device-contracts.link", Permission: "assets:devices:link-contract"},
 		{Method: "GET", Path: "/assets/devices/:id", Operation: "asset.devices.get", Permission: "assets:devices:read"},
+		{Method: "PUT", Path: "/assets/devices/:id/san", Operation: "asset.devices.san", Permission: "assets:devices:edit-san"},
 		{Method: "POST", Path: "/assets/devices/:id/observations", Operation: "asset.devices.observe", Permission: "assets:devices:observe"},
 		{Method: "POST", Path: "/assets/devices/:id/alerts/handle", Operation: "asset.devices.alerts.handle", Permission: "assets:devices:handle-alerts"},
 		{Method: "GET", Path: "/assets/devices/:id/history", Operation: "asset.devices.history", Permission: "assets:devices:history"},

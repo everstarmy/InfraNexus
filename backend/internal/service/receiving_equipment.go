@@ -437,13 +437,17 @@ func validateObservation(v domain.EquipmentObservation, category string) error {
 		}
 	}
 	if v.LogicalConfig != nil {
-		kinds := map[string][]string{"fc_switch": {"fabric", "vsan", "zone_set", "zone", "alias", "port"}, "storage": {"pool", "volume", "host", "host_group", "mapping"}}
-		if kinds[category] == nil {
+		if category == "fc_switch" {
+			if err := validateSAN(*v.LogicalConfig, false); err != nil {
+				return err
+			}
+		} else if category != "storage" {
 			return assetErr("VALIDATION_FAILED", "该设备不支持逻辑配置")
-		}
-		for _, obj := range *v.LogicalConfig {
-			if !slices.Contains(kinds[category], obj.Kind) || strings.TrimSpace(obj.Name) == "" {
-				return assetErr("VALIDATION_FAILED", "逻辑对象类型或名称无效")
+		} else {
+			for _, obj := range *v.LogicalConfig {
+				if !slices.Contains([]string{"pool", "volume", "host", "host_group", "mapping"}, obj.Kind) || strings.TrimSpace(obj.Name) == "" {
+					return assetErr("VALIDATION_FAILED", "逻辑对象类型或名称无效")
+				}
 			}
 		}
 	}

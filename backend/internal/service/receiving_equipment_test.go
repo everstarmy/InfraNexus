@@ -155,3 +155,32 @@ func TestAlertFingerprintEnrichmentAndTelemetry(t *testing.T) {
 		t.Fatal("expected validation failure for empty metric key")
 	}
 }
+
+func TestSANScopes(t *testing.T) {
+	active := domain.LogicalObject{Kind: "active_config", Name: "Prod", Context: "A", FID: new(1), Members: []string{"db"}}
+	zone := domain.LogicalObject{Kind: "effective_zone", Name: "db", Context: "A", FID: new(1), Members: []string{"10:00:00:00:00:01:02:03", "2,12"}}
+	other := active
+	other.FID = new(2)
+	otherZone := zone
+	otherZone.FID = new(2)
+	if err := validateSAN([]domain.LogicalObject{active, zone, other, otherZone}, true); err != nil {
+		t.Fatal(err)
+	}
+	duplicate := active
+	duplicate.Name = "Another"
+	for _, rows := range [][]domain.LogicalObject{
+		{active, zone, duplicate}, {zone},
+		{{Kind: "mapping", Name: "LUN", Context: "A", Members: []string{"1000000000000001", "5000000000000001"}}},
+		{{Kind: "defined_config", Name: "cfg", Context: "A", Members: []string{"missing"}}},
+		{{Kind: "zone", Name: "z", Context: "A", Members: []string{"missing"}}},
+		{active},
+		{{Kind: "unsupported", Name: "A", Context: "A"}},
+		{{Kind: "alias", Name: "A", Context: "A", Members: []string{"invalid"}}},
+		{{Kind: "port", Name: "0", Context: "A", FID: new(129)}},
+		{{Kind: "endpoint", Name: "1000000000000001", Context: "A", Attributes: map[string]string{"role": "target", "port": "3/1"}}},
+	} {
+		if validateSAN(rows, true) == nil {
+			t.Errorf("accepted invalid SAN records: %+v", rows)
+		}
+	}
+}

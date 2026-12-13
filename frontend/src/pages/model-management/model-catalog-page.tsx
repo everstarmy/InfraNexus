@@ -1,3 +1,4 @@
+import { brocadeModel, brocadeModels, panelSummary, type BrocadeOverride } from "@/lib/brocade-models"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
@@ -186,6 +187,7 @@ export function ModelCatalogPage({ mode }: { mode: CatalogMode }) {
         cell: ({ row }) => {
           const item = row.original
           const code = isComponent ? item.part_no : item.model_name
+          const panel = item.category === "fc_switch" ? brocadeModel(code ?? "", item.brocade_model) : undefined
           return (
             <div className="min-w-0">
               <button
@@ -195,7 +197,9 @@ export function ModelCatalogPage({ mode }: { mode: CatalogMode }) {
               >
                 {item.name}
               </button>
-              <div className="text-[11px] font-mono text-muted-foreground">{code || "—"}</div>
+              <div className="text-[11px] font-mono text-muted-foreground">{code || "—"}
+                {panel && panel !== code && <span className="text-primary"> → Brocade {panel}</span>}
+              </div>
             </div>
           )
         },
@@ -471,6 +475,9 @@ export function ModelCatalogPage({ mode }: { mode: CatalogMode }) {
         typeOptions={typeOptions}
         onSuccess={(created) => {
           queryClient.invalidateQueries({ queryKey: allKey })
+          if (created?.category === "fc_switch") {
+            queryClient.invalidateQueries({ queryKey: queryKeys.assetDevicesAll })
+          }
           if (created && formTarget === "new") {
             navigate(`${baseRoute}/${created.id}`)
           }
@@ -516,10 +523,14 @@ function ModelFormDialog({
   const [code, setCode] = useState("")
   const [kindOrCategory, setKindOrCategory] = useState("")
   const [description, setDescription] = useState("")
+  const [panelOverride, setPanelOverride] = useState<BrocadeOverride>("")
+  const isFC = !isComponent && kindOrCategory === "fc_switch"
+  const panel = isFC ? brocadeModel(code, panelOverride) : undefined
   const [idemKey, setIdemKey] = useState(() => createIdempotencyKey("model"))
 
   useEffect(() => {
     if (!target) return
+    setPanelOverride(editing?.brocade_model ?? "")
     if (isNew) {
       setManufacturerId("")
       setName("")
@@ -557,6 +568,7 @@ function ModelFormDialog({
             name: name.trim(),
             model_name: code.trim(),
             category: kindOrCategory,
+            ...(isFC && panelOverride ? { brocade_model: panelOverride } : {}),
             description: description.trim(),
           },
           idemKey,
@@ -565,6 +577,7 @@ function ModelFormDialog({
       if (!editing) throw new Error("missing target")
       const svc = isComponent ? componentModelsService : deviceModelsService
       return svc.update(editing.id, editing.version, {
+        ...(isFC && panelOverride !== (editing.brocade_model ?? "") ? { brocade_model: panelOverride } : {}),
         name: name.trim(),
         description: description.trim(),
       })
@@ -587,7 +600,7 @@ function ModelFormDialog({
 
   return (
     <Dialog open={Boolean(target)} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>
             {isNew ? `新建${isComponent ? "组件" : "设备"}型号` : `编辑${isComponent ? "组件" : "设备"}型号`}
@@ -597,7 +610,9 @@ function ModelFormDialog({
               ? isComponent
                 ? "创建后请进入详情页录入当前配置参数并发布生效。"
                 : "创建后请进入详情页维护形态规格、兼容清单及各出厂配置。"
-              : "已创建型号仅支持修改展示名称与说明；制造商、料号/型号及类别不可更改。"}
+              : isFC
+                ? "面板设置适用于该型号的全部交换机，不改变原厂型号代码和验收记录。"
+                : "已创建型号仅支持修改展示名称与说明；制造商、料号/型号及类别不可更改。"}
           </DialogDescription>
         </DialogHeader>
 
@@ -672,10 +687,41 @@ function ModelFormDialog({
                 id="model-code"
                 value={code}
                 disabled={!isNew || mutation.isPending}
-                placeholder={isComponent ? "如 M321R8GA0BB0-CQK" : "如 PowerEdge R760"}
+                placeholder={isComponent ? "如 M321R8GA0BB0-CQK" : isFC ? "如 SNS3664" : "如 PowerEdge R760"}
                 onChange={(e) => setCode(e.target.value)}
               />
             </div>
+
+            {isFC && (
+              <div className="col-span-12 space-y-2 rounded-lg border bg-muted/25 p-3">
+                <Label htmlFor="brocade-model" className="text-xs">Brocade 对应型号</Label>
+                <NativeSelect
+                  id="brocade-model"
+                  className="w-full bg-background"
+                  value={panelOverride}
+                  disabled={mutation.isPending}
+                  onChange={(e) => setPanelOverride(e.target.value as BrocadeOverride)}
+                >
+                  <NativeSelectOption value="">按型号代码自动匹配</NativeSelectOption>
+                  {brocadeModels.map((model) => (
+                    <NativeSelectOption key={model} value={model}>
+                      {model} · {panelSummary(model)}
+                    </NativeSelectOption>
+                  ))}
+                  <NativeSelectOption value="GENERIC">使用通用槽位视图</NativeSelectOption>
+                </NativeSelect>
+                <div aria-live="polite" className="text-xs leading-5 text-muted-foreground">
+                  {panel ? (
+                    <>
+                      <strong className="text-primary">Brocade {panel}</strong>
+                      <span className="ml-2">{panelSummary(panel)}</span>
+                    </>
+                  ) : panelOverride === "GENERIC" ? "按已登记的组件槽位展示。" :
+                    !code.trim() ? "输入原厂型号代码即可预览端口布局。" :
+                    "未匹配到唯一型号。可手动指定，或保留通用槽位视图。"}
+                </div>
+              </div>
+            )}
 
             <div className="col-span-12 space-y-1.5">
               <Label htmlFor="model-desc" className="text-xs">

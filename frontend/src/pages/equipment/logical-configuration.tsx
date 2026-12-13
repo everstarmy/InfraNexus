@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react"
 import {
   ArrowRight,
-  Cable,
   Database,
   HardDrive,
   Layers,
@@ -9,11 +8,11 @@ import {
   Radio,
   Search,
   Server,
-  Shield,
 } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { formatDateTime } from "@/lib/format"
 import type { EquipmentObservation } from "@/services/assets"
+import { SANConfiguration } from "./san-configuration"
 import { LogicalDistributionChart } from "./equipment-charts"
 import type { Device } from "./equipment-data"
 
@@ -27,22 +26,7 @@ const STORAGE_KINDS: { kind: string; label: string; icon: typeof Database }[] = 
   { kind: "mapping", label: "主机映射", icon: ArrowRight },
 ]
 
-const FC_KINDS: { kind: string; label: string; icon: typeof Network }[] = [
-  { kind: "fabric", label: "Fabric", icon: Network },
-  { kind: "vsan", label: "VSAN", icon: Layers },
-  { kind: "zone_set", label: "Zone Set", icon: Shield },
-  { kind: "zone", label: "Zone", icon: Network },
-  { kind: "alias", label: "别名", icon: Server },
-  { kind: "port", label: "交换机端口", icon: Cable },
-]
-
 const KIND_LABELS: Record<string, string> = {
-  port: "交换机端口",
-  fabric: "Fabric",
-  vsan: "VSAN",
-  zone_set: "Zone Set",
-  zone: "Zone",
-  alias: "别名",
   pool: "存储池",
   volume: "卷 / LUN",
   host: "主机",
@@ -62,9 +46,7 @@ function LogicalObjectCard({ row }: { row: LogicalObj }) {
             </span>
             <h3 className="font-semibold text-foreground wrap-anywhere">{row.name}</h3>
           </div>
-          <p className="mt-1 text-xs text-muted-foreground">
-            所属范围：{row.context || "未上报"}
-          </p>
+          <p className="mt-1 text-xs text-muted-foreground">所属范围：{row.context || "未上报"}</p>
         </div>
       </div>
 
@@ -103,9 +85,7 @@ function LogicalObjectCard({ row }: { row: LogicalObj }) {
 function StorageArchitectureFlow({ rows }: { rows: LogicalObj[] }) {
   const pools = rows.filter((r) => r.kind === "pool")
   const volumes = rows.filter((r) => r.kind === "volume")
-  const endpoints = rows.filter((r) =>
-    ["host", "host_group", "mapping"].includes(r.kind),
-  )
+  const endpoints = rows.filter((r) => ["host", "host_group", "mapping"].includes(r.kind))
   if (!pools.length && !volumes.length && !endpoints.length) return null
 
   const columns: [string, LogicalObj[]][] = [
@@ -137,7 +117,9 @@ function StorageArchitectureFlow({ rows }: { rows: LogicalObj[] }) {
                   <li key={i} className="rounded-md border bg-background px-2.5 py-2 text-xs">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-medium wrap-anywhere">{item.name}</span>
-                      {idx < 2 && <ArrowRight size={12} className="shrink-0 text-muted-foreground" />}
+                      {idx < 2 && (
+                        <ArrowRight size={12} className="shrink-0 text-muted-foreground" />
+                      )}
                     </div>
                     {item.context && (
                       <p className="mt-0.5 text-[11px] text-muted-foreground">{item.context}</p>
@@ -160,63 +142,17 @@ function StorageArchitectureFlow({ rows }: { rows: LogicalObj[] }) {
   )
 }
 
-function FCPortMatrix({ ports }: { ports: LogicalObj[] }) {
-  if (!ports.length) return null
-  return (
-    <div className="rounded-xl border bg-muted/20 p-4 space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
-          <Cable size={14} className="text-primary" />
-          光纤交换机端口状态矩阵（{ports.length} 口）
-        </h3>
-        <span className="text-[11px] text-muted-foreground">绿色=在线 · 琥珀/红=降级或离线</span>
-      </div>
-      <div className="grid grid-cols-12 gap-2.5">
-        {ports.map((port, idx) => {
-          const attrText = JSON.stringify(port.attributes ?? {})
-          const isFault = /down|offline|fault|error|degraded/i.test(attrText)
-          return (
-            <div
-              key={idx}
-              className={
-                "col-span-6 rounded-lg border bg-card p-2.5 text-xs sm:col-span-4 lg:col-span-3 " +
-                (isFault ? "border-amber-500/40" : "border-emerald-500/30")
-              }
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono font-semibold">{port.name}</span>
-                <span
-                  aria-hidden="true"
-                  className={"size-2 rounded-full " + (isFault ? "bg-amber-500" : "bg-emerald-500")}
-                />
-              </div>
-              {port.context && (
-                <p className="mt-0.5 text-[11px] text-muted-foreground">{port.context}</p>
-              )}
-              {Object.entries(port.attributes ?? {}).length > 0 && (
-                <div className="mt-1.5 space-y-0.5 border-t pt-1 text-[11px] text-muted-foreground">
-                  {Object.entries(port.attributes ?? {})
-                    .slice(0, 3)
-                    .map(([k, v]) => (
-                      <div key={k} className="flex justify-between gap-1">
-                        <span>{k}</span>
-                        <span className="font-mono text-foreground">{v}</span>
-                      </div>
-                    ))}
-                </div>
-              )}
-            </div>
-          )
-        })}
-      </div>
-    </div>
+export function LogicalConfiguration({ device }: { device: Device }) {
+  return device.category === "fc_switch" ? (
+    <SANConfiguration device={device} />
+  ) : (
+    <StorageConfiguration device={device} />
   )
 }
 
-export function LogicalConfiguration({ device }: { device: Device }) {
+function StorageConfiguration({ device }: { device: Device }) {
   const rows = device.observation?.logical_config
-  const fc = device.category === "fc_switch"
-  const schema = fc ? FC_KINDS : STORAGE_KINDS
+  const schema = STORAGE_KINDS
   const [selectedKind, setSelectedKind] = useState<string>("all")
   const [search, setSearch] = useState("")
 
@@ -234,14 +170,13 @@ export function LogicalConfiguration({ device }: { device: Device }) {
     return list.filter((r) => {
       if (selectedKind !== "all" && r.kind !== selectedKind) return false
       if (q) {
-        const hay = `${r.name} ${r.context} ${r.members.join(" ")} ${JSON.stringify(r.attributes ?? {})}`.toLowerCase()
+        const hay =
+          `${r.name} ${r.context} ${r.members.join(" ")} ${JSON.stringify(r.attributes ?? {})}`.toLowerCase()
         if (!hay.includes(q)) return false
       }
       return true
     })
   }, [rows, selectedKind, search])
-
-  const ports = useMemo(() => (rows ?? []).filter((r) => r.kind === "port"), [rows])
 
   return (
     <section className="w-full min-w-0 space-y-4 rounded-xl border bg-card p-5">
@@ -249,12 +184,10 @@ export function LogicalConfiguration({ device }: { device: Device }) {
         <div>
           <h2 className="flex items-center gap-2 text-base font-semibold">
             <Network size={17} className="text-primary" />
-            {fc ? "光纤网络逻辑配置" : "存储阵列逻辑配置"}
+            存储阵列逻辑配置
           </h2>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            {fc
-              ? "Fabric、VSAN、Zone Set、Zone、别名与交换机端口状态"
-              : "存储池、卷 / LUN、主机组与主机映射关系"}
+            存储池、卷 / LUN、主机组与主机映射关系
           </p>
         </div>
         {rows && device.observation && (
@@ -268,7 +201,7 @@ export function LogicalConfiguration({ device }: { device: Device }) {
       {/* Category Summary KPI Cards */}
       <div className="grid grid-cols-12 gap-2.5">
         {schema.map(({ kind, label, icon: Icon }) => {
-          const count = rows ? counts.get(kind) ?? 0 : "—"
+          const count = rows ? (counts.get(kind) ?? 0) : "—"
           const active = selectedKind === kind
           return (
             <button
@@ -278,8 +211,10 @@ export function LogicalConfiguration({ device }: { device: Device }) {
               onClick={() => setSelectedKind((prev) => (prev === kind ? "all" : kind))}
               className={
                 "col-span-6 rounded-xl border p-3 text-left transition sm:col-span-4 " +
-                (fc ? "lg:col-span-2 " : "lg:col-span-2 ") +
-                (active ? "border-primary bg-primary/5 ring-1 ring-primary/30" : "bg-background hover:bg-muted/40")
+                "lg:col-span-2 " +
+                (active
+                  ? "border-primary bg-primary/5 ring-1 ring-primary/30"
+                  : "bg-background hover:bg-muted/40")
               }
             >
               <div className="flex items-center justify-between text-xs text-muted-foreground">
@@ -297,7 +232,7 @@ export function LogicalConfiguration({ device }: { device: Device }) {
       {rows?.length ? (
         <>
           <LogicalDistributionChart rows={rows} labels={KIND_LABELS} />
-          {fc ? <FCPortMatrix ports={ports} /> : <StorageArchitectureFlow rows={rows} />}
+          <StorageArchitectureFlow rows={rows} />
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <div className="relative min-w-52 flex-1 sm:max-w-80">
@@ -340,7 +275,7 @@ export function LogicalConfiguration({ device }: { device: Device }) {
               {rows ? "本次采集未发现逻辑对象" : "尚未采集逻辑配置"}
             </p>
             <span className="rounded bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-              计划来源：{device.monitoring?.planned_source || (fc ? "SNMP / 只读接口" : "阵列只读接口")}
+              计划来源：{device.monitoring?.planned_source || "阵列只读接口"}
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">

@@ -92,6 +92,17 @@ var migrations = []migration{
           ALTER TABLE ast_receipt_component ADD COLUMN IF NOT EXISTS slot_key varchar(64);
           CREATE UNIQUE INDEX ux_receipt_component_slot ON ast_receipt_component (receipt_item_id, lower(slot_key)) WHERE slot_key IS NOT NULL;`).Error
 	}},
+	{version: "20261213_v38_brocade_panel", apply: func(tx *gorm.DB) error {
+		return tx.Exec(`ALTER TABLE ast_device_model ADD COLUMN brocade_model varchar(16) NOT NULL DEFAULT ''
+		    CHECK (brocade_model = '' OR category = 'fc_switch')`).Error
+	}},
+	{version: "20261213_v39_san_ledger", apply: func(tx *gorm.DB) error {
+		return tx.Exec(`CREATE TABLE ast_san_ledger (
+            device_id uuid PRIMARY KEY REFERENCES ast_device(id),
+            version bigint NOT NULL CHECK (version > 0),
+            snapshot jsonb NOT NULL
+        )`).Error
+	}},
 }
 
 var legacyIndexes = []legacyIndex{

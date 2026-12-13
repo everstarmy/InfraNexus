@@ -3728,6 +3728,9 @@
       "ReceivingCatalogModel": {
         "type": "object",
         "properties": {
+          "brocade_model": {
+            "type": "string"
+          },
           "physical_spec": {
             "allOf": [
               {
@@ -5516,6 +5519,9 @@
       "ReceivingcatalogView": {
         "type": "object",
         "properties": {
+          "brocade_model": {
+            "type": "string"
+          },
           "physical_spec": {
             "allOf": [
               {
@@ -6464,6 +6470,9 @@
       "ReceivingDeviceLedgerInfo": {
         "type": "object",
         "properties": {
+          "brocade_model": {
+            "type": "string"
+          },
           "category": {
             "type": "string"
           },
@@ -6641,6 +6650,9 @@
           "configuration_version": {
             "type": "integer",
             "format": "int64"
+          },
+          "brocade_model": {
+            "type": "string"
           },
           "category": {
             "type": "string"
@@ -9809,6 +9821,10 @@
       "ReceivingLogicalObject": {
         "type": "object",
         "properties": {
+          "fid": {
+            "type": "integer",
+            "nullable": true
+          },
           "attributes": {
             "type": "object",
             "additionalProperties": {
@@ -10129,6 +10145,55 @@
         "required": [
           "expected_version",
           "item_ids"
+        ]
+      },
+      "ReceivingSANLedger": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "objects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivingLogicalObject"
+            }
+          }
+        },
+        "required": [
+          "version",
+          "updated_at",
+          "updated_by",
+          "objects"
+        ]
+      },
+      "ReceivingsanInput": {
+        "type": "object",
+        "properties": {
+          "expected_version": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "objects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivingLogicalObject"
+            }
+          }
+        },
+        "required": [
+          "expected_version",
+          "objects"
         ]
       }
     },
@@ -28882,6 +28947,10 @@
                   },
                   "description": {
                     "type": "string"
+                  },
+                  "brocade_model": {
+                    "type": "string",
+                    "nullable": true
                   }
                 },
                 "required": [
@@ -29083,6 +29152,10 @@
                       },
                       "description": {
                         "type": "string"
+                      },
+                      "brocade_model": {
+                        "type": "string",
+                        "nullable": true
                       }
                     },
                     "required": [
@@ -34721,6 +34794,9 @@
                         {
                           "type": "object",
                           "properties": {
+                            "san": {
+                              "$ref": "#/components/schemas/ReceivingSANLedger"
+                            },
                             "observation": {
                               "$ref": "#/components/schemas/ReceivingEquipmentObservation"
                             },
@@ -46888,6 +46964,106 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ReceivingequipmentAlertHandleInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets/devices/{id}/san": {
+      "put": {
+        "tags": [
+          "到货验收与实物资产"
+        ],
+        "summary": "asset.devices.san",
+        "operationId": "asset_devices_san",
+        "x-required-api-permission": "api:PUT:/api/v1/assets/devices/:id/san",
+        "x-button-permission": "assets:devices:edit-san",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 200000
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ReceivingSANLedger"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceivingsanInput"
               }
             }
           }
