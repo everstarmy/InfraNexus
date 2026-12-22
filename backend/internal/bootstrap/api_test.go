@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"sync"
 	"testing"
 
@@ -36,6 +37,7 @@ func setupTestAppWithAdmin(t *testing.T, initializeAdmin bool) (*AppContainer, *
 func setupTestAppWithMigrationFixture(t *testing.T, initializeAdmin bool, beforeMigrate func(*gorm.DB)) (*AppContainer, *fiber.App, func()) {
 	t.Helper()
 	cfg := &config.Config{
+		Collection: config.CollectionConfig{Timescale: os.Getenv("INFRANEXUS_TEST_METRIC_API") == "1"},
 		App: config.AppConfig{
 			Name:  "InfraNexus-Test",
 			Env:   "test",

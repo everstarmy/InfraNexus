@@ -304,21 +304,34 @@ export function NotificationsProvider({
       return true;
     };
 
-    // 1. Hydrate persistent notifications for all authenticated users.
-    void notificationsService
-      .list({ page: 1, page_size: 30 }, abortCtrl.signal)
-      .then((res) => {
-        if (!isCurrentIdentity() || disposed) return;
-        const hydrated = (res.data?.items ?? []).map(dtoToAppNotification);
+    // Subscribe before reading so a write between the snapshot and the
+    // handshake cannot get lost. The inbox stream has no replay cursor.
+    let snapshotVersion = 0;
+    const syncInbox = async () => {
+      const version = ++snapshotVersion;
+      try {
+        const res = await notificationsService.list(
+          { page: 1, page_size: 50 },
+          abortCtrl.signal,
+        );
+        if (!isCurrentIdentity() || disposed || version !== snapshotVersion) return;
+        const snapshot = (res.data?.items ?? []).map(dtoToAppNotification);
         setItems((prev) => {
-          const transient = prev.filter((item) => item.source !== "persistent");
-          const seen = new Set(hydrated.map((h) => h.id));
-          return [...hydrated, ...transient.filter((t) => !seen.has(t.id))].slice(0, 50);
+          const merged = new Map(prev.map((item) => [item.id, item]));
+          for (const item of snapshot) {
+            const current = merged.get(item.id);
+            if (current?.read) item.read = true;
+            if (current?.actionState === "resolved") item.actionState = "resolved";
+            merged.set(item.id, item);
+          }
+          return [...merged.values()].sort((a, b) => b.time - a.time).slice(0, 50);
         });
-      })
-      .catch(() => {
-        // Initial load failures fall back silently to live stream updates.
-      });
+      } catch {
+        // Keep the last known inbox and live events if the snapshot fails.
+      }
+    };
+    // A blocked SSE connection must not prevent reading persisted messages.
+    const inboxFallback = setTimeout(() => void syncInbox(), 2000);
 
     // 2. Connect universal persistent notifications stream.
     const connectNotifStream = () => {
@@ -333,9 +346,11 @@ export function NotificationsProvider({
       notifSource = ns;
       ns.addEventListener("connected", () => {
         if (!isCurrentIdentity() || notifSource !== ns) return;
+        clearTimeout(inboxFallback);
+        void syncInbox();
         if (!canStreamLDAP) setStatus("online");
       });
-      ns.addEventListener("notification.created", (event) => {
+      ns.addEventListener("notification", (event) => {
         if (!isCurrentIdentity() || notifSource !== ns) return;
         try {
           const ev = JSON.parse(
@@ -376,7 +391,11 @@ export function NotificationsProvider({
         }
       });
       ns.addEventListener("auth.expired", () => {
+        if (!isCurrentIdentity() || notifSource !== ns) return;
         ns.close();
+        notifSource = null;
+        clearTimeout(inboxFallback);
+        snapshotVersion++;
         if (!canStreamLDAP) setStatus("offline");
       });
       ns.onerror = () => {
@@ -612,6 +631,7 @@ export function NotificationsProvider({
     }
     return () => {
       disposed = true;
+      clearTimeout(inboxFallback);
       abortCtrl.abort();
       if (retryTimer) clearTimeout(retryTimer);
       if (stableTimer) clearTimeout(stableTimer);

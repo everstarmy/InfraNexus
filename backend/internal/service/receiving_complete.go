@@ -320,6 +320,9 @@ func (s *receivingService) completeReceipt(ctx context.Context, r domain.Receivi
 				return nil, e
 			}
 		}
+		if e = generateReceiptPorts(ctx, r, device, c.ActorID, now); e != nil {
+			return nil, e
+		}
 	}
 	if c.Operation == "receipt.complete" {
 		if e = completeQuickReviews(ctx, r, rec.ID, items); e != nil {

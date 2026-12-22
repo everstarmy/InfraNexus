@@ -115,6 +115,7 @@ export interface SANLedger {
 }
 
 export interface EquipmentObservation {
+  sample_times?: Partial<Record<"configuration" | "health" | "performance", string>>
   source: string
   observed_at: string
   health: "healthy" | "degraded" | "critical" | "offline" | "unknown"
@@ -125,6 +126,8 @@ export interface EquipmentObservation {
   metrics?: ObservedMetricReading[]
 }
 export interface AssetDeviceDTO {
+ automatic_attempts?: { capability: import("./collection").Capability; started_at:string; state:"succeeded"|"failed"|"expired"; reason?:string; priority?:number }[]
+ panel_samples?: {task_id:string; capability:"configuration"|"performance"|"probe"; state:"succeeded"|"failed"; at:string; priority?:number}[]
   san?: SANLedger
   brocade_model?: BrocadeOverride
   observation?: EquipmentObservation

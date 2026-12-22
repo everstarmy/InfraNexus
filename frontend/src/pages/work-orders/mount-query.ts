@@ -81,6 +81,7 @@ export function useMountCommand() {
     onSuccess: async () => {
       pending.current = null
       void client.invalidateQueries({ queryKey: queryKeys.assetDevicesAll })
+      void client.invalidateQueries({ queryKey: ["port-ledger"] })
       void client.invalidateQueries({ queryKey: ["asset-device-filter-options"] })
       void client.invalidateQueries({ queryKey: queryKeys.assetComponentsAll })
       void client.invalidateQueries({ queryKey: ["location-nodes", "units"] })

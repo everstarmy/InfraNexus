@@ -14,6 +14,7 @@ async function installMocks(page: Page) {
   let activeUsername = "stream-admin";
   await page.addInitScript(() => {
     const instances: Array<{ url: string; source: MockEventSource }> = [];
+    const inbox: typeof instances = [];
     class MockEventSource extends EventTarget {
       static readonly CONNECTING = 0;
       static readonly OPEN = 1;
@@ -26,7 +27,10 @@ async function installMocks(page: Page) {
       onerror: ((event: Event) => void) | null = null;
       constructor(readonly url: string) {
         super();
-        instances.push({ url, source: this });
+        const endpoint = new URL(url, window.location.href).pathname;
+        if (endpoint.endsWith("/notifications/stream")) inbox.push({ url, source: this });
+        else if (endpoint.endsWith("/sse/notifications")) instances.push({ url, source: this });
+        else throw new Error("Unexpected notification stream");
         queueMicrotask(() => {
           this.onopen?.(new Event("open"));
           this.dispatchEvent(
@@ -45,6 +49,7 @@ async function installMocks(page: Page) {
     }
     const target = window as typeof window & {
       __mockEventSources: typeof instances;
+      __inboxSources: typeof inbox;
       __failEventSource: (index: number) => void;
       __emitEventSource: (
         index: number,
@@ -58,6 +63,7 @@ async function installMocks(page: Page) {
       };
     };
     target.__mockEventSources = instances;
+    target.__inboxSources = inbox;
     target.__failEventSource = (index) =>
       instances[index]?.source.onerror?.(new Event("error"));
     target.__emitEventSource = (index, name, data, lastEventId) => {
@@ -97,6 +103,7 @@ async function installMocks(page: Page) {
         contentType: "application/json",
         body: JSON.stringify(envelope(data)),
       });
+    if (path === "/notifications") return json({ items: [], total: 0, unread_count: 0, page: 1, page_size: 30 });
     if (path === "/auth/me") {
       const replacement = activeUsername === "replacement-admin";
       return json({
@@ -185,7 +192,7 @@ test("SSE reconnect backs off, resumes from its event ID, and stops after auth e
   const mocks = await installMocks(page);
   await page.clock.install();
   await page.goto("/users");
-  await expect(page.getByRole("heading", { name: "用户管理" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "全部人员" })).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => (window as any).__mockEventSources.length))
     .toBe(1);
@@ -314,7 +321,7 @@ test("switching accounts closes the old stream and ignores its late events", asy
 }) => {
   await installMocks(page);
   await page.goto("/users");
-  await expect(page.getByRole("heading", { name: "用户管理" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "全部人员" })).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => (window as any).__mockEventSources.length))
     .toBe(1);
@@ -325,7 +332,7 @@ test("switching accounts closes the old stream and ignores its late events", asy
   await page.getByLabel("用户名").fill("replacement-admin");
   await page.getByLabel("登录密码").fill("test-password");
   await page.getByRole("button", { name: "登录控制台" }).click();
-  await expect(page.getByRole("heading", { name: "用户管理" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "全部人员" })).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => (window as any).__mockEventSources.length))
     .toBe(2);
@@ -337,6 +344,19 @@ test("switching accounts closes the old stream and ignores its late events", asy
     )
     .toBe(2);
 
+  await expect.poll(() => page.evaluate(() =>
+    (window as any).__inboxSources.map(({source}: {source: EventSource}) => source.readyState)
+  )).toEqual([2, 1]);
+  await page.evaluate(() => {
+    (window as any).__inboxSources[0].source.dispatchEvent(
+      new MessageEvent("notification", { data: JSON.stringify({
+        event: "notification", notification: {
+          id: "old-account", title: "旧账号告警", body: "隔离验证", category: "incident",
+          created_at: new Date().toISOString(), payload: {},
+        }
+      }) })
+    );
+  });
   await page.evaluate(() =>
     (window as any).__emitEventSource(
       0,
@@ -347,6 +367,7 @@ test("switching accounts closes the old stream and ignores its late events", asy
   );
   await page.getByRole("button", { name: /通知中心/ }).click();
   await expect(page.getByText("目录同步完成")).toHaveCount(0);
+  await expect(page.getByText("旧账号告警")).toHaveCount(0);
   await page.evaluate(() =>
     (window as any).__emitEventSource(
       1,
@@ -466,4 +487,33 @@ test("finished events deduplicate effects and retention snapshots reject late ol
     () => (window as any).__mockEventSources[1].url,
   );
   expect(new URL(url).searchParams.get("lastEventId")).toBe("1782400000000-10");
+});
+
+test("平台告警在站内信断线后补回，重连时不重复通知", async ({ page }) => {
+  await installMocks(page);
+  const alert = {
+    id: "incident-notification", category: "incident", event_type: "incident.opened",
+    title: "监控平台告警", body: "中心 · 时序压缩失败", created_at: new Date().toISOString(),
+    read_at: null, action_required: false, action_state: "", payload: {},
+  };
+  let reads = 0;
+  await page.route("**/api/v1/notifications?**", (route) => {
+    const items = ++reads === 1 ? [] : [alert];
+    return route.fulfill({ json: envelope({
+      items, total: items.length, unread_count: items.length, page: 1, page_size: 50,
+    }) });
+  });
+  await page.goto("/users");
+  await expect.poll(() => reads).toBe(1);
+  for (const expected of [2, 3]) {
+    await page.evaluate(() => {
+      const stream = (window as any).__inboxSources[0].source;
+      stream.onerror(new Event("error"));
+      stream.dispatchEvent(new MessageEvent("connected"));
+    });
+    await expect.poll(() => reads).toBe(expected);
+    await expect(page.getByRole("button", { name: /通知中心，1 条未读/ })).toBeVisible();
+  }
+  await page.getByRole("button", { name: /通知中心，1 条未读/ }).click();
+  await expect(page.getByText("中心 · 时序压缩失败", { exact: true })).toHaveCount(1);
 });

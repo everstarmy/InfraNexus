@@ -277,6 +277,7 @@ export function summarizeTargetChange({
   const dev = target.deviceId ? deviceContext?.[target.deviceId] : undefined
   const currentLoc = formatDeviceCurrentLocation(dev)
 
+  if(task.task_type==="cabling.change")return {beforeText:target.subtitle||"",afterText:target.title,actionHeadline:target.title,quickPresets:[]}
   if (task.task_type === "generic.manual") {
     const p = task.payload as unknown as ManualTaskPayload
     const item = p.items?.find((it) => it.item_key === target.subjectKey)
@@ -445,6 +446,7 @@ export function TaskTargetDetails({
 }) {
   const dev = target.deviceId ? deviceContext?.[target.deviceId] : undefined
 
+  if(task.task_type==="cabling.change")return <div className="flex flex-wrap items-center gap-2">{leading}<strong>{target.title}</strong><span className="break-all text-xs">{target.subtitle}</span>{trailing}</div>
   if (task.task_type === "generic.manual") {
     const p = task.payload as unknown as ManualTaskPayload
     const item = p.items?.find((it) => it.item_key === target.subjectKey)

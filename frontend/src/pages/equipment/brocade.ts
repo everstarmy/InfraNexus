@@ -29,6 +29,41 @@ function cage(media: Media, index: number, offset = 0) {
 }
 export type Cage = ReturnType<typeof cage>
 
+export function physicalState(attrs?: Record<string, string>) {
+  const value =
+    attrs?.["physical-states"] ??
+    attrs?.["physical-state"] ??
+    attrs?.state ??
+    attrs?.State ??
+    attrs?.["状态"]
+  return value?.trim().toLowerCase().replace(/[- ]+/g, "_") || undefined
+}
+
+// A cage shares one module, but each logical port has its own link state.
+export function linkStatuses(cell: Cage): ReturnType<typeof linkStatus>[] {
+  return cell.ports.map((port) => linkStatus(cell, port))
+}
+
+function linkStatus(cell: Cage, port: number) {
+  const states = new Set<string>()
+  const wwpns = new Set<string>()
+  if ((cell.indexes.get(port)?.size ?? 0) > 1) return "conflict"
+  for (const record of cell.observations) {
+    if (record.port !== port) continue
+    const wwpn = record.observation.attributes?.wwpn?.toLowerCase()
+    if (wwpn) wwpns.add(wwpn)
+    if (wwpns.size > 1) return "conflict"
+    const state = physicalState(record.observation.attributes)
+    if (!state) continue
+    states.add(state)
+    if (states.size > 1) return "conflict"
+  }
+  const [state] = states
+  if (state === "online" || state === "offline" || state === "no_module") return state
+  if (["no_light", "disabled", "faulty"].includes(state)) return "inactive"
+  return "unknown"
+}
+
 // Groups of eight SFP+ ports have four connectors per row. Gen 6 and Gen 7
 // share this grid, but different breakout connectors occupy the right side.
 export function fixedRows(model: FixedModel) {
@@ -232,13 +267,41 @@ export function buildPanel(
       mapped.add(item)
     }
   }
+  function findDefaultIndex(index: number) {
+    const hits = new Map<string, Location>()
+    for (const record of records) {
+      if (record.observation.attributes?.["default-index"] !== String(index)) continue
+      const result = locate(record.address)
+      if (!result || result.physical) return "conflict"
+      hits.set(result.slot + "/" + result.port, result)
+    }
+    if (hits.size > 1) return "conflict"
+    const hit = hits.values().next().value
+    if (
+      hit?.cell.observations.some(
+        ({ port, observation }) =>
+          port === hit.port &&
+          observation.attributes?.["default-index"] != null &&
+          observation.attributes["default-index"] !== String(index),
+      )
+    )
+      return "conflict"
+    return hit
+  }
   function findIndex(index: number) {
     const hits = byIndex.get(index) ?? []
     if (!hits.length) return undefined
     if (hits.length > 1 || hits[0].cell.indexes.get(hits[0].port)?.size !== 1) return "conflict"
     return hits[0]
   }
-  return { fixed, faces, locate, findIndex, remaining: items.filter((item) => !mapped.has(item)) }
+  return {
+    fixed,
+    faces,
+    locate,
+    findIndex,
+    findDefaultIndex,
+    remaining: items.filter((item) => !mapped.has(item)),
+  }
 }
 
 export type Face = ReturnType<typeof buildPanel>["faces"][number]

@@ -94,6 +94,8 @@ type ProjectionIssue struct {
 }
 
 type ProjectionEnv struct {
+	Wiring              map[uuid.UUID][]domain.CabWiring
+	CabPlans            map[uuid.UUID]cabPlan
 	OrderID             uuid.UUID
 	Devices             map[uuid.UUID]domain.MountDeviceOption
 	Racks               map[uuid.UUID]domain.MountRackOption
@@ -113,18 +115,19 @@ type ProjectionEnv struct {
 }
 
 type OrderProjection struct {
-	OrderID          uuid.UUID
-	Devices          map[uuid.UUID]*DeviceProjection
-	ReservedUnits    map[RackUnitKey]uuid.UUID
-	ReleasedUnits    map[RackUnitKey]bool
-	ReservedIPs      map[domain.ScopeAddressKey]uuid.UUID
-	ReleasedAddrIDs  map[uuid.UUID]bool
-	ReservedParts    map[uuid.UUID]uuid.UUID
-	InstalledSlots   map[uuid.UUID]map[string]bool
-	TaskDevices      map[uuid.UUID][]uuid.UUID
-	Issues           []ProjectionIssue
-	ExternalIssues   []domain.MountIssue
-	InternalIssues   []domain.MountIssue
+	CableLanes      map[uuid.UUID]map[int]bool
+	OrderID         uuid.UUID
+	Devices         map[uuid.UUID]*DeviceProjection
+	ReservedUnits   map[RackUnitKey]uuid.UUID
+	ReleasedUnits   map[RackUnitKey]bool
+	ReservedIPs     map[domain.ScopeAddressKey]uuid.UUID
+	ReleasedAddrIDs map[uuid.UUID]bool
+	ReservedParts   map[uuid.UUID]uuid.UUID
+	InstalledSlots  map[uuid.UUID]map[string]bool
+	TaskDevices     map[uuid.UUID][]uuid.UUID
+	Issues          []ProjectionIssue
+	ExternalIssues  []domain.MountIssue
+	InternalIssues  []domain.MountIssue
 }
 
 func NewOrderProjection(orderID uuid.UUID, env *ProjectionEnv) *OrderProjection {
@@ -263,6 +266,17 @@ func EvaluateProjection(
 			proj.TaskDevices[t.ID] = devIDs
 		}
 		tp, issues := handler.ValidateAndProject(t, env, proj, reserved)
+		if t.TaskType == domain.TaskDeviceRelocate || t.TaskType == domain.TaskDeviceOffboard {
+			for _, dev := range proj.TaskDevices[t.ID] {
+				for _, line := range env.Wiring[dev] {
+					note := "核对设备侧插头，未拆远端和主干保留"
+					if line.Held {
+						note = "有业务占用或预占，先核实释放工单，保留远端和主干"
+					}
+					tp.SummaryLines = append(tp.SummaryLines, line.Label+" · "+note)
+				}
+			}
+		}
 		tp.WaveLocked = orderState == domain.MountExecuting && minIncompleteStage > 0 && t.StageOrder > minIncompleteStage
 		for _, pi := range issues {
 			proj.Issues = append(proj.Issues, pi)

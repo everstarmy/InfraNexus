@@ -3,7 +3,7 @@ import { act, Suspense } from "react"
 import { createRoot } from "react-dom/client"
 import { MemoryRouter, Routes, Route } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { expect, it, vi } from "vitest"
+import { beforeAll, expect, it, vi } from "vitest"
 import { assetsService, type AssetDeviceDTO } from "@/services/assets"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { queryKeys } from "@/lib/query-keys"
@@ -43,6 +43,16 @@ const examples = [
     value: "2 TB",
   },
 ] as const
+
+// Load the shared ledger and lazy detail modules before timing user interactions.
+beforeAll(async () => {
+  await Promise.all([
+    routePages["/assets/devices"].preload(),
+    ...examples.map(({ path }) =>
+      detailRoutePages.find((route) => "/" + route.path === path + "/:id")!.preload(),
+    ),
+  ])
+})
 
 it.each(examples)("$title 使用独立列表和详情，按类别查询并保留返回条件", async (example) => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
@@ -120,7 +130,6 @@ it.each(examples)("$title 使用独立列表和详情，按类别查询并保留
       fn()
     })
   try {
-    await Promise.all([routePages[example.path].preload(), detailRoute.preload()])
     await act(async () =>
       root.render(
         <MemoryRouter initialEntries={[example.path + "?lifecycle_state=in_service"]}>

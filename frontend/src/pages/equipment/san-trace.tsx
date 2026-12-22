@@ -26,7 +26,7 @@ export function PortTrace({
         <strong>{scopeName(port)}</strong>
         <span className="text-muted-foreground">
           {manual ? "手工登记" : device.observation?.source} ·{" "}
-          {formatDateTime(manual ? device.san?.updated_at : device.observation?.observed_at)}
+          {formatDateTime(manual ? device.san?.updated_at : device.observation?.sample_times?.configuration ?? device.observation?.observed_at)}
         </span>
         <span className="ml-auto">
           {active ? "Active Config · " + active.name : "Active Config 待确认"}

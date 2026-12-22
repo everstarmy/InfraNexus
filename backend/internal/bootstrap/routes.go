@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"context"
 	"fmt"
 	"sort"
 	"strings"
@@ -15,6 +16,20 @@ import (
 )
 
 type routeDeps struct {
+	overview         domain.CollectionOverviewService
+	ops              domain.OpsService
+	forward          domain.ForwardService
+	policy           domain.AlertPolicyService
+	incidents        domain.IncidentService
+	passive          domain.PassiveService
+	hardwareHistory  domain.HardwareHistoryService
+	configHistory    domain.ConfigHistoryService
+	metrics          domain.MetricService
+	trust            func() domain.SatelliteTrust
+	polls            domain.PollService
+	pollLife         context.Context
+	collection       domain.CollectionControlService
+	credentials      domain.CollectionCredentialService
 	receiving        domain.ReceivingService
 	mounts           domain.MountService
 	authz            domain.AuthorizationService
@@ -50,16 +65,16 @@ var publicRoutes = map[string]struct{}{
 }
 
 var authenticatedRoutes = map[string]struct{}{
-	"POST /api/v1/auth/logout":         {},
-	"GET /api/v1/auth/me":              {},
-	"PUT /api/v1/users/me/preferences": {},
-	"GET /api/v1/options/roles":        {},
-	"GET /api/v1/options/departments":  {},
-	"GET /api/v1/sse/notifications":    {},
-	"GET /api/v1/notifications":        {},
+	"POST /api/v1/auth/logout":             {},
+	"GET /api/v1/auth/me":                  {},
+	"PUT /api/v1/users/me/preferences":     {},
+	"GET /api/v1/options/roles":            {},
+	"GET /api/v1/options/departments":      {},
+	"GET /api/v1/sse/notifications":        {},
+	"GET /api/v1/notifications":            {},
 	"PATCH /api/v1/notifications/:id/read": {},
 	"POST /api/v1/notifications/read-all":  {},
-	"GET /api/v1/notifications/stream": {},
+	"GET /api/v1/notifications/stream":     {},
 }
 
 const (
@@ -79,6 +94,7 @@ const (
 )
 
 var rbacRouteRoots = []string{
+	"/api/v1/collection",
 	"/api/v1/model-management", "/api/v1/arrival-orders", "/api/v1/receipts", "/api/v1/assets", "/api/v1/asset-attachments", "/api/v1/asset-management",
 	"/api/v1/receiving-jobs", "/api/v1/work-orders",
 	"/api/v1/dashboard",
@@ -175,6 +191,18 @@ func registerRoutes(app *fiber.App, d routeDeps) {
 	authRequired.Get("/notifications/stream", d.notifications.Stream)
 
 	rbac := authRequired.Group("", d.casbin.RoutePermission())
+	handler.RegisterOverviewRoutes(rbac, d.overview, d.authz)
+	handler.RegisterSatelliteRoutes(rbac, d.trust)
+	handler.RegisterOperations(rbac, d.ops)
+	handler.RegisterForward(rbac, d.forward)
+	handler.RegisterAlertPolicy(rbac, d.policy)
+	handler.RegisterIncidents(rbac, d.incidents)
+	handler.RegisterPassive(rbac, d.passive)
+	handler.RegisterHardwareRoutes(rbac, d.hardwareHistory, d.authz)
+	handler.RegisterConfigHistoryRoutes(rbac, d.configHistory, d.authz)
+	handler.RegisterMetricRoutes(rbac, d.metrics, d.authz)
+	handler.RegisterPollRoutes(rbac, d.polls, d.authz, d.pollLife)
+	handler.RegisterCollectionRoutes(rbac, d.collection, d.credentials, d.authz, d.polls)
 	handler.RegisterReceivingRoutes(rbac, d.receiving, d.authz)
 	handler.RegisterMountRoutes(rbac, d.mounts, d.authz)
 

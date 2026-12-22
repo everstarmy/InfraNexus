@@ -4,6 +4,9 @@ import (
 	"context"
 	_ "embed"
 	"fmt"
+	"infranexus/internal/service/passive"
+	"infranexus/internal/service/satellite"
+	"net"
 	"strings"
 	"time"
 
@@ -20,6 +23,7 @@ import (
 	"infranexus/internal/middleware"
 	"infranexus/internal/repository"
 	"infranexus/internal/service"
+	"infranexus/internal/service/brocade"
 
 	"github.com/yokeTH/gofiber-scalar/scalar/v3"
 )
@@ -124,13 +128,82 @@ func NewFiberApp(app *AppContainer) (*fiber.App, error) {
 	if err != nil {
 		return nil, err
 	}
+	control := service.NewCollectionControlService(repository.NewCollectionControlRepository(app.DB))
+	if networks := app.Config.Collection.ManagementNetworks; len(networks) > 0 && app.PollDriver == nil {
+		app.PollDriver, err = brocade.NewHTTPSDriver(repository.NewFOSPaths(app.DB), app.Cipher, networks, nil, app.Logger)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if app.Config.Collection.LeaseHours < 0 || app.Config.Collection.LeaseHours > 720 {
+		return nil, fmt.Errorf("invalid satellite lease hours")
+	}
+	var history domain.MetricRepository
+	pollRepo := repository.NewPollRepository(app.DB)
+	if app.Config.Collection.Timescale {
+		pollRepo = repository.NewMetricPollRepository(app.DB)
+		history = repository.NewMetricRepository(app.DB)
+	}
+	metrics, err := service.NewMetricService(history, domain.MetricRetention(app.Config.Collection.Metrics), app.Logger)
+	if err != nil {
+		return nil, err
+	}
+	app.AddBackground(metrics.Run)
+	ops, err := satellite.NewOperations(repository.NewOpsRepository(app.DB), app.Config.Collection.ReleaseKey)
+	if err != nil {
+		return nil, err
+	}
+	forward, err := service.NewForwardService(repository.NewForwardRepository(app.DB), app.Config.Collection.Forward, notifSvc, app.Logger)
+	if err != nil {
+		return nil, err
+	}
+	app.AddBackground(forward.Run)
+	incidents := service.NewIncidentService(repository.NewIncidentRepository(app.DB), notifSvc, app.Logger)
+	app.AddBackground(incidents.Run)
+	receiver := passive.New(repository.NewPassiveRepository(app.DB), app.Cipher, app.Logger, app.Config.Collection.Timescale, app.Config.Collection.LeaseHours, passive.TLSFiles{Cert: app.Config.Collection.SyslogCert, Key: app.Config.Collection.SyslogKey})
+	app.AddBackground(receiver.Run)
+	app.Polls = service.NewPollService(pollRepo, control, repository.NewFOSPaths(app.DB), app.Cipher, app.Logger, app.Config.Collection.LeaseHours)
+	app.AddBackground(func(ctx context.Context) { app.Polls.Run(ctx, app.PollDriver) })
+	app.AddBackground(func(ctx context.Context) {
+		service.RunTaskArchive(ctx, repository.NewTaskArchiveRepository(app.DB), app.Config, app.Logger)
+	})
+	overviewRepo := repository.NewCollectionOverviewRepository(app.DB)
+	platform := service.NewPlatformMonitor(overviewRepo, repository.NewPlatformRepository(app.DB), app.PollDriver != nil, app.Polls.RuntimeMetrics, app.Logger, metrics, app.Config)
+	app.AddBackground(platform.Run)
+	if cfg := app.Config.Collection; cfg.SatelliteListen != "" {
+		trust, tlsCfg, err := satellite.Center(cfg.SatelliteStateDir, cfg.SatelliteHosts, repository.NewSatelliteRepository(app.DB))
+		if err != nil {
+			return nil, fmt.Errorf("initialize satellite authority: %w", err)
+		}
+		listener, err := net.Listen("tcp", cfg.SatelliteListen)
+		if err != nil {
+			return nil, fmt.Errorf("listen for satellites: %w", err)
+		}
+		app.Trust = trust
+		app.OnClose(func() { _ = listener.Close() })
+		app.AddBackground(func(ctx context.Context) {
+			satellite.ServeOps(ctx, listener, tlsCfg, trust, app.Polls, app.Logger, ops, receiver)
+		})
+	}
 	registerRoutes(fiberApp, routeDeps{
-		mounts:    assembleMountWorkOrders(app, managedWrites, notifSvc),
-		receiving: service.NewReceivingService(repository.NewReceivingUnitOfWork(app.DB)),
-		health:    handler.NewHealthHandler(service.NewHealthService(repository.NewHealthRepository(sqlDB, app.Redis, app.Config.App.Env == "production"))),
-		cfg:       app.Config,
-		authSvc:   authSvc,
-		authz:     authzSvc,
+		overview:        service.NewCollectionOverviewService(overviewRepo, app.PollDriver != nil, app.Polls.RuntimeMetrics, app.Config, metrics),
+		ops:             ops,
+		forward:         forward,
+		policy:          service.NewAlertPolicyService(repository.NewAlertPolicyRepository(app.DB)),
+		incidents:       incidents,
+		passive:         receiver,
+		hardwareHistory: service.NewHardwareHistoryService(repository.NewHardwareHistoryRepository(app.DB)),
+		configHistory:   service.NewConfigHistoryService(repository.NewConfigHistoryRepository(app.DB)),
+		trust:           func() domain.SatelliteTrust { return app.Trust },
+		metrics:         metrics, polls: app.Polls, pollLife: app.lifecycleContext(),
+		collection:  control,
+		credentials: service.NewCollectionCredentialService(repository.NewCollectionCredentialRepository(app.DB), app.Cipher),
+		mounts:      assembleMountWorkOrders(app, managedWrites, notifSvc),
+		receiving:   service.NewReceivingService(repository.NewReceivingUnitOfWork(app.DB)),
+		health:      handler.NewHealthHandler(service.NewHealthService(repository.NewHealthRepository(sqlDB, app.Redis, app.Config.App.Env == "production"))),
+		cfg:         app.Config,
+		authSvc:     authSvc,
+		authz:       authzSvc,
 		casbin: middleware.NewCasbin(middleware.CasbinConfig{
 			Enforcer:  enforcer,
 			Authorize: authzSvc.Enforce,

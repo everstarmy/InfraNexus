@@ -1,33 +1,31 @@
 import { useEffect, useMemo, useRef, useState } from "react"
+import { useQuery } from "@tanstack/react-query"
+import { portsKey } from "@/pages/assets/device-ports"
+import { devicePorts } from "@/services/device-ports"
+import { matchedPort } from "./matched-port"
 import { Link } from "react-router-dom"
 import { Crosshair, PanelsTopLeft, PanelTop } from "lucide-react"
 import { getSpecHighlightTokens } from "@/components/receiving/receiving-meta"
 import { Button } from "@/components/ui/button"
+import { Switch } from "@/components/ui/switch"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/stores/auth-context"
 import { type BrocadeModel, panelSummary } from "@/lib/brocade-models"
-import { buildPanel, type Cage, type Face, type Installed } from "./brocade"
+import {
+  buildPanel,
+  linkStatuses,
+  physicalState,
+  type Cage,
+  type Face,
+  type Installed,
+} from "./brocade"
 import type { Device } from "./equipment-data"
 import { PortLedger } from "./san-trace"
 import { attributeLabel } from "./san-editor"
+import { PanelEvidence, PortReadings, probeFailed } from "./brocade-readings"
 import "./brocade.css"
-
-function PortMark({ qsfp }: { qsfp?: number }) {
-  return (
-    <span className="fc-jack" aria-hidden="true">
-      {qsfp !== undefined ? (
-        <small>Q{qsfp}</small>
-      ) : (
-        <>
-          <i />
-          <i />
-        </>
-      )}
-    </span>
-  )
-}
 
 function status(cell: Cage) {
   if (cell.modules.length > 1) return "conflict"
@@ -36,27 +34,21 @@ function status(cell: Cage) {
   return "unknown"
 }
 
-// A shared cage can contain divergent channel states or records from both sources.
-function linkStatus(cell: Cage) {
-  const states = new Set(
-    cell.ports.flatMap((p) => {
-      const records = cell.observations.filter((r) => r.port === p)
-      if (!records.length) return ["unknown"]
-      return records.map(({ observation: o }) =>
-        (
-          o.attributes?.state ||
-          o.attributes?.State ||
-          o.attributes?.["状态"] ||
-          "unknown"
-        ).toLowerCase(),
-      )
-    }),
-  )
-  if (states.size !== 1) return "conflict"
-  const [state] = states
-  if (state === "online") return "online"
-  if (["offline", "faulty", "no_light", "disabled"].includes(state)) return "inactive"
-  return "unknown"
+function lights(cell: Cage, view: string): (keyof typeof linkLabels)[] {
+  if (view === "links") return linkStatuses(cell)
+  const registration = status(cell)
+  return cell.ports.map(() => registration)
+}
+
+const linkLabels = {
+  registered: "已关联光模块",
+  observed: "仅端口记录",
+  online: "在线 · Online",
+  offline: "离线 · Offline",
+  no_module: "未插模块 · No_Module",
+  inactive: "无光、禁用或故障",
+  conflict: "同一端口来源不一致",
+  unknown: "状态未知",
 }
 
 function label(cell: Cage) {
@@ -97,12 +89,11 @@ function Director({
                 <span className="fc-mini" aria-hidden="true">
                   {face.rows.map((row, i) => (
                     <span key={i}>
-                      {row.map((c) => (
-                        <i
-                          key={c.ports[0]}
-                          data-status={view === "links" ? linkStatus(c) : status(c)}
-                        />
-                      ))}
+                      {row.flatMap((c) =>
+                        lights(c, view).map((state, i) => (
+                          <i key={c.ports[i]} data-status={state} />
+                        )),
+                      )}
                     </span>
                   ))}
                 </span>
@@ -183,6 +174,14 @@ function PortDetails({
   panel: ReturnType<typeof buildPanel>
   target: string
 }) {
+  const { can } = useAuth()
+  const ports = useQuery({
+    queryKey: portsKey(device.id),
+    queryFn: async ({ signal }) => (await devicePorts.list(device.id, signal)).data,
+    enabled: can("assets:devices:read"),
+    retry: false,
+  })
+  const instance = matchedPort(ports.data, face, cell)
   return (
     <div
       aria-live="polite"
@@ -197,6 +196,14 @@ function PortDetails({
               : cell.media}{" "}
           {cell.media === "SFP-DD" && face.slot !== 0 && " · DD " + cell.index} · 光模块
         </h3>
+        {instance && (
+          <Link
+            className="inline-flex text-primary hover:underline"
+            to={"/assets/ports/" + instance.id}
+          >
+            查看端口详情 · {instance.port_name}
+          </Link>
+        )}
         {!cell.modules.length && (
           <p className="text-muted-foreground">未关联光模块，实际在位情况待核对</p>
         )}
@@ -243,6 +250,9 @@ function PortDetails({
               {indexes.some((index) => panel.findIndex(index) === "conflict") && (
                 <span className="text-destructive">Index 冲突</span>
               )}
+              {linkStatuses(cell)[i] === "conflict" && (
+                <span className="text-destructive">台账与快照冲突，请核对</span>
+              )}
               {!readings.length && <span className="text-muted-foreground">未登记</span>}
               {readings.map(({ observation: o }, i) => (
                 <span key={i} className="text-muted-foreground">
@@ -257,7 +267,18 @@ function PortDetails({
                             k,
                           ),
                       )
-                      .map(([k, v]) => attributeLabel(k) + " " + v),
+                      .map(
+                        ([k, v]) =>
+                          attributeLabel(k) +
+                          " " +
+                          (k === "pod-license-status"
+                            ? v === "true"
+                              ? "已授权"
+                              : v === "false"
+                                ? "未授权"
+                                : "未知"
+                            : v),
+                      ),
                   ]
                     .filter(Boolean)
                     .join(" · ") || "已有记录"}
@@ -267,6 +288,7 @@ function PortDetails({
           )
         })}
       </div>
+      {cell.media !== "ICL" && <PortReadings device={device} slot={face.slot} port={port} />}
       {cell.media !== "ICL" && (
         <PortLedger
           device={device}
@@ -335,7 +357,13 @@ export function BrocadePanel({
     panel.locate(scannedModule?.slot?.split("#")[0] ?? "")?.port ??
     firstPort(face)
   const cell = face.cages.find((c) => c.ports.includes(port))
-  const [view, setView] = useState("modules")
+  const [chosenView, setView] = useState<string>()
+  const view =
+    chosenView ??
+    (observations.some((r) => r.kind === "port" && physicalState(r.attributes))
+      ? "links"
+      : "modules")
+  const [blink, setBlink] = useState(true)
   const [mode, setMode] = useState("port")
   const [value, setValue] = useState("")
   const [error, setError] = useState("")
@@ -382,13 +410,17 @@ export function BrocadePanel({
       mode === "port"
         ? panel.locate(value)
         : /^\d{1,6}$/.test(value.trim())
-          ? panel.findIndex(Number(value))
+          ? mode === "default"
+            ? panel.findDefaultIndex(Number(value))
+            : panel.findIndex(Number(value))
           : undefined
     if (result === "conflict") return setError("Index 对应多条冲突记录，请按端口定位。")
     if (!result)
       return setError(
-        mode === "index"
-          ? "没有对应的 Index 记录，请核对台账或采集快照。"
+        mode !== "port"
+          ? "没有对应的 " +
+              (mode === "default" ? "Default Index" : "Index") +
+              " 记录，请核对台账或采集快照。"
           : fixed
             ? "端口号超出范围或格式不正确。"
             : "未找到端口，请核对槽位、刀片型号与端口号。",
@@ -399,6 +431,8 @@ export function BrocadePanel({
     <section
       ref={panelRef}
       aria-label="端口与光模块"
+      data-view={view}
+      data-blink={view === "links" && blink && !probeFailed(device)}
       className="min-w-0 space-y-3 rounded-xl border bg-card p-3 shadow-2xs sm:p-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -434,11 +468,14 @@ export function BrocadePanel({
           >
             <NativeSelectOption value="port">{fixed ? "端口" : "Slot/Port"}</NativeSelectOption>
             <NativeSelectOption value="index">Index</NativeSelectOption>
+            {observations.some(
+              (o) => o.kind === "port" && o.attributes?.["default-index"] != null,
+            ) && <NativeSelectOption value="default">Default Index</NativeSelectOption>}
           </NativeSelect>
           <Input
             aria-label="端口定位值"
             className="h-8 min-w-0 sm:max-w-32"
-            placeholder={mode === "index" ? "如 108" : fixed ? "如 12" : "如 3/12"}
+            placeholder={mode !== "port" ? "如 108" : fixed ? "如 12" : "如 3/12"}
             value={value}
             onChange={(e) => {
               setValue(e.target.value)
@@ -451,6 +488,7 @@ export function BrocadePanel({
           </Button>
         </form>
       </div>
+      <PanelEvidence device={device} />
       {error && (
         <p role="alert" className="text-xs text-destructive">
           {error}
@@ -509,20 +547,38 @@ export function BrocadePanel({
               <>
                 <span>
                   <i className="fc-key bg-success" />
-                  Online
+                  在线
                 </span>
                 <span>
                   <i className="fc-key bg-destructive" />
-                  离线、禁用或故障
+                  离线
+                </span>
+                <span>
+                  <i className="fc-key bg-muted-foreground/70" />
+                  未插模块
                 </span>
                 <span>
                   <i className="fc-key bg-warning" />
-                  通道或来源不一致
+                  无光、禁用或故障
                 </span>
                 <span>
-                  <i className="fc-key bg-muted-foreground/50" />
+                  <i className="fc-key bg-chart-2" />
+                  同一端口来源不一致
+                </span>
+                <span>
+                  <i className="fc-key border border-muted-foreground" />
                   未知
                 </span>
+                <label className="ml-auto flex cursor-pointer items-center gap-2 motion-reduce:hidden">
+                  <Switch
+                    size="sm"
+                    disabled={probeFailed(device)}
+                    checked={blink && !probeFailed(device)}
+                    onCheckedChange={setBlink}
+                    aria-label="在线闪烁"
+                  />
+                  在线闪烁
+                </label>
               </>
             ) : (
               <>
@@ -568,11 +624,20 @@ export function BrocadePanel({
                   <div key={i} className="fc-row">
                     {row.map((c) => {
                       const name = (face.slot ? face.slot + "/" : "") + label(c)
+                      const states = lights(c, view)
+                      const multi = c.ports.length > 1
+                      const description =
+                        multi && view === "links"
+                          ? states
+                              .map((state, i) => c.ports[i] + " " + linkLabels[state])
+                              .join(" / ")
+                          : linkLabels[states[0]]
                       return (
                         <button
                           type="button"
                           key={c.ports[0]}
-                          data-status={view === "links" ? linkStatus(c) : status(c)}
+                          data-status={multi ? "multi" : states[0]}
+                          aria-description={description}
                           data-media={c.media}
                           aria-pressed={cell === c}
                           aria-label={c.media + " " + name}
@@ -580,16 +645,53 @@ export function BrocadePanel({
                             c.media +
                             " " +
                             name +
+                            (description ? " · " + description : "") +
                             " · " +
                             (c.modules
                               .map((m) => m.row.part.serial_number || m.row.part.internal_code)
                               .join("、") || "未关联光模块")
                           }
-                          onClick={() => select(face.slot, c.ports[0])}
+                          onClick={(e) => {
+                            const rect = e.currentTarget.getBoundingClientRect()
+                            const fraction = (e.clientX - rect.left) / rect.width
+                            const channel = e.detail ? Math.ceil(fraction * c.ports.length) - 1 : 0
+                            select(face.slot, c.ports[channel] ?? c.ports[0])
+                          }}
+                          onKeyDown={(e) => {
+                            if (!multi || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return
+                            e.preventDefault()
+                            const step = e.key === "ArrowRight" ? 1 : -1
+                            const next = cell === c ? c.ports.indexOf(port) + step : 0
+                            select(face.slot, c.ports[(next + c.ports.length) % c.ports.length])
+                          }}
                           className="fc-cage"
                         >
-                          <span>{label(c)}</span>
-                          <PortMark qsfp={c.media === "QSFP" && fixed ? c.index : undefined} />
+                          <span>
+                            {c.media === "QSFP" && fixed && <small>Q{c.index} · </small>}
+                            {label(c)}
+                          </span>
+                          <span className="fc-jack" aria-hidden="true">
+                            {states.map((state, i) => (
+                              <span
+                                className="fc-channel"
+                                key={c.ports[i]}
+                                title={
+                                  multi
+                                    ? "Port " + c.ports[i] + " · " + linkLabels[state]
+                                    : undefined
+                                }
+                              >
+                                <i
+                                  className="fc-led"
+                                  data-port={c.ports[i]}
+                                  data-status={state}
+                                  data-selected={
+                                    (multi && cell === c && port === c.ports[i]) || undefined
+                                  }
+                                />
+                              </span>
+                            ))}
+                          </span>
                         </button>
                       )
                     })}
@@ -601,9 +703,9 @@ export function BrocadePanel({
           <div className="flex flex-wrap justify-between gap-1 text-xs text-muted-foreground">
             <span>
               {face.cages.some((c) => c.media === "SFP-DD")
-                ? "SFP-DD 的两个端口共用一个插位。"
+                ? "SFP-DD 左右灯分别对应 A、B 通道，点击对应一侧查看端口。"
                 : face.cages.some((c) => c.media === "QSFP")
-                  ? "每个 QSFP 插位对应 4 个 FC 端口。"
+                  ? "QSFP 四灯从左到右对应连续的 4 个 FC 端口，点击灯位查看详情。"
                   : ""}
               {view === "links" ? "按已记录状态着色，非实时读数。" : "登记情况不代表链路状态。"}
             </span>

@@ -130,6 +130,7 @@ function renderPrintInstructions(
 ) {
   const dev = target.deviceId ? order.device_context?.[target.deviceId] : undefined
 
+  if(task.task_type==="cabling.change")return <div>{target.title} · {target.subtitle}</div>
   if (task.task_type === "generic.manual") {
     const p = task.payload as unknown as ManualTaskPayload
     const item = p.items?.find((it) => it.item_key === target.subjectKey)
@@ -582,7 +583,9 @@ export function WorkOrderPrintSheet({
                                     {seq}
                                   </td>
                                   <td className="border border-neutral-400 px-2 py-1.5 align-top">
-                                    {task.task_type === "generic.manual" ? (
+                                    {task.task_type === "cabling.change" ? (
+                                      <span className="font-semibold">线路变更</span>
+                                    ) : task.task_type === "generic.manual" ? (
                                       <span className="font-semibold">人工核验项</span>
                                     ) : (
                                       <div className="space-y-0.5">
@@ -602,7 +605,7 @@ export function WorkOrderPrintSheet({
                                     )}
                                   </td>
                                   <td className="border border-neutral-400 px-2 py-1.5 align-top">
-                                    {task.task_type === "generic.manual" ? (
+                                    {!target.deviceId ? (
                                       <span className="text-neutral-600">—</span>
                                     ) : (
                                       <div className="space-y-0.5">

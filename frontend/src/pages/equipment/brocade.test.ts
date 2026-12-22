@@ -1,6 +1,13 @@
 import { brocadeModel, panelSummary } from "@/lib/brocade-models"
 import { describe, expect, it } from "vitest"
-import { bladeRows, buildPanel, directorSlots, fixedRows, type Installed } from "./brocade"
+import {
+  linkStatuses,
+  bladeRows,
+  buildPanel,
+  directorSlots,
+  fixedRows,
+  type Installed,
+} from "./brocade"
 
 function item(slot: string, name?: string): Installed {
   return { slot, kind: name ? "other" : "optical_module", model: { name } } as Installed
@@ -176,5 +183,77 @@ describe("Brocade 端口面", () => {
     )
     expect(x.faces[2].conflict).toBe(true)
     expect(x.locate("3/0")).toBeUndefined()
+  })
+})
+
+describe("Brocade 物理状态灯", () => {
+  it.each([
+    ["Online", "online"],
+    ["OFFLINE", "offline"],
+    ["No_Module", "no_module"],
+    ["no-module", "no_module"],
+    ["No_Light", "inactive"],
+    ["Disabled", "inactive"],
+    ["unreported", "unknown"],
+  ])("physical-states %s 优先于普通状态", (raw, want) => {
+    const panel = buildPanel("G730", [], [port("0", { "physical-states": raw, state: "Offline" })])
+    expect(linkStatuses(panel.faces[0].cages[0])[0]).toBe(want)
+  })
+  it("光模块关联与仅含 Index 的记录不能作为上线依据", () => {
+    const panel = buildPanel("G730", [item("FC-00")], [port("0", { index: "0" })])
+    expect(linkStatuses(panel.faces[0].cages[0])[0]).toBe("unknown")
+  })
+  it.each([
+    ["G730", "96", "97"],
+    ["G720", "48", "49"],
+  ] as const)(" %s 双通道分别判断，缺失或冲突仅影响对应灯", (model, left, right) => {
+    const a = port(left, { "physical-states": "online" })
+    const b = port(right, { State: "Offline" })
+    const states = (...records: ReturnType<typeof port>[]) =>
+      linkStatuses(buildPanel(model, [], records).locate(left)!.cell)
+    expect(states(a)).toEqual(["online", "unknown"])
+    expect(states(b)).toEqual(["unknown", "offline"])
+    expect(states(a, b)).toEqual(["online", "offline"])
+    expect(states(a, b, port(right, { state: "Online" }))).toEqual(["online", "conflict"])
+    expect(states(a, port(right, { state: "no_module" }))).toEqual(["online", "no_module"])
+  })
+  it.each([
+    ["G620", 48],
+    ["G630", 96],
+  ] as const)("%s 的四个 QSFP 通道独立显示状态", (model, start) => {
+    const panel = buildPanel(
+      model,
+      [],
+      [
+        port(String(start), { "physical-states": "online" }),
+        port(String(start + 1), { state: "offline" }),
+        port(String(start + 2), { state: "no_module" }),
+        port("QSFP0", { state: "offline" }),
+      ],
+    )
+    expect(linkStatuses(panel.locate("QSFP0")!.cell)).toEqual([
+      "online",
+      "offline",
+      "no_module",
+      "unknown",
+    ])
+  })
+  it("FC32-64 的 QSFP 通道独立处理来源冲突，核心刀片仍按 ICL 插位显示", () => {
+    const panel = buildPanel(
+      "X7-4",
+      [item("SLOT-3", "FC32-64")],
+      [
+        port("3/63", { state: "online" }),
+        port("3/60", { state: "online" }),
+        port("3/60", { state: "offline" }),
+      ],
+    )
+    expect(linkStatuses(panel.locate("3/63")!.cell)).toEqual([
+      "conflict",
+      "unknown",
+      "unknown",
+      "online",
+    ])
+    expect(linkStatuses(panel.locate("5/QSFP0")!.cell)).toHaveLength(1)
   })
 })

@@ -93,7 +93,7 @@ func RegisterReceivingRoutes(router fiber.Router, svc domain.ReceivingService, a
 					*ptr = id
 				}
 			}
-			for _, key := range []string{"renewal_progress", "renewal_bucket", "renewal_group", "page", "page_size", "month", "vendor", "search", "counterpart_ids", "selectable", "status", "state", "kind", "category", "manufacturer_id", "supplier_id", "purchase_batch_id", "device_model_id", "part_model_id", "source_device_id", "current_device_id", "warehouse_id", "lifecycle_state", "source_receipt_id", "receipt_number", "serial_status", "serial_number", "line_id", "operator_id", "item_ids", "placement_kind", "expected_version", "expected_configuration_version", "include_current_identity", "filter", "created_from", "created_to"} {
+			for _, key := range []string{"renewal_progress", "renewal_bucket", "renewal_group", "page", "page_size", "month", "vendor", "search", "counterpart_ids", "selectable", "status", "state", "kind", "category", "manufacturer_id", "supplier_id", "purchase_batch_id", "device_model_id", "part_model_id", "source_device_id", "current_device_id", "warehouse_id", "lifecycle_state", "source_receipt_id", "receipt_number", "serial_status", "serial_number", "line_id", "operator_id", "item_ids", "placement_kind", "expected_version", "expected_configuration_version", "include_current_identity", "filter", "created_from", "created_to", "as_of", "lane", "frame_id", "cable_id", "side", "connector", "available"} {
 				if v := c.Query(key); v != "" {
 					call.Query[key] = strings.Clone(v)
 				}

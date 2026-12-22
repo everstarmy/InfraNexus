@@ -1,7 +1,9 @@
 import {
+  Activity,
   Archive,
   Boxes,
   Building2,
+  Cable,
   ClipboardCheck,
   ClipboardList,
   Cpu,
@@ -12,6 +14,7 @@ import {
   MapPin,
   Network,
   PackageCheck,
+  Satellite,
   Server,
   ShieldCheck,
   Users,
@@ -44,6 +47,67 @@ export const navGroups: NavGroup[] = [
         icon: LayoutDashboard,
         permission: "dashboard",
         description: "平台运行概览与关键指标",
+      },
+    ],
+  },
+  {
+    label: "采集管理",
+    items: [
+      {
+        title: "采集运维工作台",
+        url: "/collection/overview",
+        icon: Activity,
+        permission: "collection:overview",
+        description: "采集覆盖、任务执行、样本新鲜度与卫星积压",
+      },
+      {
+        title: "通知通道",
+        url: "/collection/forward",
+        icon: Network,
+        permission: "collection:forward",
+        description: "通知路由、通道测试与回执核查",
+      },
+      {
+        title: "告警策略",
+        url: "/collection/alert-policy",
+        icon: ClipboardList,
+        permission: "collection:alert-policy",
+        description: "平台告警阈值、维护日历与通知升级",
+      },
+      {
+        title: "采集告警",
+        url: "/collection/incidents",
+        icon: Network,
+        permission: "collection:incidents",
+        description: "跨来源故障、恢复证据与通知抑制",
+      },
+      {
+        title: "SNMP 接收",
+        url: "/collection/snmp",
+        icon: Network,
+        permission: "collection:snmp",
+        description: "Trap、INFORM、MIB 与解析规则",
+      },
+      {
+        title: "Syslog 日志",
+        url: "/collection/syslog",
+        icon: ClipboardList,
+        permission: "collection:syslog",
+        description: "日志检索与事件解析",
+      },
+      {
+        title: "卫星运维",
+        url: "/collection/operations",
+        icon: Satellite,
+        permission: "collection:operations",
+        description: "节点诊断、分组操作与签名升级",
+      },
+      {
+        title: "卫星节点",
+        url: "/collection/satellites",
+        icon: Satellite,
+        permission: "collection:satellites",
+        description: "核验节点申请、授权管理网段、查看心跳与吊销证书",
       },
     ],
   },
@@ -153,6 +217,13 @@ export const navGroups: NavGroup[] = [
         ],
       },
       {
+        title: "配线资源",
+        url: "/assets/cabling",
+        icon: Cable,
+        permission: "assets:cabling:read",
+        description: "配线架、ODF、跳线、主干和插拔记录",
+      },
+      {
         title: "实物资产",
         url: "/assets/devices",
         icon: HardDrive,
@@ -166,6 +237,13 @@ export const navGroups: NavGroup[] = [
             permission: view.category ? "assets:devices:read" : "assets:devices",
             description: view.description,
           })),
+          {
+            title: "端口台账",
+            url: "/assets/ports",
+            icon: Network,
+            permission: "assets:devices:read",
+            description: "跨设备查询物理端口、通道标识和最近核对状态",
+          },
           {
             title: "组件资产",
             url: "/assets/components",
@@ -243,11 +321,11 @@ export const navGroups: NavGroup[] = [
 ]
 
 export const navItems = navGroups.flatMap((group) =>
-  group.items.flatMap((item) => (item.children ? [item, ...item.children] : [item]))
+  group.items.flatMap((item) => (item.children ? [item, ...item.children] : [item])),
 )
 
 export const pageNavItems = navGroups.flatMap((group) =>
-  group.items.flatMap((item) => item.children ?? [item])
+  group.items.flatMap((item) => item.children ?? [item]),
 )
 
 export function findNavByPath(pathname: string) {

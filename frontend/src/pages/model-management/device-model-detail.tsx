@@ -1,3 +1,6 @@
+import { PortTemplateEditor } from "./port-template-editor"
+import { portError } from "./port-templates"
+import type { PortTemplate } from "@/services/receiving-models"
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes"
 import { useDraftSwitch } from "@/components/receiving/use-draft-switch"
 import { SupplyModelsPanel } from "@/components/receiving/supply-models-panel"
@@ -58,6 +61,7 @@ import { ModelRevisionShell, type ModelWorkspaceTab } from "./model-revision-she
 interface DeviceRevisionFormState {
   name: string
   description: string
+  port_templates: PortTemplate[]
   standard_components: BomDraftItem[]
 }
 
@@ -66,6 +70,7 @@ const KIND_ORDER = Object.keys(COMPONENT_KIND_LABELS)
 function toFormState(rev: CatalogRevisionDTO): DeviceRevisionFormState {
   return {
     name: rev.name ?? "",
+    port_templates: rev.port_templates ?? [],
     description: rev.description ?? "",
     standard_components: (rev.standard_components ?? []).map((c) => ({
       id: c.id,
@@ -101,8 +106,10 @@ function DeviceModelDetail({ id }: { id: string }) {
   const [form, setForm] = useState<DeviceRevisionFormState>(() => ({
     name: "",
     description: "",
+    port_templates: [],
     standard_components: [],
   }))
+  const [draftVersion, setDraftVersion] = useState<number>()
   const [dirty, setDirty] = useState(false)
   const [conflict, setConflict] = useState<VersionConflictState | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
@@ -168,6 +175,7 @@ function DeviceModelDetail({ id }: { id: string }) {
 
   useEffect(() => {
     if (selectedRevision && !dirty) {
+      setDraftVersion(selectedRevision.version)
       setForm(toFormState(selectedRevision))
     }
   }, [selectedRevision, dirty])
@@ -299,6 +307,8 @@ function DeviceModelDetail({ id }: { id: string }) {
   }
 
   const validateDraft = (): string | null => {
+    const issue = portError(form.port_templates)
+    if (issue) return issue
     if (!form.name.trim()) {
       return "请填写配置名称"
     }
@@ -332,7 +342,8 @@ function DeviceModelDetail({ id }: { id: string }) {
   const saveMutation = useMutation({
     mutationFn: async () => {
       if (!selectedRevision) throw new Error("missing revision")
-      return deviceModelsService.updateRevision(id, selectedRevision.id, selectedRevision.version, {
+      return deviceModelsService.updateRevision(id, selectedRevision.id, draftVersion ?? selectedRevision.version, {
+        port_templates: form.port_templates,
         name: form.name.trim(),
         description: form.description.trim(),
         standard_components: form.standard_components.map((c) => ({
@@ -344,6 +355,7 @@ function DeviceModelDetail({ id }: { id: string }) {
       })
     },
     onSuccess: (res) => {
+      queryClient.setQueryData(queryKeys.deviceModelRevision(id, res.data.id), res)
       notify.success("设备配置草稿已保存")
       setDirty(false)
       setConflict(null)
@@ -741,6 +753,13 @@ function DeviceModelDetail({ id }: { id: string }) {
                 </div>
               )
             )}
+
+            <PortTemplateEditor
+              key={selectedRevision.id}
+              rows={form.port_templates}
+              editable={editable}
+              onChange={(port_templates) => patchForm((prev) => ({ ...prev, port_templates }))}
+            />
 
             <div className="space-y-3">
               <div className="flex flex-wrap items-start justify-between gap-3">

@@ -91,7 +91,23 @@ type CatalogModel struct {
 
 func (CatalogModel) TableName() string { return "ast_device_model" }
 
+// PortTemplate describes one physical connector relative to the revision's host.
+// Channel order is lane order. An absent index is unknown, including on fixed switches.
+type PortTemplate struct {
+	Name      string        `json:"name"`
+	Protocol  string        `json:"protocol"`
+	Connector string        `json:"connector"`
+	SpeedMbps int64         `json:"speed_mbps"`
+	Channels  []PortChannel `json:"channels"`
+}
+
+type PortChannel struct {
+	Number string `json:"number"`
+	Index  *int   `json:"index,omitempty"`
+}
+
 type CatalogRevision struct {
+	PortTemplates datatypes.JSONType[[]PortTemplate] `gorm:"-:migration;type:jsonb" json:"port_templates"`
 	AssetRecord
 	ModelID      uuid.UUID `gorm:"type:uuid;not null" json:"model_id"`
 	Name         string    `gorm:"size:128;not null;default:''" json:"name,omitempty"`
@@ -477,6 +493,7 @@ type LogicalObject struct {
 	Members    []string          `json:"members"`
 }
 type EquipmentObservation struct {
+	SampleTimes   map[Capability]time.Time `json:"sample_times,omitempty"`
 	ObservedAt    time.Time                `json:"observed_at"`
 	Source        string                   `json:"source"`
 	Health        string                   `json:"health"`
@@ -486,7 +503,24 @@ type EquipmentObservation struct {
 	LogicalConfig *[]LogicalObject         `json:"logical_config,omitempty"`
 	Metrics       *[]ObservedMetricReading `json:"metrics,omitempty"`
 }
+type PanelSample struct {
+	TaskID     uuid.UUID  `json:"task_id"`
+	Capability Capability `json:"capability"`
+	At         time.Time  `json:"at"`
+	State      string     `json:"state"`
+	Priority   *int       `json:"priority,omitempty"`
+}
+type AutomaticAttempt struct {
+	Capability Capability `json:"capability"`
+	StartedAt  time.Time  `json:"started_at"`
+	State      string     `json:"state"`
+	Reason     string     `json:"reason,omitempty"`
+	Priority   *int       `json:"priority,omitempty"`
+}
+
 type DeviceLedgerRepository interface {
+	AutomaticAttempts(context.Context, uuid.UUID) ([]AutomaticAttempt, error)
+	PanelSamples(context.Context, uuid.UUID) ([]PanelSample, error)
 	SAN(context.Context, uuid.UUID) (*SANLedger, error)
 	SaveSAN(context.Context, uuid.UUID, SANLedger) (bool, error)
 	Observation(context.Context, uuid.UUID) (*EquipmentObservation, error)
@@ -642,6 +676,7 @@ type AssetFilter struct {
 	Value any
 }
 type AssetQuery struct {
+	AsOf                   *time.Time
 	CreatedFrom, CreatedTo *time.Time
 	Filters                []AssetFilter
 	Search                 string
@@ -800,6 +835,8 @@ type WarrantyRepairReader interface {
 }
 
 type ReceivingRepositories struct {
+	Cabling              CablingRepository
+	Ports                PortRepository
 	RepairSummaries      AssetRepository[RepairReportSummary]
 	RepairDetails        AssetRepository[RepairReportDetail]
 	StockPolicies        AssetRepository[DiskStockPolicy]

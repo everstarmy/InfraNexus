@@ -65,6 +65,9 @@ func TestOpenAPICoversRoutes(t *testing.T) {
 			t.Errorf("route missing from OpenAPI: %s", key)
 			continue
 		}
+		if key == "GET /api/v1/assets/ports/history" && !strings.Contains(string(operation), "#/components/schemas/ReceivingPortHistoryRow") {
+			t.Error("port history must document channel and module records, not generic asset actions")
+		}
 		var doc struct {
 			Security json.RawMessage `json:"security"`
 		}

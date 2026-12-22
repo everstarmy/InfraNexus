@@ -732,7 +732,11 @@ export function WorkPartDialog({
                                         aria-label={`加装配件 ${idx + 1} 安装槽位`}
                                         className="h-7 w-full bg-background font-mono text-xs sm:w-40"
                                         maxLength={64}
-                                        placeholder="槽位（如 DIMM-A1）"
+                                        placeholder={part?.kind === "optical_module"
+                                          ? "如 FC-0 或 3/12"
+                                          : part && ["hba", "nic", "controller"].includes(part.kind)
+                                            ? "填写实际板卡槽位"
+                                            : "槽位（如 DIMM-A1）"}
                                         value={ch.slot_key ?? ""}
                                         onChange={(e) => updateSlotKey(ch.part_id, e.target.value)}
                                       />

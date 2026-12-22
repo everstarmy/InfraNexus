@@ -12,16 +12,20 @@ import (
 
 	"infranexus/internal/config"
 	"infranexus/internal/core/secret"
+	"infranexus/internal/domain"
 	"infranexus/internal/storage"
 )
 
 type AppContainer struct {
-	Config  *config.Config
-	Logger  *slog.Logger
-	DB      *gorm.DB
-	Redis   *redis.Client
-	Storage fiber.Storage
-	Cipher  *secret.Cipher
+	Trust      domain.SatelliteTrust
+	Polls      domain.PollService
+	PollDriver domain.PollDriver
+	Config     *config.Config
+	Logger     *slog.Logger
+	DB         *gorm.DB
+	Redis      *redis.Client
+	Storage    fiber.Storage
+	Cipher     *secret.Cipher
 
 	closers    []func()
 	background []func(ctx context.Context)

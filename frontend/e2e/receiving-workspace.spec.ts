@@ -28,6 +28,7 @@ async function mockReceiving(page: Page) {
   const items = ["A", "B"].map((id) => ({
     id,
     serial_number: id,
+    created_at: id === "A" ? "2026-12-11T12:00:00Z" : "2026-12-11T12:01:00Z",
     inspection_result: "pending",
     configuration_confirmed: false,
   }))
@@ -57,6 +58,7 @@ async function mockReceiving(page: Page) {
         list([{ ...model, id: second ? "server" : "other", name: second ? "型号乙" : "型号甲" }], 21),
       )
     }
+    if (path === "/arrival-orders/order/pricing") return json({ total_cents: 0, lines: [] })
     if (path === "/arrival-orders/order")
       return json({
         id: "order",
@@ -85,7 +87,7 @@ async function mockReceiving(page: Page) {
       }
       writes.push(path)
       Object.assign(items[0], route.request().postDataJSON().data)
-      return json(items[0])
+      return json({ item: items[0], receipt_version: 2 })
     }
     if (path.endsWith("/component-models"))
       return json(
@@ -332,12 +334,23 @@ for (const width of [360, 390]) {
     await mockReceiving(page)
     const ok = (data: unknown) => ({ json: { code: 200000, message: "ok", data } })
     await page.route("**/api/v1/arrival-orders/order", route =>
-      route.fulfill(ok({ id: "order", number: "PO1", state: "open", version: 1, name: "测试订单" })),
+      route.fulfill(ok({ id: "order", number: "PO1", state: "open", version: 1, name: "测试订单", allowed_actions: ["receive"] })),
+    )
+    const counts = {
+      planned_quantity: 2, registered_count: 1, missing_photo_count: 0,
+      ready_count: 1, review_count: 0, accepted_quantity: 0,
+    }
+    await page.route("**/receiving-jobs/order/progress", route =>
+      route.fulfill(ok({
+        state: "open", order_version: 1, totals: counts,
+        lines: [{ ...counts, line_id: "line", line_no: 1, device_model_revision_id: "server" }],
+        operators: [{ id: "tester", name: "tester" }],
+      })),
     )
     const serial = "X".repeat(128)
     await page.route("**/receiving-jobs/order/items?**", route =>
       route.fulfill(ok({ page: 1, page_size: 100, total: 1, items: [
-        { id: "device", line_id: "line", version: 1, serial_number: serial, photo_count: 1, receipt_id: null },
+        { id: "device", line_id: "line", operator_id: "tester", version: 1, serial_number: serial, photo_count: 1, receipt_id: null },
       ] })),
     )
     await page.goto("/arrival-orders/order")

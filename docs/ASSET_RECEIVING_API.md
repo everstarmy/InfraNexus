@@ -1,6 +1,8 @@
 # 到货验收、模型与实物资产 API 契约
 
-日期：2026-11-14。状态：已实现后端接口，前端页面尚未建设。领域与事务依据 [领域设计](ASSET_RECEIVING_DOMAIN.md)。本文定义前端交互契约；运行中 OpenAPI 已同步，路由和权限由同一注册表生成。使用 `python3 scripts/generate-receiving-openapi.py` 更新接口结构。接口上线需部署新版本并执行迁移，工作区代码不代表已部署。
+日期：2026-11-14。状态：已实现后端接口，截至 2026-12-13 已有型号、到货、验收及设备页面，验收范围见 [任务清单](DEVELOPMENT_TODO.md)。领域与事务依据 [领域设计](ASSET_RECEIVING_DOMAIN.md)。本文定义前端交互契约；运行中 OpenAPI 已同步，路由和权限由同一注册表生成。使用 `python3 scripts/generate-receiving-openapi.py` 更新接口结构。接口上线需部署新版本并执行迁移，工作区代码不代表已部署。
+
+配线登记与查询见 [L01 配线资源](CABLING.md)，双向追踪与历史回查见 [L02 线路追踪](CABLING_TRACE.md)。配线资源批量导入、接线预检与可用路径查询见 [L04 接口](CABLING_BATCH.md#接口)。
 
 ## 1. 公共约定
 
@@ -75,9 +77,9 @@ metadata 的 data：`spec_schemas` 按组件 kind 或统一 device 键返回 sch
 | POST `C/:id/revisions/:revisionID/publish` | expected_version；整体校验并冻结，返回已发布版本 |
 | DELETE `C/:id/revisions/:revisionID` | expected_version；只删未引用草稿，不回收已分配 revision_no |
 
-组件版本 data：`{tracking_mode:"individual",unit:"piece",spec:{schema_version:1,...}}`。
+组件版本 data：`{tracking_mode:"individual",unit:"piece",spec:{schema_version:1,...},port_templates?}`。
 
-设备配置草稿 data：`{name,description,standard_components}`。标配明细引用组件型号版本，必须已在设备型号的兼容清单中。复制配置只复制说明和标配。
+设备配置草稿 data：`{name,description,standard_components,port_templates?}`。标配明细引用组件型号版本，必须已在设备型号的兼容清单中。复制配置保留说明、标配和端口模板。两类版本均支持 [端口模板](PORT_TEMPLATES.md)，草稿更新时省略 port_templates 则保留，传空数组则清空。验收完成时按模板生成物理端口与通道。存量设备见[端口查询、预览与补建 API](PORT_INSTANCES.md#api)。跨设备查询和通道核对见[端口台账 API](PORT_LEDGER.md#接口与权限)。退役端口、光模块和工单来源查询见[端口历史 API](PORT_LIFECYCLE.md#查询历史)。
 
 设备型号共享 API（前缀 `/model-management/device-models/:id`）：
 
@@ -481,7 +483,8 @@ ORDER BY b.supplier_id, r.model_id;
 
 - 本机按 Fabric 标识 `context` 和可选 `fid` 隔离对象。FID 取 1 至 128，省略表示未登记。相同 FID 不会跨设备合并。一个范围只有一份 Active Config。其成员引用独立的 `effective_zone`，允许与当前定义不同。
 - `alias`、`effective_zone` 成员使用 WWPN 或十进制 `Domain,Index`，普通 `zone` 还可引用 Alias。WWPN 支持 16 位十六进制、冒号和短横线分隔。端点角色为 `initiator`、`target` 或 `unknown`。映射的两个成员依次为主机、存储 WWPN。被引用的对象需先解除引用才能删除。
-- 端口使用面板号或 Slot/Port。Index 单独登记。可选端口属性包括 `address`、`blade_model`、`speed`（Gbit/s）、`rx` 和 `tx`（dBm）、`temperature`（°C）、`wavelength`（nm）、`crc`、`discard`、`resets`。状态着色仅反映登记值，手工台账与运行快照各自追溯。
+- 端口使用面板号或 Slot/Port。Index 单独登记。可选端口属性包括 `address`、`blade_model`、`speed`（Gbit/s）、`rx` 和 `tx`（dBm）、`temperature`（°C）、`wavelength`（nm）、`crc`、`discard`、`resets`。手工台账与运行快照各自追溯。
+- 在端口对象的 `attributes` 中提供 `"physical-states":"online"`，面板优先使用物理状态，缺省时读取 `state`。在线为绿色闪烁，离线（`offline`）为红色，未插模块（`no_module`）为灰色实心，状态未知为空心。SFP-DD 左右两灯分别对应 A、B 通道，独立着色和闪烁，点击左右两侧可选中相应端口。G620、G630 和 FC32-64 的 QSFP 插位从左到右分别显示 4 个连续 FC 端口，各灯独立着色和闪烁。点击灯位或使用左右方向键切换端口。核心刀片的 ICL 按物理插位保留单灯。仅同一端口的状态来源冲突时显示蓝色。闪烁可手动关闭，也遵循系统的减少动态效果设置。状态灯仅反映已记录状态。
 
 ### 设备运行快照
 

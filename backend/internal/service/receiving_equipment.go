@@ -145,17 +145,19 @@ func equipmentConfiguration(info domain.DeviceLedgerInfo) *equipmentInventory {
 	return &equipmentInventory{facts, title, breakdown}
 }
 
+func equipmentMetricFor(key, label, unit, scope string) equipmentMetric {
+	return equipmentMetric{Key: key, Label: label, Unit: unit, Scope: scope, Readings: []equipmentReading{}}
+}
 func monitoringPlan(category string) *equipmentMonitoring {
-	metric := func(key, label, unit, scope string) equipmentMetric {
-		return equipmentMetric{Key: key, Label: label, Unit: unit, Scope: scope, Readings: []equipmentReading{}}
-	}
+	metric := equipmentMetricFor
+
 	plan := equipmentMonitoring{Status: "not_connected"}
 	switch category {
 	case "server":
 		plan.PlannedSource = "Redfish"
 		plan.Metrics = []equipmentMetric{metric("inlet_temperature", "进风温度", "°C", "sensor"), metric("system_power", "整机功耗", "W", "device"), metric("fan_speed", "风扇转速", "RPM", "fan")}
 	case "fc_switch":
-		plan.PlannedSource = "光纤交换机只读接口或 SNMP"
+		plan.PlannedSource = "Brocade FOS 只读接口"
 		plan.Metrics = []equipmentMetric{metric("online_ports", "在线 FC 端口", "口", "device"), metric("port_rx_rate", "端口接收速率", "Mbps", "port"), metric("port_crc_errors", "端口 CRC 错误累计", "次", "port")}
 	case "storage":
 		plan.PlannedSource = "阵列只读管理接口"
@@ -171,9 +173,15 @@ func monitoringWithObservation(category string, obs *domain.EquipmentObservation
 	if plan == nil || obs == nil || obs.Metrics == nil || len(*obs.Metrics) == 0 {
 		return plan
 	}
+	if category == "server" && obs.Source == "h3c.redfish" {
+		plan.Metrics = append(plan.Metrics, equipmentMetricFor("temperature", "温度传感器", "°C", "sensor"))
+	}
 	byKey := make(map[string][]equipmentReading)
 	for _, m := range *obs.Metrics {
 		observedAt := obs.ObservedAt
+		if sampled, ok := obs.SampleTimes[domain.Performance]; ok {
+			observedAt = sampled
+		}
 		if m.ObservedAt != nil && !m.ObservedAt.IsZero() {
 			observedAt = *m.ObservedAt
 		}
@@ -441,11 +449,15 @@ func validateObservation(v domain.EquipmentObservation, category string) error {
 			if err := validateSAN(*v.LogicalConfig, false); err != nil {
 				return err
 			}
-		} else if category != "storage" {
-			return assetErr("VALIDATION_FAILED", "该设备不支持逻辑配置")
+		} else if category == "server" {
+			for _, obj := range *v.LogicalConfig {
+				if obj.Kind != "raid_volume" || strings.TrimSpace(obj.Name) == "" || len(obj.Members) == 0 {
+					return assetErr("VALIDATION_FAILED", "服务器逻辑盘缺少有效成员")
+				}
+			}
 		} else {
 			for _, obj := range *v.LogicalConfig {
-				if !slices.Contains([]string{"pool", "volume", "host", "host_group", "mapping"}, obj.Kind) || strings.TrimSpace(obj.Name) == "" {
+				if !slices.Contains([]string{"pool", "volume", "host", "host_group", "lun_group", "fc_port", "mapping"}, obj.Kind) || strings.TrimSpace(obj.Name) == "" {
 					return assetErr("VALIDATION_FAILED", "逻辑对象类型或名称无效")
 				}
 			}

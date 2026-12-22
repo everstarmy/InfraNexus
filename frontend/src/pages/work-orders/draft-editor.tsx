@@ -1,3 +1,5 @@
+import { CableWorkEditor } from "./cable-work-editor"
+import type { CableWork } from "@/services/work-orders"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { useStore } from "@tanstack/react-form"
@@ -125,6 +127,7 @@ const draftTaskSchema = z.object({
     "device.warranty",
     "device.offboard",
     "generic.manual",
+    "cabling.change",
   ]),
   stage_order: z.number().int("波次须为整数").min(1, "波次最小为 1").max(20, "波次最大为 20"),
   sequence: z.number().int(),
@@ -144,6 +147,12 @@ const workOrderDraftSchema = z
   })
   .superRefine((values, ctx) => {
     values.tasks.forEach((task, idx) => {
+      if(task.task_type==="cabling.change"){
+        const p=task.payload as CableWork
+        if(!p.end_id || ((p.operation==="connect"||p.operation==="move")&&!p.target)||((p.operation==="activate"||p.operation==="release")&&!p.versions?.length)){
+          ctx.addIssue({code:"custom",path:["tasks",idx,"title"],message:"请选好插头与目标端面或确认路径版本"})
+        }
+      }
       if (task.task_type === "generic.manual") {
         const p = task.payload as unknown as ManualTaskPayload
         const items = p?.items ?? []
@@ -1282,6 +1291,8 @@ export function MountDraftEditor({
                       </Empty>
                     )}
                   </div>
+                ) : task.task_type==="cabling.change" ? (
+                  <CableWorkEditor value={task.payload as CableWork} disabled={busy||stocktakeLinked} onChange={payload=>updateTask(idx,{...task,payload})}/>
                 ) : (
                   <ManualChecklistEditor
                     payload={task.payload as unknown as ManualTaskPayload}

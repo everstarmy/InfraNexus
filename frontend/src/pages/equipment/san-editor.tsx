@@ -41,6 +41,16 @@ export function SANAction(props: Props) {
 
 const fields: Record<string, string> = {
   index: "Index",
+  "default-index": "Default Index",
+  wwpn: "WWPN",
+  "port-type-string": "端口角色",
+  "port-type": "端口类型码",
+  "trunk-port-enabled": "Trunk 设置码",
+  "pod-license-status": "POD 授权",
+  "pod-license-state": "POD 状态",
+  "operational-status": "运行状态码",
+  "fabric-port-name": "Fabric 端口 WWPN",
+  "port-index": "登录端口 Index",
   domain: "Domain ID",
   address: "FC 地址",
   speed: "协商速率 (Gbit/s)",
@@ -59,6 +69,8 @@ const fields: Record<string, string> = {
   connector: "对端端口",
   note: "备注",
   state: "端口状态",
+  "physical-states": "物理状态",
+  "physical-state": "物理状态",
   type: "端口类型",
   role: "角色",
   port: "本机端口",
@@ -77,6 +89,10 @@ function Editor({ device, row, initial, close }: Props & { close: () => void }) 
   const [fid, setFID] = useState(String(base.fid ?? (base.context ? undefined : last?.fid) ?? ""))
   const [name, setName] = useState(base.name ?? "")
   const [attrs, setAttrs] = useState<Record<string, string>>(base.attributes ?? {})
+  const stateField =
+    ["physical-states", "physical-state", "state", "State", "状态"].find((k) =>
+      Object.hasOwn(attrs, k),
+    ) ?? "physical-states"
   const [members, setMembers] = useState(
     row?.kind === "active_config" ? activeText(row, rows) : (row?.members.join("; ") ?? ""),
   )
@@ -169,7 +185,11 @@ function Editor({ device, row, initial, close }: Props & { close: () => void }) 
         {choices ? (
           <NativeSelect
             className="w-full"
-            value={attrs[key] ?? ""}
+            value={
+              key === stateField
+                ? (attrs[key]?.toLowerCase().replace(/[- ]+/g, "_") ?? "")
+                : (attrs[key] ?? "")
+            }
             onChange={(e) => setAttrs({ ...attrs, [key]: e.target.value })}
           >
             <NativeSelectOption value="">
@@ -179,6 +199,12 @@ function Editor({ device, row, initial, close }: Props & { close: () => void }) 
               <NativeSelectOption key={value} value={value}>
                 {(
                   {
+                    online: "Online · 在线",
+                    offline: "Offline · 离线",
+                    no_module: "No_Module · 未插模块",
+                    no_light: "No_Light · 无光",
+                    disabled: "Disabled · 禁用",
+                    faulty: "Faulty · 故障",
                     initiator: "主机 Initiator",
                     target: "存储 Target",
                     unknown: "待确认",
@@ -303,7 +329,14 @@ function Editor({ device, row, initial, close }: Props & { close: () => void }) 
               <>
                 {field("index")}
                 {field("domain")}
-                {field("state", ["Online", "Offline", "No_Light", "Disabled", "Faulty"])}
+                {field(stateField, [
+                  "online",
+                  "offline",
+                  "no_module",
+                  "no_light",
+                  "disabled",
+                  "faulty",
+                ])}
                 {field("type", ["F_Port", "E_Port", "EX_Port", "G_Port", "U_Port", "D_Port"])}
                 {field("speed")}
                 {field("address")}

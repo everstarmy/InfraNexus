@@ -174,6 +174,9 @@ func (configurationTaskHandler) ValidateAndProject(task domain.WorkOrderTask, en
 				if part.Placement != "installed" || part.DeviceID == nil || *part.DeviceID != devID {
 					add(&devID, "parts", "PART_NOT_INSTALLED", part.InternalCode+" 当前未安装在该设备上", false)
 				} else if slot, hasSlot := installedParts[ch.PartID]; hasSlot && slot != "" {
+					if err := repairSlot(item.Parts, ch, slot); err != nil {
+						add(&devID, "parts", "REPAIR_SLOT_MISMATCH", "维修垫件必须安装到故障件原槽位", false)
+					}
 					if ch.Repair == nil || ch.Repair.Source != "vendor" {
 						delete(slots, slot)
 					}

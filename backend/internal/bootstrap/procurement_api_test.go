@@ -32,7 +32,14 @@ func TestProcurementMigrationPreservesOpenOrderAndAllowsReceiving(t *testing.T) 
 			RevisionNo: 1, State: "published", PublishedAt: &openedAt, PublishedBy: &actor.ID,
 			Spec: datatypes.NewJSONType(domain.AssetSpec{SchemaVersion: 1})}
 		for _, record := range []any{&actor, &supplier, &model, &revision} {
-			if err := db.Create(record).Error; err != nil {
+			insert := db
+			if record == &model {
+				// The legacy device model table predates the v38 Brocade panel.
+				insert = db.Omit("BrocadeModel")
+			} else if record == &revision {
+				insert = db.Omit("PortTemplates") // Added in v40.
+			}
+			if err := insert.Create(record).Error; err != nil {
 				t.Fatalf("create legacy %T: %v", record, err)
 			}
 		}

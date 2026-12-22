@@ -1,0 +1,4 @@
+[
+  {"name":"P0","protocol":"FC","connector":"SFP","speed_mbps":32000,"channels":[{"number":"0"}]},
+  {"name":"P1","protocol":"FC","connector":"SFP","speed_mbps":32000,"channels":[{"number":"1"}]}
+]

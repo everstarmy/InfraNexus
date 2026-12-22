@@ -25,7 +25,7 @@ import type {
   WorkOrderTaskInput,
   WorkOrderTaskType,
 } from "@/services/work-orders"
-import { workOrderKinds } from "@/services/work-orders"
+import { cableActions, type CableWork, workOrderKinds } from "@/services/work-orders"
 import { hardwareSummary } from "@/pages/assets/hardware-summary"
 import type { ExecutionTargetItem } from "./workflow-dialogs"
 import { formatDeviceHeadline } from "./device-identity"
@@ -38,6 +38,7 @@ export const taskCreatorGuides: Record<WorkOrderTaskType, string> = {
   "device.configuration": "① 选择在库或在服服务器 → ② 点击单台右侧「组件」设定安装/拆除配件（若有拆件需选回库库房）",
   "device.warranty": "① 设定统一维保月数与服务商 → ② 批量选择需更新维保的服务器（默认批准后由系统自动完成）",
   "device.offboard": "① 选择退网回库的目标库房/库位 → ② 选择需下线的在服服务器（执行时按断电→释IP→拆机→回库推进）",
+  "cabling.change": "每个子任务操作一个插头或一组业务通道。两端分别登记，业务占用须先完成物理接线。",
   "generic.manual": "自定义现场核验指引与检查项清单，执行人将逐条确认登记结果",
 }
 
@@ -124,6 +125,18 @@ export const taskPluginRegistry: Record<WorkOrderTaskType, TaskPluginConfig> = {
     requiresChange: true,
     outcomes: ["powered_off", "ips_released", "dismounted", "stored"],
     supportsDeviceSelection: true,
+    supportsAutoExecute: false,
+    defaultExecutionMode: "manual",
+  },
+  "cabling.change": {
+    type: "cabling.change",
+    label: workOrderKinds["cabling.change"],
+    description: "布线、改线、拆线及业务通道预占",
+    icon: Network,
+    defaultStage: 1,
+    requiresChange: true,
+    outcomes: ["completed", "failed"],
+    supportsDeviceSelection: false,
     supportsAutoExecute: false,
     defaultExecutionMode: "manual",
   },
@@ -244,6 +257,8 @@ export function createBlankTask(
           items: [],
         } satisfies OffboardTaskPayload,
       }
+    case "cabling.change":
+      return {id,task_type:taskType,stage_order:stage,sequence,title:cfg.label,execution_mode:execMode,payload:{operation:"connect",end_id:"",expected_version:0}}
     case "generic.manual":
       return {
         id,
@@ -263,7 +278,7 @@ export function createBlankTask(
 }
 
 export function collectTaskDeviceIds(task: Pick<WorkOrderTaskInput, "task_type" | "payload">): string[] {
-  if (task.task_type === "generic.manual") return []
+  if (task.task_type === "generic.manual" || task.task_type === "cabling.change") return []
   const items = (task.payload as { items?: { device_id?: string }[] })?.items ?? []
   return items.map((i) => i.device_id).filter((id): id is string => Boolean(id))
 }
@@ -455,6 +470,10 @@ export function buildExecutionTargets(
   task: WorkOrderTask,
   deviceContext?: Record<string, MountDeviceOption>,
 ): ExecutionTargetItem[] {
+  if(task.task_type==="cabling.change"){
+    const p=task.payload as CableWork
+    return [{subjectKey:"line",deviceId:null,title:cableActions[p.operation],subtitle:p.label||p.end_id,required:true}]
+  }
   if (task.task_type === "generic.manual") {
     const p = task.payload as unknown as ManualTaskPayload
     return (p.items ?? []).map((item) => ({
@@ -520,6 +539,7 @@ export function describeTaskItem(
   subjectKey: string,
   deviceContext?: Record<string, MountDeviceOption>,
 ): string {
+  if(task.task_type==="cabling.change")return String(task.payload.label||task.title)
   if (task.task_type === "generic.manual") {
     const p = task.payload as unknown as ManualTaskPayload
     const item = p.items?.find((i) => i.item_key === subjectKey)

@@ -34,7 +34,16 @@ export interface ModelCompatibilityDTO {
   confirmed_at?: string | null
 }
 
+export interface PortTemplate {
+  name: string
+  protocol: string
+  connector: string
+  speed_mbps: number
+  channels: { number: string; index?: number }[]
+}
+
 export interface CatalogRevisionDTO {
+  port_templates?: PortTemplate[]
   id: string
   version: number
   created_at: string
@@ -142,12 +151,14 @@ export interface ModelCompatibilityInput {
 }
 
 export interface ComponentRevisionUpdateInput {
+  port_templates?: PortTemplate[]
   tracking_mode: "individual"
   unit: "piece"
   spec: AssetSpec
 }
 
 export interface DeviceRevisionUpdateInput {
+  port_templates?: PortTemplate[]
   name: string
   description: string
   standard_components: ModelStandardComponentInput[]

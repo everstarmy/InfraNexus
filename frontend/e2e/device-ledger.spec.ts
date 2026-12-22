@@ -82,6 +82,7 @@ test("设备台账显示在位配置和位置，按验收单追溯并展开组�
         total: 1,
       }
     if (path === "/assets/devices/dev") data = device
+    if (path === "/assets/devices/dev/ports") data = []
     if (path.endsWith("/current-configuration"))
       data = { configuration_version: 1, component_count: 8 }
     if (path.endsWith("/original-configuration"))
@@ -132,13 +133,18 @@ test("设备台账显示在位配置和位置，按验收单追溯并展开组�
   )
   await page.getByPlaceholder("输入验收单号筛选…").fill("RC-01")
   await filtered
-  await page.getByRole("button", { name: "DEV-01", exact: true }).click()
+  await page.getByRole("link", { name: "DEV-01", exact: true }).click()
+  await expect(page).toHaveURL(/\/assets\/devices\/dev$/)
   await page.locator("summary").filter({ hasText: "DDR5 128G × 8" }).click()
   await expect(page.getByText("MEM-01", { exact: true })).toBeVisible()
   await expect(page.getByText(/当前槽位: DIMM-01/)).toBeVisible()
   await page.getByRole("tab", { name: "配置差异对比" }).click()
   await expect(page.getByText("内存 512 GB", { exact: true })).toBeVisible()
   await expect(page.getByText("内存 1 TB", { exact: true })).toBeVisible()
+  await page.getByRole("tab", { name: "端口实例" }).click()
+  await expect(page.getByText("暂无有效端口")).toBeVisible()
+  await expect(page.getByRole("button", { name: "补建预览" })).toHaveCount(0)
+  await expect(page.getByRole("link", { name: "端口历史" })).toHaveCount(0)
   expect(prices).toEqual([])
 })
 
@@ -183,4 +189,66 @@ test("订单管理员可在台账列设置中查看零元与缺价", async ({ pa
   await expect(page.getByText("¥0.00", { exact: true })).toBeVisible()
   await expect(page.getByText("金额未知", { exact: true })).toBeVisible()
   expect(requestedCost).toBe(true)
+})
+
+test("端口历史保留已拆板卡、模块和工单来源，按权限显示工单链接", async ({ page }) => {
+  const permissions = ["assets", "assets:devices", "assets:devices:read", "assets:devices:history"]
+  const record = {
+    id: "old-1",
+    kind: "port",
+    device_id: "dev",
+    asset_code: "AS-01",
+    port_id: "old-port",
+    port_name: "FC0",
+    slot_key: "PCI-1",
+    part_item_id: "part",
+    part_sn: "HBA-OLD",
+    part_code: "PART-01",
+    valid_from: "2026-11-01T01:00:00Z",
+    valid_until: "2026-11-02T01:00:00Z",
+    number: "0",
+    start_order_id: "first",
+    start_order: "WO-01",
+    end_order_id: "second",
+    end_order: "WO-02",
+    wwpn: "100000000012ABCD",
+    record_version: 1,
+    observed_at: "2026-11-01T02:00:00Z",
+    source: "现场核对",
+  }
+  await page.route("**/api/v1/**", (route) => {
+    const path = new URL(route.request().url()).pathname
+    let data: unknown = { items: [], total: 0 }
+    if (path.endsWith("/auth/setup")) data = { initialized: true }
+    if (path.endsWith("/auth/me"))
+      data = { id: "reader", username: "reader", roles: [], permissions, preferences: {} }
+    if (path.endsWith("/assets/ports/history"))
+      data = {
+        items: [
+          record,
+          {
+            ...record,
+            id: "module-1",
+            kind: "module",
+            part_code: "MOD-01",
+            part_sn: "OPTIC-OLD",
+            module_sn: "OPTIC-OLD",
+          },
+        ],
+        total: 2,
+      }
+    return route.fulfill({ json: { code: 200000, message: "ok", data } })
+  })
+  await page.goto("/assets/ports/history")
+  await expect(page.getByRole("cell", { name: "100000000012ABCD 未知" })).toBeVisible()
+  await expect(page.getByText("HBA-OLD", { exact: true })).toBeVisible()
+  await expect(page.getByText("光模块", { exact: true })).toBeVisible()
+  await expect(page.getByText("WO-02", { exact: true })).toHaveCount(2)
+  await expect(page.getByRole("link", { name: "WO-02" })).toHaveCount(0)
+  permissions.push("work-orders:read")
+  await page.reload()
+  await expect(page.getByRole("link", { name: "WO-02" }).first()).toHaveAttribute(
+    "href",
+    "/work-orders/second",
+  )
 })

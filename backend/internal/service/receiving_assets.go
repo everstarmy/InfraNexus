@@ -86,6 +86,12 @@ type configurationDifference struct {
 
 func (s *receivingService) asset(ctx context.Context, r domain.ReceivingRepositories, c domain.ReceivingCall) (any, error) {
 	op := strings.TrimPrefix(c.Operation, "asset.")
+	if strings.HasPrefix(op, "cabling.") {
+		return cabling(ctx, r.Cabling, c)
+	}
+	if strings.HasPrefix(op, "ports.") {
+		return portLedger(ctx, r, c)
+	}
 	if op == "renewals.get" {
 		return r.Procurement.RenewalCounts(ctx)
 	}
@@ -321,9 +327,15 @@ func (s *receivingService) asset(ctx context.Context, r domain.ReceivingReposito
 			}{detail, event.ID}, e
 		}
 	}
-	d, e := r.AssetDevices.Get(ctx, c.ID, false)
+	d, e := r.AssetDevices.Get(ctx, c.ID, op == "devices.ports.backfill")
 	if e != nil {
 		return nil, e
+	}
+	switch op {
+	case "devices.ports.get":
+		return r.Ports.Active(ctx, d.ID)
+	case "devices.ports.preview", "devices.ports.backfill":
+		return devicePortCommand(ctx, r, *d, c)
 	}
 	if op == "devices.san" {
 		return saveSAN(ctx, r, c)
@@ -366,8 +378,17 @@ func (s *receivingService) asset(ctx context.Context, r domain.ReceivingReposito
 			return nil, err
 		}
 		enrichedObs, alertHistory := enrichObservation(observation, handlings)
+		attempts, err := r.DeviceLedger.AutomaticAttempts(ctx, d.ID)
+		if err != nil {
+			return nil, err
+		}
+		var panel []domain.PanelSample
 		var ledger *domain.SANLedger
 		if info[d.ID].Category == "fc_switch" {
+			panel, err = r.DeviceLedger.PanelSamples(ctx, d.ID)
+			if err != nil {
+				return nil, err
+			}
 			ledger, err = r.DeviceLedger.SAN(ctx, d.ID)
 			if err != nil {
 				return nil, err
@@ -380,6 +401,8 @@ func (s *receivingService) asset(ctx context.Context, r domain.ReceivingReposito
 		return struct {
 			domain.AssetDevice
 			domain.DeviceLedgerInfo
+			Attempts     []domain.AutomaticAttempt       `json:"automatic_attempts,omitempty"`
+			Panel        []domain.PanelSample            `json:"panel_samples,omitempty"`
 			SAN          *domain.SANLedger               `json:"san,omitempty"`
 			Observation  *domain.EquipmentObservation    `json:"observation,omitempty"`
 			AlertHistory []domain.EquipmentAlertHandling `json:"alert_history,omitempty"`
@@ -388,7 +411,7 @@ func (s *receivingService) asset(ctx context.Context, r domain.ReceivingReposito
 			Contracts    []domain.DeviceContract         `json:"contracts"`
 			Location     *domain.AssetLocation           `json:"location"`
 			BaselineID   uuid.UUID                       `json:"baseline_id"`
-		}{*d, info[d.ID], ledger, enrichedObs, alertHistory, equipmentConfiguration(info[d.ID]), monitoringWithObservation(info[d.ID].Category, enrichedObs), contracts, loc, base.ID}, e
+		}{*d, info[d.ID], attempts, panel, ledger, enrichedObs, alertHistory, equipmentConfiguration(info[d.ID]), monitoringWithObservation(info[d.ID].Category, enrichedObs), contracts, loc, base.ID}, e
 	case "devices.history":
 		q, e := assetPage(c)
 		if e != nil {

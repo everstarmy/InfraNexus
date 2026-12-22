@@ -8,17 +8,55 @@ import (
 	"github.com/spf13/viper"
 )
 
+type MetricWindows struct {
+	RawDays        int `mapstructure:"raw_days"`
+	FiveMinuteDays int `mapstructure:"five_minute_days"`
+	HourlyDays     int `mapstructure:"hourly_days"`
+	DailyDays      int `mapstructure:"daily_days"`
+	CompressDays   int `mapstructure:"compress_days"`
+}
+type ForwardConfig struct {
+	OID       string `mapstructure:"oid"`
+	ID        string `mapstructure:"id"`
+	Name      string `mapstructure:"name"`
+	Kind      string `mapstructure:"kind"`
+	TargetEnv string `mapstructure:"target_env"`
+	SecretEnv string `mapstructure:"secret_env"`
+	Username  string `mapstructure:"username"`
+	From      string `mapstructure:"from"`
+	To        string `mapstructure:"to"`
+	Template  string `mapstructure:"template"`
+	Rate      int    `mapstructure:"rate"`
+	Critical  bool   `mapstructure:"critical"`
+	Device    string `mapstructure:"device"`
+}
+type CollectionConfig struct {
+	TaskDays           int             `mapstructure:"task_days"`
+	DatabaseBudgetGiB  int64           `mapstructure:"database_budget_gib"`
+	ReleaseKey         string          `mapstructure:"release_key"`
+	Forward            []ForwardConfig `mapstructure:"forward"`
+	SyslogCert         string          `mapstructure:"syslog_cert"`
+	SyslogKey          string          `mapstructure:"syslog_key"`
+	Metrics            MetricWindows   `mapstructure:"metrics"`
+	Timescale          bool            `mapstructure:"timescale"`
+	LeaseHours         int             `mapstructure:"lease_hours"`
+	SatelliteListen    string          `mapstructure:"satellite_listen"`
+	SatelliteStateDir  string          `mapstructure:"satellite_state_dir"`
+	SatelliteHosts     []string        `mapstructure:"satellite_hosts"`
+	ManagementNetworks []string        `mapstructure:"management_networks"`
+}
 type Config struct {
-	App       AppConfig       `mapstructure:"app"`
-	Database  DatabaseConfig  `mapstructure:"database"`
-	Redis     RedisConfig     `mapstructure:"redis"`
-	Session   SessionConfig   `mapstructure:"session"`
-	Security  SecurityConfig  `mapstructure:"security"`
-	JWT       JWTConfig       `mapstructure:"jwt"`
-	Storage   StorageConfig   `mapstructure:"storage"`
-	Directory DirectoryConfig `mapstructure:"ldap"`
-	Retention RetentionConfig `mapstructure:"retention"`
-	Logging   LoggingConfig   `mapstructure:"logging"`
+	Collection CollectionConfig `mapstructure:"collection"`
+	App        AppConfig        `mapstructure:"app"`
+	Database   DatabaseConfig   `mapstructure:"database"`
+	Redis      RedisConfig      `mapstructure:"redis"`
+	Session    SessionConfig    `mapstructure:"session"`
+	Security   SecurityConfig   `mapstructure:"security"`
+	JWT        JWTConfig        `mapstructure:"jwt"`
+	Storage    StorageConfig    `mapstructure:"storage"`
+	Directory  DirectoryConfig  `mapstructure:"ldap"`
+	Retention  RetentionConfig  `mapstructure:"retention"`
+	Logging    LoggingConfig    `mapstructure:"logging"`
 }
 
 type RetentionConfig struct {
@@ -122,6 +160,22 @@ func LoadConfig(path ...string) (*Config, error) {
 		return nil, fmt.Errorf("failed to read configuration: %w", err)
 	}
 	setLoggingDefaults(v)
+	v.SetDefault("collection.task_days", 30)
+	v.SetDefault("collection.database_budget_gib", 0)
+	v.SetDefault("collection.release_key", "")
+	v.SetDefault("collection.timescale", false)
+	v.SetDefault("collection.syslog_cert", "")
+	v.SetDefault("collection.syslog_key", "")
+	v.SetDefault("collection.metrics.raw_days", 30)
+	v.SetDefault("collection.metrics.five_minute_days", 90)
+	v.SetDefault("collection.metrics.hourly_days", 365)
+	v.SetDefault("collection.metrics.daily_days", 1825)
+	v.SetDefault("collection.metrics.compress_days", 7)
+	v.SetDefault("collection.lease_hours", 72)
+	v.SetDefault("collection.satellite_listen", "")
+	v.SetDefault("collection.satellite_state_dir", "")
+	v.SetDefault("collection.satellite_hosts", []string{})
+	v.SetDefault("collection.management_networks", []string{})
 	v.SetDefault("database.dsn", "")
 	v.SetDefault("retention.enabled", true)
 	v.SetDefault("retention.outbox_days", 30)
@@ -140,6 +194,9 @@ func LoadConfig(path ...string) (*Config, error) {
 	}
 	if err := cfg.ValidateRuntime(); err != nil {
 		return nil, err
+	}
+	if cfg.Collection.TaskDays < 30 || cfg.Collection.TaskDays > 365 || cfg.Collection.DatabaseBudgetGiB < 0 || cfg.Collection.DatabaseBudgetGiB > 1<<30 {
+		return nil, fmt.Errorf("invalid collection retention or capacity budget")
 	}
 	if cfg.Retention.OutboxDays < 1 || cfg.Retention.SyncLogDays < 1 {
 		return nil, fmt.Errorf("retention periods must be positive days")

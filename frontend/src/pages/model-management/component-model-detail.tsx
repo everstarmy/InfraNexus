@@ -1,3 +1,6 @@
+import { PortTemplateEditor } from "./port-template-editor"
+import { portError } from "./port-templates"
+import type { PortTemplate } from "@/services/receiving-models"
 import { useDraftSwitch } from "@/components/receiving/use-draft-switch"
 import { useEffect, useMemo, useState } from "react"
 import { useParams } from "react-router-dom"
@@ -53,7 +56,9 @@ function ComponentModelDetail({ id }: { id: string }) {
   const canHistory = can("model-management:component-models:history")
 
   const [selectedRevisionId, setSelectedRevisionId] = useState<string | null>(null)
+  const [ports, setPorts] = useState<PortTemplate[]>([])
   const [specDraft, setSpecDraft] = useState<AssetSpec>({ schema_version: 1 })
+  const [draftVersion, setDraftVersion] = useState<number>()
   const [dirty, setDirty] = useState(false)
   const [conflict, setConflict] = useState<VersionConflictState | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
@@ -99,6 +104,8 @@ function ComponentModelDetail({ id }: { id: string }) {
 
   useEffect(() => {
     if (selectedRevision && !dirty) {
+      setDraftVersion(selectedRevision.version)
+      setPorts(selectedRevision.port_templates ?? [])
       setSpecDraft(selectedRevision.spec ?? { schema_version: 1 })
     }
   }, [selectedRevision, dirty])
@@ -129,13 +136,15 @@ function ComponentModelDetail({ id }: { id: string }) {
   const saveMutation = useMutation({
     mutationFn: async () => {
       if (!selectedRevision) throw new Error("missing revision")
-      return componentModelsService.updateRevision(id, selectedRevision.id, selectedRevision.version, {
+      return componentModelsService.updateRevision(id, selectedRevision.id, draftVersion ?? selectedRevision.version, {
         tracking_mode: "individual",
         unit: "piece",
+        port_templates: ports,
         spec: normalizeSpecPayload(specDraft, schema),
       })
     },
-    onSuccess: () => {
+    onSuccess: (res) => {
+      queryClient.setQueryData(queryKeys.componentModelRevision(id, res.data.id), res)
       notify.success("规格草稿已保存")
       setDirty(false)
       setConflict(null)
@@ -196,7 +205,7 @@ function ComponentModelDetail({ id }: { id: string }) {
   const activeTokens = getSpecHighlightTokens(activeRevision?.spec)
 
   const saveDraft = async () => {
-    const error = validateSpecAgainstSchema(specDraft, schema)
+    const error = validateSpecAgainstSchema(specDraft, schema) ?? portError(ports, specDraft.port_count)
     if (error) {
       notify.warning(error)
       return false
@@ -372,6 +381,21 @@ function ComponentModelDetail({ id }: { id: string }) {
                 <SpecSummaryGrid schema={schema} spec={selectedRevision.spec} />
               )}
             </div>
+
+            {model?.kind && ["nic", "hba", "controller", "other"].includes(model.kind) && (
+              <fieldset className="min-w-0" disabled={saveMutation.isPending || createRevisionMutation.isPending}>
+                <PortTemplateEditor
+                  key={selectedRevision.id}
+                  rows={ports}
+                  count={specDraft.port_count}
+                  editable={isDraft && canUpdateRev}
+                  onChange={(next) => {
+                    setPorts(next)
+                    setDirty(true)
+                  }}
+                />
+              </fieldset>
+            )}
 
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-lg border bg-muted/20 px-4 py-2.5 text-xs">
               <div className="inline-flex items-center gap-2">

@@ -67,6 +67,7 @@ type NotificationRepository interface {
 }
 
 type NotificationService interface {
+	PublishCommitted([]Notification)
 	List(ctx context.Context, recipientID uuid.UUID, q ManagedQuery, unreadOnly bool) (NotificationListResult, error)
 	MarkRead(ctx context.Context, recipientID, id uuid.UUID) error
 	MarkAllRead(ctx context.Context, recipientID uuid.UUID) error

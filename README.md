@@ -2,11 +2,11 @@
 
 InfraNexus 面向银行数据中心的硬件运维与存储网络运维团队，建设**数据中心基础设施与存储网络资产运维管理系统（DCIM + SAN）**。业务范围覆盖机房空间、设备台账与生命周期、维保与备件、物理线路、带外采集、告警工单及 SAN 拓扑分析。
 
-当前代码已提供身份认证、权限、组织管理、目录同步、实时通知和日志等平台底座。业务功能与验收依据 [DCIM + SAN 业务需求规格](docs/DCIM_SAN_REQUIREMENTS.md)，开发顺序统一见 [正式开发路线](docs/DCIM_DEVELOPMENT_ROADMAP.md)。本项目按正式项目建设，已撤销此前 Demo 开发方案。
+当前代码已覆盖基础管理、采购验收、实物台账、多任务工单、库房维修与三类设备工作台。设备快照、手工 SAN 台账和告警处理已有入口，正式探针及跨设备路径仍需建设。业务功能与验收依据 [DCIM + SAN 业务需求规格](docs/DCIM_SAN_REQUIREMENTS.md)，开发顺序统一见 [正式开发路线](docs/DCIM_DEVELOPMENT_ROADMAP.md)。本项目按正式项目建设，已撤销此前 Demo 开发方案。
 
 ## 正式开发顺序
 
-基础核对与契约 → 位置管理 → 制造商/供应商 → 组件与设备模型 → IP 管理 → 资产与采购到货 → 生命周期工单 → 合同/备件维修/处置 → 端口与线路 → 正式采集 → 告警闭环 → SAN 与厂商扩展。
+2026-12-13 起按 [开发任务清单](docs/DEVELOPMENT_TODO.md) 推进。先复验资产、工单和设备工作台，确定端口身份，再并行建设物理线路与只读采集。首批接入 Brocade、华为 OceanStor 和服务器 Redfish，随后完成告警、SAN 影响分析、运营报表及厂商扩展。
 
 基础模块先具备完整管理能力，后续模块按真实依赖集成。位置管理、IP 管理、制造商与供应商的后端已接入迁移、API 和角色权限。资源路径、导入导出和权限编码见 [基础管理 API](docs/DCIM_MANAGEMENT_API.md)。
 
@@ -274,6 +274,7 @@ npm --prefix frontend run test:perf
 
 | 文档 | 内容 |
 | --- | --- |
+| [后续开发 TODO](docs/DEVELOPMENT_TODO.md) | 任务依赖、交付标准、AC-01～44 覆盖及验收记录格式 |
 | [正式开发路线](docs/DCIM_DEVELOPMENT_ROADMAP.md) | 基础管理优先、模块依赖、B0～B11 开发顺序及交付要求 |
 | [DCIM + SAN 业务需求规格](docs/DCIM_SAN_REQUIREMENTS.md) | 项目范围、前置验证、七个业务阶段的依赖及验收条件 |
 | [领域数据模型规格](docs/DOMAIN_ER_MODEL.md) | 涵盖 DCIM、IPAM、资产工单、备件库存、布线路由、采集监控与 SAN 拓扑的完整 ER 模型与数据字典 |

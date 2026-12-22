@@ -250,6 +250,7 @@ func TestServerWorkOrdersUpdateCurrentLedger(t *testing.T) {
 	list("warranty_contract_no=SVC-123", 1)
 	list("warranty_contract_no=missing", 0)
 	directRepair := repairs.Items[0]
+	checkRepairLink(t, f, devices[0], directRepair)
 	if directRepair.Coverage == nil || directRepair.Coverage.Status != "active" || directRepair.Coverage.Terms.ContractNo != "SVC-123" || directRepair.Coverage.Terms.SLA != "4h" {
 		t.Fatal("missing report-time coverage snapshot")
 	}
@@ -318,6 +319,22 @@ func TestServerWorkOrdersUpdateCurrentLedger(t *testing.T) {
 	replacement := repairs.Items[0].InstalledID
 	completeChange(devices[0], []domain.WorkPartChange{{Operation: "remove", PartID: replacement, Repair: &domain.RepairPlan{Source: "stock", Vendor: "维保商", Fault: "部件异常", Disposition: "quarantined", StockPartID: &donor.ID}}, {Operation: "install", PartID: donor.ID}}, warehouse)
 	repairs = receivingOK[response.PageData[domain.WarrantyRepair]](t, f.app, "GET", root, f.token, nil)
+	historyPath := "/collection/hardware-history/" + devices[0].String()
+	history := receivingOK[domain.HardwareHistory](t, f.app, "GET", historyPath, f.token, nil)
+	var action *uuid.UUID
+	for _, a := range history.Allocations {
+		if a.ID == replacement && a.EndedAt != nil {
+			action = a.EndActionID
+		}
+	}
+	if action == nil || len(history.Accepted) == 0 || history.Purchase == "" {
+		t.Fatal("replacement did not preserve baseline and work action")
+	}
+	observed := domain.HardwareEvidence{ID: uuid.New(), DeviceID: devices[0], Version: 1, TaskID: uuid.New(), Source: "fixture", ObservedAt: time.Now(), LastSeenAt: time.Now()}
+	if err := f.container.DB.Table("mon_hardware_history").Create(&observed).Error; err != nil {
+		t.Fatal(err)
+	}
+	receivingOK[bool](t, f.app, "POST", historyPath+"/review", f.token, domain.HardwareReview{EvidenceID: observed.ID, ActionID: action, Note: "核对换件工单"})
 	pending := repairs.Items[0]
 	if repairs.Total != 2 || pending.InstalledID != donor.ID || pending.ReceivedID != nil || pending.RestockLocationID == nil {
 		t.Fatal("expected open stock advance")
@@ -423,6 +440,7 @@ func TestServerWorkOrdersUpdateCurrentLedger(t *testing.T) {
 		}
 	}
 	verifyBatchContractLinks(t, f, devices, renewal.Tasks[0].ID, warranty.Tasks[0].ID)
+	checkWires := retainCabling(t, f, devices[0])
 	offboard := createTaskOrder("下线第一台", domain.WorkOrderTaskInput{
 		TaskType: domain.TaskDeviceOffboard, StageOrder: 1, Sequence: 1, Title: "下线回库",
 		Payload: domain.OffboardTaskPayload{
@@ -445,6 +463,7 @@ func TestServerWorkOrdersUpdateCurrentLedger(t *testing.T) {
 	offboard = record(offboard, 0, "dismounted", false, devices[0])
 	list("rack_id="+f.racks[0].String(), 1)
 	complete(record(offboard, 0, "stored", false, devices[0]))
+	checkWires(offboard)
 	stored := list("lifecycle_state=in_stock&warehouse_id="+f.warehouse.ID.String(), 1)[0]
 	if stored.ID != devices[0] || stored.CurrentRackID != nil || len(stored.ManagementIPs) != 0 ||
 		len(stored.Hardware) != 1 || stored.Hardware[0].Quantity != 16 {
@@ -506,6 +525,7 @@ func TestMultiTaskWorkOrderAndPartialCancel(t *testing.T) {
 	f.transition(t, m, "accept", f.acceptor, domain.WorkOrderCommand{})
 
 	// 1. Multi-task cross-zone Wave 1 Relocate (dev 0 -> Rack B U1) + Wave 2 IP (Zone B) + Wave 3 Manual + Wave 1 Relocate (dev 1 overlapping Rack A U5 -> U6).
+	checkWires := retainCabling(t, f, d1)
 	multi := receivingOK[domain.MountOrder](t, f.app, "POST", "/work-orders", f.token, domain.WorkOrderCommand{
 		Title: "多任务跨区迁柜与改IP",
 		Tasks: []domain.WorkOrderTaskInput{
@@ -557,6 +577,7 @@ func TestMultiTaskWorkOrderAndPartialCancel(t *testing.T) {
 	}}})
 	multi = f.transition(t, multi, "submit-acceptance", f.token, domain.WorkOrderCommand{})
 	multi = f.transition(t, multi, "accept", f.acceptor, domain.WorkOrderCommand{})
+	checkWires(multi)
 	if multi.State != domain.MountCompleted {
 		t.Fatalf("expected multi-task order completed, got %s", multi.State)
 	}

@@ -250,6 +250,15 @@ func (s *workOrderService) Detail(ctx context.Context, id uuid.UUID, viewer doma
 		detail.AcceptanceSubmittedByName = names[*order.AcceptanceSubmittedBy]
 	}
 	if order.CompletedBy != nil {
+		for _, task := range tasks {
+			if task.TaskType == domain.TaskCabling {
+				detail.CablePaths, err = s.repo.AssetRecords(ctx).Cabling.Snapshots(ctx, id)
+				if err != nil {
+					return nil, err
+				}
+				break
+			}
+		}
 		detail.CompletedByName = names[*order.CompletedBy]
 	}
 	return detail, nil
@@ -2028,6 +2037,21 @@ func (s *workOrderService) buildTasks(ctx context.Context, orderID, actor uuid.U
 		if err != nil {
 			return nil, "", false, err
 		}
+		if in.TaskType == domain.TaskCabling {
+			plan, e := planCable(ctx, s.repo.AssetRecords(ctx).Cabling, domain.WorkOrderTask{Payload: normalized})
+			if e != nil {
+				return nil, "", false, e
+			}
+			plan.input.Label = plan.summary
+			plan.input.Origin = nil
+			if plan.release != uuid.Nil {
+				plan.input.Origin = &plan.release
+			}
+			_, normalized, err = marshalTaskPayload[domain.CabWork](plan.input)
+			if err != nil {
+				return nil, "", false, err
+			}
+		}
 		if in.TaskType == domain.TaskDeviceConfiguration {
 			normalized, err = s.captureRepairCoverage(ctx, normalized, now, existingTasks)
 			if err != nil {
@@ -2253,7 +2277,7 @@ func (s *workOrderService) advanceExecutionWaves(
 }
 
 func (s *workOrderService) loadProjectionEnv(ctx context.Context, orderID uuid.UUID, tasks []domain.WorkOrderTask) (*ProjectionEnv, error) {
-	env := &ProjectionEnv{
+	env := &ProjectionEnv{CabPlans: make(map[uuid.UUID]cabPlan),
 		OrderID:             orderID,
 		OwnedIPTaskByAddrID: make(map[uuid.UUID]uuid.UUID),
 		InstalledPartSlots:  make(map[uuid.UUID]map[uuid.UUID]string),
@@ -2269,12 +2293,19 @@ func (s *workOrderService) loadProjectionEnv(ctx context.Context, orderID uuid.U
 		partID uuid.UUID
 	}
 	var cfgPairs []cfgCheckPair
+	var wiringDevices []uuid.UUID
 
 	for _, t := range tasks {
 		if t.State == domain.TaskCanceled {
 			continue
 		}
 		switch t.TaskType {
+		case domain.TaskCabling:
+			plan, err := planCable(ctx, s.repo.AssetRecords(ctx).Cabling, t)
+			if err != nil {
+				return nil, err
+			}
+			env.CabPlans[t.ID] = plan
 		case domain.TaskDeviceMount:
 			p, _, err := marshalTaskPayload[domain.MountTaskPayload](t.Payload)
 			if err == nil {
@@ -2291,6 +2322,7 @@ func (s *workOrderService) loadProjectionEnv(ctx context.Context, orderID uuid.U
 			p, _, err := marshalTaskPayload[domain.RelocateTaskPayload](t.Payload)
 			if err == nil {
 				for _, item := range p.Items {
+					wiringDevices = append(wiringDevices, item.DeviceID)
 					deviceIDs = append(deviceIDs, item.DeviceID)
 					rackIDs = append(rackIDs, item.RackID)
 				}
@@ -2336,12 +2368,23 @@ func (s *workOrderService) loadProjectionEnv(ctx context.Context, orderID uuid.U
 					destLocations = append(destLocations, p.Destination)
 				}
 				for _, item := range p.Items {
+					wiringDevices = append(wiringDevices, item.DeviceID)
 					deviceIDs = append(deviceIDs, item.DeviceID)
 				}
 			}
 		}
 	}
 
+	if len(wiringDevices) > 0 {
+		rows, e := s.repo.AssetRecords(ctx).Cabling.DeviceWiring(ctx, wiringDevices)
+		if e != nil {
+			return nil, e
+		}
+		env.Wiring = map[uuid.UUID][]domain.CabWiring{}
+		for _, row := range rows {
+			env.Wiring[row.DeviceID] = append(env.Wiring[row.DeviceID], row)
+		}
+	}
 	deviceIDs = deduplicateUUIDs(deviceIDs)
 	var err error
 	env.Devices, err = s.repo.DeviceProfiles(ctx, deviceIDs)

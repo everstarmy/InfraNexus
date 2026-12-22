@@ -2,10 +2,11 @@ import { lazy, type ComponentType } from "react"
 
 function preloadable(load: () => Promise<{ default: ComponentType }>) {
   let pending: ReturnType<typeof load> | undefined
-  const preload = () => (pending ??= load().catch((error: unknown) => {
-    pending = undefined
-    throw error
-  }))
+  const preload = () =>
+    (pending ??= load().catch((error: unknown) => {
+      pending = undefined
+      throw error
+    }))
   return { Page: lazy(preload), preload }
 }
 
@@ -13,6 +14,14 @@ const deviceAssets = preloadable(() => import("@/pages/assets/devices"))
 
 export const routePages = {
   "/dashboard": preloadable(() => import("@/pages/dashboard/index")),
+  "/collection/overview": preloadable(() => import("@/pages/collection/overview")),
+  "/collection/operations": preloadable(() => import("@/pages/collection/operations")),
+  "/collection/forward": preloadable(() => import("@/pages/collection/forward")),
+  "/collection/alert-policy": preloadable(() => import("@/pages/collection/alert-policy")),
+  "/collection/incidents": preloadable(() => import("@/pages/collection/incidents")),
+  "/collection/snmp": preloadable(() => import("@/pages/collection/passive")),
+  "/collection/syslog": preloadable(() => import("@/pages/collection/passive")),
+  "/collection/satellites": preloadable(() => import("@/pages/collection/satellites")),
   "/users": preloadable(() => import("@/pages/users/index")),
   "/departments": preloadable(() => import("@/pages/departments/index")),
   "/roles": preloadable(() => import("@/pages/roles/index")),
@@ -27,12 +36,18 @@ export const routePages = {
   "/ipam/subnets": preloadable(() => import("@/pages/ipam/index")),
 
   // Model Management, Arrival Orders, Receiving & Physical Assets
-  "/model-management/component-models": preloadable(() => import("@/pages/model-management/component-models")),
-  "/model-management/device-models": preloadable(() => import("@/pages/model-management/device-models")),
+  "/model-management/component-models": preloadable(
+    () => import("@/pages/model-management/component-models"),
+  ),
+  "/model-management/device-models": preloadable(
+    () => import("@/pages/model-management/device-models"),
+  ),
   "/arrival-orders": preloadable(() => import("@/pages/arrival-orders/index")),
   "/receipts": preloadable(() => import("@/pages/receipts/index")),
   "/work-orders": preloadable(() => import("@/pages/work-orders/index")),
   "/work-orders/workflows": preloadable(() => import("@/pages/work-orders/workflows")),
+  "/assets/cabling": preloadable(() => import("@/pages/cabling/index")),
+  "/assets/ports": preloadable(() => import("@/pages/assets/port-ledger")),
   "/assets/devices": deviceAssets,
   "/assets/servers": deviceAssets,
   "/assets/storage": deviceAssets,
@@ -41,6 +56,16 @@ export const routePages = {
 }
 
 export const detailRoutePages = [
+  {
+    path: "assets/ports/history",
+    permission: "assets:devices:history",
+    ...preloadable(() => import("@/pages/assets/port-history")),
+  },
+  {
+    path: "assets/ports/:id",
+    permission: "assets:devices:read",
+    ...preloadable(() => import("@/pages/assets/port-detail")),
+  },
   {
     path: "assets/fc-switches/:id",
     permission: "assets:devices:read",

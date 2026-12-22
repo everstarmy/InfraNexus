@@ -19,6 +19,8 @@ import type { Device } from "./equipment-data"
 type LogicalObj = NonNullable<EquipmentObservation["logical_config"]>[number]
 
 const STORAGE_KINDS: { kind: string; label: string; icon: typeof Database }[] = [
+  { kind: "fc_port", label: "FC 前端口", icon: Network },
+  { kind: "lun_group", label: "LUN 组", icon: Layers },
   { kind: "pool", label: "存储池", icon: Database },
   { kind: "volume", label: "卷 / LUN", icon: HardDrive },
   { kind: "host", label: "主机", icon: Server },
@@ -27,6 +29,8 @@ const STORAGE_KINDS: { kind: string; label: string; icon: typeof Database }[] = 
 ]
 
 const KIND_LABELS: Record<string, string> = {
+  fc_port: "FC 前端口",
+  lun_group: "LUN 组",
   pool: "存储池",
   volume: "卷 / LUN",
   host: "主机",
@@ -171,7 +175,7 @@ function StorageConfiguration({ device }: { device: Device }) {
       if (selectedKind !== "all" && r.kind !== selectedKind) return false
       if (q) {
         const hay =
-          `${r.name} ${r.context} ${r.members.join(" ")} ${JSON.stringify(r.attributes ?? {})}`.toLowerCase()
+          `${r.name} ${r.context} ${r.members?.join(" ") ?? ""} ${JSON.stringify(r.attributes ?? {})}`.toLowerCase()
         if (!hay.includes(q)) return false
       }
       return true
@@ -193,11 +197,20 @@ function StorageConfiguration({ device }: { device: Device }) {
         {rows && device.observation && (
           <span className="inline-flex items-center gap-1.5 rounded-full border bg-muted/40 px-2.5 py-1 text-xs">
             <Radio size={12} className="text-emerald-500" />
-            {device.observation.source} · {formatDateTime(device.observation.observed_at)}
+            {device.observation.source} ·{" "}
+            {formatDateTime(
+              device.observation.sample_times?.configuration ?? device.observation.observed_at,
+            )}
           </span>
         )}
       </div>
 
+      {device.observation?.system_info?.relations_at && (
+        <p className="text-xs text-muted-foreground">
+          组成员采样于 {formatDateTime(device.observation.system_info.relations_at)}
+          ，与阵列清单分次采集，路径可用性待核对。
+        </p>
+      )}
       {/* Category Summary KPI Cards */}
       <div className="grid grid-cols-12 gap-2.5">
         {schema.map(({ kind, label, icon: Icon }) => {

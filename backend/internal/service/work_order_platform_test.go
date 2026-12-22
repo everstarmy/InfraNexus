@@ -25,6 +25,7 @@ func TestDefaultTaskRegistryIncludesAllSevenHandlers(t *testing.T) {
 		domain.TaskDeviceWarranty,
 		domain.TaskDeviceOffboard,
 		domain.TaskGenericManual,
+		domain.TaskCabling,
 	}
 	if len(descriptors) != len(want) {
 		t.Fatalf("descriptor count = %d, want %d", len(descriptors), len(want))
@@ -138,17 +139,17 @@ func newProjectionFixture() *projectionFixture {
 		},
 		Subnets: map[uuid.UUID]domain.Subnet{
 			f.subMgmA: {
-				ManagedBase: domain.ManagedBase{ID: f.subMgmA, Name: "MGM-A", Status: 1},
+				ManagedBase:    domain.ManagedBase{ID: f.subMgmA, Name: "MGM-A", Status: 1},
 				NetworkScopeID: f.scopeID, SecurityZoneID: f.zoneA, CIDR: "10.10.0.0/24", Gateway: "10.10.0.1",
 				PrefixLength: 24, NetworkStart: 168427520, NetworkEnd: 168427775, UsageType: "bmc", IsAllocatable: true,
 			},
 			f.subMgmB: {
-				ManagedBase: domain.ManagedBase{ID: f.subMgmB, Name: "MGM-B", Status: 1},
+				ManagedBase:    domain.ManagedBase{ID: f.subMgmB, Name: "MGM-B", Status: 1},
 				NetworkScopeID: f.scopeID, SecurityZoneID: f.zoneB, CIDR: "10.20.0.0/24", Gateway: "10.20.0.1",
 				PrefixLength: 24, NetworkStart: 169082880, NetworkEnd: 169083135, UsageType: "bmc", IsAllocatable: true,
 			},
 			f.subBizA: {
-				ManagedBase: domain.ManagedBase{ID: f.subBizA, Name: "BIZ-A", Status: 1},
+				ManagedBase:    domain.ManagedBase{ID: f.subBizA, Name: "BIZ-A", Status: 1},
 				NetworkScopeID: f.scopeID, SecurityZoneID: f.zoneA, CIDR: "172.16.0.0/24", Gateway: "172.16.0.1",
 				PrefixLength: 24, NetworkStart: 2886729728, NetworkEnd: 2886729983, UsageType: "production", IsAllocatable: true,
 			},

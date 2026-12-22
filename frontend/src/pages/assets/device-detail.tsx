@@ -1,3 +1,4 @@
+import { DevicePorts } from "./device-ports"
 import { DeviceContracts } from "./device-contracts"
 import { DeviceRepairs } from "./device-repairs"
 import { buildInitialWorkOrderTasks } from "./server-work-actions"
@@ -72,7 +73,7 @@ function DeviceDetail({ id }: { id: string }) {
   const canReadComponents = can("assets:components:read")
   const canReadMountHistory = can("work-orders:read")
 
-  const [activeTab, setActiveTab] = useState<"original" | "current" | "diff" | "mount-history">("current")
+  const [activeTab, setActiveTab] = useState<"original" | "current" | "diff" | "ports" | "mount-history">("current")
   const [includeCurrentIdentity, setIncludeCurrentIdentity] = useState(false)
   const [diffFilter, setDiffFilter] = useState<"all" | ConfigurationDiffKind>("all")
   const [expectedConfigVersion, setExpectedConfigVersion] = useState<number | undefined>(undefined)
@@ -462,7 +463,7 @@ function DeviceDetail({ id }: { id: string }) {
 
       <Tabs
         value={activeTab}
-        onValueChange={(value) => setActiveTab(value as "original" | "current" | "diff" | "mount-history")}
+        onValueChange={(value) => setActiveTab(value as "original" | "current" | "diff" | "ports" | "mount-history")}
         className="w-full"
       >
         <TabsList className="flex-wrap h-auto">
@@ -471,6 +472,7 @@ function DeviceDetail({ id }: { id: string }) {
             当前配置（v{currentSummary?.configuration_version ?? device?.configuration_version ?? 1}
             ）
           </TabsTrigger>
+          <TabsTrigger value="ports">端口实例</TabsTrigger>
           <TabsTrigger value="diff">配置差异对比</TabsTrigger>
           {canReadMountHistory && <TabsTrigger value="mount-history">机位与 IP 履历</TabsTrigger>}
         </TabsList>
@@ -719,6 +721,10 @@ function DeviceDetail({ id }: { id: string }) {
               )}
             </CardContent>
           </Card>
+        </TabsContent>
+
+        <TabsContent value="ports" className="mt-4 min-w-0">
+          {activeTab === "ports" && canRead && <DevicePorts id={id} />}
         </TabsContent>
 
         <TabsContent value="diff" className="mt-4 space-y-4">

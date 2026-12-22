@@ -228,3 +228,44 @@ func (r *deviceLedgerRepository) SaveSAN(ctx context.Context, id uuid.UUID, v do
 	}
 	return result.RowsAffected == 1, result.Error
 }
+
+// PanelSamples limits the device view to the current binding. A late replay
+// must not overwrite a newer probe merely because it finished uploading later.
+func (r *deviceLedgerRepository) PanelSamples(ctx context.Context, id uuid.UUID) ([]domain.PanelSample, error) {
+	var rows []domain.PanelSample
+	err := r.db.WithContext(ctx).Raw(`WITH binding AS (
+ SELECT e.id,e.version,l.device_id FROM mon_endpoint_device l JOIN mon_endpoint e ON e.id=l.endpoint_id
+ WHERE l.device_id=? AND l.is_default AND l.managed AND e.enabled
+ ), evidence AS (
+ SELECT t.id task_id,t.capability,s.observed_at AS at,t.state,t.address_id,t.endpoint_id
+ FROM binding b JOIN mon_sample s ON s.device_id=b.device_id
+ JOIN mon_poll_task t ON t.id=s.task_id AND t.endpoint_id=b.id AND t.version=b.version
+ WHERE s.capability IN ('configuration','performance')
+ UNION ALL
+ (SELECT t.id,t.capability,t.started_at,t.state,t.address_id,t.endpoint_id
+ FROM binding b JOIN mon_poll_task t ON t.device_id=b.device_id AND t.endpoint_id=b.id AND t.version=b.version
+ WHERE t.capability='probe' AND t.started_at IS NOT NULL AND t.state IN ('succeeded','failed')
+ ORDER BY t.started_at DESC,t.id DESC LIMIT 1)
+ )
+ SELECT x.task_id,x.capability,x.at,x.state,CASE WHEN count(a.id)=1 THEN min(a.priority) END priority FROM evidence x
+ LEFT JOIN mon_endpoint_address a ON a.endpoint_id=x.endpoint_id AND a.ip_address_id=x.address_id AND a.valid_until IS NULL
+ GROUP BY x.task_id,x.capability,x.at,x.state ORDER BY x.capability`, id).Scan(&rows).Error
+	return rows, err
+}
+
+// AutomaticAttempts keeps manual requests and superseded endpoint versions
+// out of the status display. Successful samples remain independently visible.
+func (r *deviceLedgerRepository) AutomaticAttempts(ctx context.Context, id uuid.UUID) ([]domain.AutomaticAttempt, error) {
+	var rows []domain.AutomaticAttempt
+	err := r.db.WithContext(ctx).Raw(`SELECT t.capability,t.started_at,t.state,t.reason,a.priority
+ FROM mon_endpoint_device l JOIN mon_endpoint e ON e.id=l.endpoint_id
+ CROSS JOIN (VALUES ('probe'),('configuration'),('health'),('performance'),('alerts')) c(capability)
+ CROSS JOIN LATERAL (
+ SELECT capability,started_at,state,reason,address_id FROM mon_poll_task
+ WHERE device_id=l.device_id AND endpoint_id=e.id AND version=e.version AND capability=c.capability
+ AND actor_id IS NULL AND started_at IS NOT NULL AND state IN ('succeeded','failed','expired')
+ ORDER BY started_at DESC,id DESC LIMIT 1
+ ) t LEFT JOIN mon_endpoint_address a ON a.endpoint_id=e.id AND a.ip_address_id=t.address_id AND a.valid_until IS NULL
+ WHERE l.device_id=? AND l.is_default AND l.managed AND e.enabled ORDER BY t.capability`, id).Scan(&rows).Error
+	return rows, err
+}

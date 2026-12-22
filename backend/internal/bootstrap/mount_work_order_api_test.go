@@ -32,13 +32,21 @@ func newMountFixture(t *testing.T, devices, rackCount int) mountFixture {
 	t.Helper()
 	return mountFixtureForKind(t, devices, rackCount, "memory")
 }
-func mountFixtureForKind(t *testing.T, devices, rackCount int, kind string) mountFixture {
+func mountFixtureForKind(t *testing.T, devices, rackCount int, kind string, serials ...string) mountFixture {
 	t.Helper()
-	f := receivingFixtureForKind(t, kind, devices)
+	var devicePorts []domain.PortTemplate
+	if kind == "optical_module" {
+		devicePorts = []domain.PortTemplate{{Name: "SFP0", Protocol: "FC", Connector: "SFP", SpeedMbps: 32000, Channels: []domain.PortChannel{{Number: "0"}}}}
+	}
+	f := receivingFixtureWithPorts(t, kind, devicePorts, devices)
 	receivingJob := "/receiving-jobs/" + f.order.ID.String()
 	items := make([]domain.QuickItem, 0, devices)
 	for i := range devices {
-		item := f.scanQuick(t, receivingJob, fmt.Sprintf("MOUNT-%03d", i+1))
+		serial := fmt.Sprintf("MOUNT-%03d", i+1)
+		if i < len(serials) {
+			serial = serials[i]
+		}
+		item := f.scanQuick(t, receivingJob, serial)
 		items = append(items, f.photoQuick(t, receivingJob, item))
 	}
 	batch := receivingOK[quickBatchResponse](t, f.app, "POST", receivingJob+"/submit-batch", f.token, selectQuick(items...))
@@ -154,8 +162,8 @@ func (f mountFixture) count(t *testing.T, table, field string, id uuid.UUID) int
 func TestBulkMountWorkOrderFortyEightDevices(t *testing.T) {
 	f := newMountFixture(t, 49, 3)
 	taskTypes := receivingOK[[]domain.TaskTypeDescriptor](t, f.app, "GET", "/work-orders/task-types", f.token, nil)
-	if len(taskTypes) != 7 {
-		t.Fatalf("expected 7 registered task types, got %d", len(taskTypes))
+	if len(taskTypes) != 8 {
+		t.Fatalf("expected 8 registered task types, got %d", len(taskTypes))
 	}
 	workflows := receivingOK[[]domain.WorkflowTemplate](t, f.app, "GET", "/work-orders/workflows", f.token, nil)
 	if len(workflows) == 0 || workflows[0].Code != domain.DefaultWorkflowTemplateCode {

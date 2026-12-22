@@ -411,6 +411,16 @@ func (r *mountRepository) freeIPAllocationRows(db *gorm.DB, rows []domain.MountI
 	if res.RowsAffected != int64(len(addrIDs)) {
 		return domain.ErrEditRevisionConflict
 	}
+	// Retire bindings in the same transaction as IPAM release. Reuse of
+	// the address must never reactivate an earlier credential association.
+	if fromState == "in_use" {
+		if err := db.Exec(`WITH retired AS (
+ UPDATE mon_endpoint_address SET valid_until=GREATEST(clock_timestamp(),valid_from+interval '1 microsecond')
+ WHERE ip_address_id IN ? AND valid_until IS NULL RETURNING endpoint_id
+ ) UPDATE mon_endpoint SET version=version+1 WHERE id IN (SELECT endpoint_id FROM retired)`, addrIDs).Error; err != nil {
+			return err
+		}
+	}
 	return db.Where("id IN ?", allocIDs).Delete(&domain.MountIPAllocation{}).Error
 }
 

@@ -70,6 +70,10 @@ func (s *notificationService) Send(ctx context.Context, items []domain.Notificat
 	if err := s.repo.CreateBatch(ctx, items); err != nil {
 		return err
 	}
+	s.PublishCommitted(items)
+	return nil
+}
+func (s *notificationService) PublishCommitted(items []domain.Notification) {
 	for i := range items {
 		n := items[i]
 		s.publish(n.RecipientID, domain.NotificationStreamEvent{
@@ -77,7 +81,6 @@ func (s *notificationService) Send(ctx context.Context, items []domain.Notificat
 			Notification: &n,
 		})
 	}
-	return nil
 }
 
 func (s *notificationService) ResolveResource(

@@ -435,6 +435,7 @@ type RackUnitSlot struct {
 }
 
 type MountOrderDetail struct {
+	CablePaths map[uuid.UUID][]CabTrace `json:"cable_paths,omitempty"`
 	MountOrder
 	CreatorName               string                          `json:"creator_name,omitempty"`
 	SubmittedByName           string                          `json:"submitted_by_name,omitempty"`

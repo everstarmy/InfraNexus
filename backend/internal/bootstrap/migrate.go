@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	_ "embed"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -24,6 +25,78 @@ type legacyIndex struct {
 	model any
 	name  string
 }
+
+//go:embed task_archive.sql
+var taskArchiveSQL string
+
+//go:embed alert_policy.sql
+var alertPolicySQL string
+
+//go:embed platform_alerts.sql
+var platformAlertsSQL string
+
+//go:embed port_instances.sql
+var portInstancesSQL string
+
+//go:embed port_ledger.sql
+var portLedgerSQL string
+
+//go:embed port_lifecycle.sql
+var portLifecycleSQL string
+
+//go:embed cabling_work.sql
+var cablingWorkSQL string
+
+//go:embed cabling_trace.sql
+var cablingTraceSQL string
+
+//go:embed cabling.sql
+var cablingSQL string
+
+//go:embed collection.sql
+var collectionSQL string
+
+//go:embed collection_control.sql
+var collectionControlSQL string
+
+//go:embed collection_runtime.sql
+var collectionRuntimeSQL string
+
+//go:embed collection_observations.sql
+var collectionObservationsSQL string
+
+//go:embed satellite_trust.sql
+var satelliteTrustSQL string
+
+//go:embed satellite_runtime.sql
+var satelliteRuntimeSQL string
+
+//go:embed satellite_reliability.sql
+var satelliteReliabilitySQL string
+
+//go:embed observed_configuration.sql
+var observedConfigSQL string
+
+//go:embed hardware_history.sql
+var hardwareHistorySQL string
+
+//go:embed operations.sql
+var operationsSQL string
+
+//go:embed satellite_diagnostics.sql
+var satelliteDiagnosticsSQL string
+
+//go:embed forward.sql
+var forwardSQL string
+
+//go:embed incident_delivery.sql
+var incidentDeliverySQL string
+
+//go:embed incidents.sql
+var incidentsSQL string
+
+//go:embed passive.sql
+var passiveSQL string
 
 var migrations = []migration{
 	{version: migrationSecurityRevisionState, apply: migrateSecurityRevisionState},
@@ -103,6 +176,58 @@ var migrations = []migration{
             snapshot jsonb NOT NULL
         )`).Error
 	}},
+	{version: "20261214_v40_port_templates", apply: func(tx *gorm.DB) error {
+		return tx.Exec(`ALTER TABLE ast_device_model_revision ADD COLUMN port_templates jsonb NOT NULL DEFAULT '[]'
+ CHECK (jsonb_typeof(port_templates) = 'array' AND jsonb_array_length(port_templates) <= 1024);
+ ALTER TABLE part_model_revision ADD COLUMN port_templates jsonb NOT NULL DEFAULT '[]'
+ CHECK (jsonb_typeof(port_templates) = 'array' AND jsonb_array_length(port_templates) <= 1024)`).Error
+	}},
+	{version: "20261214_v41_port_instances", apply: func(tx *gorm.DB) error { return tx.Exec(portInstancesSQL).Error }},
+	{version: "20261214_v42_port_ledger", apply: func(tx *gorm.DB) error { return tx.Exec(portLedgerSQL).Error }},
+	{version: "20261214_v43_port_lifecycle", apply: func(tx *gorm.DB) error { return tx.Exec(portLifecycleSQL).Error }},
+	{version: "20261214_v44_cabling", apply: func(tx *gorm.DB) error { return tx.Exec(cablingSQL).Error }},
+	{version: "20261215_v45_cabling_trace", apply: func(tx *gorm.DB) error { return tx.Exec(cablingTraceSQL).Error }},
+	{version: "20261215_v46_cabling_work", apply: func(tx *gorm.DB) error { return tx.Exec(cablingWorkSQL).Error }},
+	{version: "20261217_v47_collection", apply: func(tx *gorm.DB) error { return tx.Exec(collectionSQL).Error }},
+	{version: "20261217_v48_collection_control", apply: func(tx *gorm.DB) error { return tx.Exec(collectionControlSQL).Error }},
+	{version: "20261217_v49_collection_runtime", apply: func(tx *gorm.DB) error { return tx.Exec(collectionRuntimeSQL).Error }},
+	{version: "20261217_v50_collection_observations", apply: func(tx *gorm.DB) error { return tx.Exec(collectionObservationsSQL).Error }},
+	{version: "20261217_v51_satellite_trust", apply: func(tx *gorm.DB) error { return tx.Exec(satelliteTrustSQL).Error }},
+	{version: "20261217_v52_satellite_runtime", apply: func(tx *gorm.DB) error { return tx.Exec(satelliteRuntimeSQL).Error }},
+	{version: "20261218_v53_satellite_reliability", apply: func(tx *gorm.DB) error { return tx.Exec(satelliteReliabilitySQL).Error }},
+	{version: "20261218_v56_observed_config", apply: func(tx *gorm.DB) error { return tx.Exec(observedConfigSQL).Error }},
+	{version: "20261218_v57_hardware_history", apply: func(tx *gorm.DB) error { return tx.Exec(hardwareHistorySQL).Error }},
+	{version: "20261218_v58_passive", apply: func(tx *gorm.DB) error { return tx.Exec(passiveSQL).Error }},
+	{version: "20261219_v60_incidents", apply: func(tx *gorm.DB) error { return tx.Exec(incidentsSQL).Error }},
+	{version: "20261219_v61_incident_delivery", apply: func(tx *gorm.DB) error { return tx.Exec(incidentDeliverySQL).Error }},
+	{version: "20261219_v62_forward", apply: func(tx *gorm.DB) error { return tx.Exec(forwardSQL).Error }},
+	{version: "20261219_v63_satellite_diagnostics", apply: func(tx *gorm.DB) error { return tx.Exec(satelliteDiagnosticsSQL).Error }},
+	{version: "20261220_v64_operations", apply: func(tx *gorm.DB) error { return tx.Exec(operationsSQL).Error }},
+	{version: "20261220_v65_panel_probe", apply: func(tx *gorm.DB) error {
+		return tx.Exec(`CREATE INDEX mon_panel_probe ON mon_poll_task(device_id,endpoint_id,version,started_at DESC,id DESC) WHERE capability='probe' AND state IN ('succeeded','failed')`).Error
+	}},
+	{version: "20261221_v66_expansion", apply: func(tx *gorm.DB) error {
+		return tx.Exec(`INSERT INTO mon_adapter(id,code,category,validation_level) VALUES
+ (gen_random_uuid(),'huawei.oceanstor','storage','replay'),
+ (gen_random_uuid(),'h3c.redfish','server','replay')`).Error
+	}},
+	{version: "20261222_v67_automatic_attempts", apply: func(tx *gorm.DB) error {
+		return tx.Exec(`CREATE INDEX mon_automatic_attempts ON mon_poll_task(device_id,endpoint_id,version,capability,started_at DESC,id DESC) WHERE actor_id IS NULL AND started_at IS NOT NULL AND state IN ('succeeded','failed','expired')`).Error
+	}},
+	{version: "20261222_v69_collection_overview", apply: func(tx *gorm.DB) error {
+		return tx.Exec("CREATE INDEX mon_task_finished ON mon_poll_task(finished_at DESC,id DESC) INCLUDE(state) WHERE finished_at IS NOT NULL").Error
+	}},
+	{version: "20261222_v70_runtime_metrics", apply: func(tx *gorm.DB) error {
+		return tx.Exec(`ALTER TABLE mon_poll_task ADD COLUMN duration_ms bigint CHECK(duration_ms>=0);
+ CREATE TABLE mon_runtime_sample(
+ id uuid PRIMARY KEY, node_id uuid NOT NULL REFERENCES mon_executor(id), generation bigint NOT NULL, boot uuid NOT NULL,
+ sampled_at timestamptz NOT NULL,depth bigint NOT NULL, free_bytes bigint NOT NULL,
+ cpu double precision,heap bigint,goroutines integer,lag_ms bigint,skipped bigint,merged bigint,since timestamptz);
+ CREATE INDEX mon_runtime_recent ON mon_runtime_sample(node_id,sampled_at DESC,id DESC)`).Error
+	}},
+	{version: "20261222_v71_platform_alerts", apply: func(tx *gorm.DB) error { return tx.Exec(platformAlertsSQL).Error }},
+	{version: "20261222_v72_alert_policy", apply: func(tx *gorm.DB) error { return tx.Exec(alertPolicySQL).Error }},
+	{version: "20261222_v73_task_archive", apply: func(tx *gorm.DB) error { return tx.Exec(taskArchiveSQL).Error }},
 }
 
 var legacyIndexes = []legacyIndex{

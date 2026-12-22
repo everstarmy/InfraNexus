@@ -116,7 +116,7 @@ function taskStateVariant(
 
 function isTargetDone(task: WorkOrderTask, latest?: MountFact): boolean {
   if (task.state === "completed") return true
-  if (!latest || latest.outcome === "restored") return false
+  if (!latest || latest.outcome === "failed" || latest.outcome === "restored") return false
   if (task.task_type === "device.offboard") {
     return latest.outcome === "stored"
   }
@@ -256,6 +256,7 @@ export function PerspectiveSwitcher({
 }
 
 const mountOutcomeSchema = z.enum([
+  "failed",
   "installed",
   "relocated",
   "verified",

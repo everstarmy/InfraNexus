@@ -25,6 +25,7 @@ export type WorkOrderTaskType =
   | "device.warranty"
   | "device.offboard"
   | "generic.manual"
+  | "cabling.change"
 
 export type WorkOrderKind = WorkOrderTaskType
 
@@ -36,6 +37,7 @@ export const workOrderKinds: Record<WorkOrderTaskType, string> = {
   "device.warranty": "批量更新维保",
   "device.offboard": "设备下线",
   "generic.manual": "通用人工检查",
+  "cabling.change": "线路变更",
 }
 
 export type MountState =
@@ -71,6 +73,7 @@ export const taskStates: Record<TaskState, string> = {
 }
 
 export type MountOutcome =
+  | "failed"
   | "installed"
   | "relocated"
   | "verified"
@@ -92,6 +95,7 @@ export const mountOutcomes: Record<MountOutcome, string> = {
   stored: "已回库交接",
   completed: "已完成确认",
   skipped: "已按非必检跳过",
+  failed: "执行失败，待重试",
   restored: "已恢复原状 / 未实施",
 }
 
@@ -193,6 +197,7 @@ export type TaskPayloadMap = {
   "device.warranty": WarrantyTaskPayload
   "device.offboard": OffboardTaskPayload
   "generic.manual": ManualTaskPayload
+  "cabling.change": CableWork
 }
 
 export interface MountPlanItem {
@@ -609,7 +614,19 @@ export interface MountIPEvent {
   actor_name?: string
 }
 
+export type CableWork = {
+ operation:"connect"|"move"|"disconnect"|"activate"|"release"
+ end_id:string
+ expected_version:number
+ target?:string
+ lane?:number
+ pair?:boolean
+ versions?:string[]
+ label?:string
+}
+export const cableActions={connect:"布线",move:"改线",disconnect:"拆线",activate:"占用业务通道",release:"释放业务通道"}
 export interface MountOrderDetail extends MountOrder {
+ cable_paths?: Record<string,import("./cabling").CabTrace[]>
   creator_name?: string
   submitted_by_name?: string
   approved_by_name?: string

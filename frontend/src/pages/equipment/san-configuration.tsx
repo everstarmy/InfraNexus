@@ -80,7 +80,7 @@ export function SANConfiguration({ device }: { device: Device }) {
                   " · " +
                   formatDateTime(device.san.updated_at)
                 : "手工台账 · 尚未登记"
-              : observation?.source + " · " + formatDateTime(observation?.observed_at)}
+              : observation?.source + " · " + formatDateTime(observation?.sample_times?.configuration ?? observation?.observed_at)}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

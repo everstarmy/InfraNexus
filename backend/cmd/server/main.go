@@ -70,6 +70,11 @@ func run() (result error) {
 	if err := bootstrap.Migrate(container.DB); err != nil {
 		return err
 	}
+	if cfg.Collection.Timescale {
+		if err := bootstrap.MigrateMetrics(container.DB); err != nil {
+			return err
+		}
+	}
 	if err := bootstrap.Seed(container.DB, log); err != nil {
 		return err
 	}

@@ -1,3 +1,4 @@
+import { CableSnapshots } from "./cable-work-editor"
 import { useMemo, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
@@ -175,6 +176,9 @@ export function MountOrderDetailPage() {
   const busy = command.isPending
 
   async function refreshAll() {
+    if (order?.tasks.some((task) => task.task_type === "cabling.change")) {
+      await queryClient.invalidateQueries({ queryKey: ["cabling"] })
+    }
     await queryClient.invalidateQueries({ queryKey: mountQueries.detail(id) })
     await detailQuery.refetch()
   }
@@ -787,6 +791,7 @@ export function MountOrderDetailPage() {
             }}
           />
 
+          <CableSnapshots order={order} />
           <Tabs value={tab} onValueChange={setTab} className="gap-4">
             <TabsList className="h-auto! w-full flex-wrap justify-start sm:h-8! sm:w-fit sm:flex-nowrap">
               <TabsTrigger value="tasks" className="flex-none px-2 py-1 text-xs sm:flex-1 sm:py-0.5 sm:text-sm">

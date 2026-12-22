@@ -64,6 +64,14 @@ export function WarrantyRepairFields({ catalog, otherParts, initial, destination
           ))}
         </NativeSelect>
       </label>
+      {failed && ["hba", "nic", "controller", "optical_module"].includes(failed.kind) && (
+        <p className="rounded-md border bg-muted/50 p-3 text-xs text-muted-foreground">
+          {failed.kind === "optical_module"
+            ? "换光模块保留原端口和通道。只有安装位置能唯一对应插口时，才会关联新模块。"
+            : "验收时旧端口转入历史。新件按已发布模板和槽位生成独立端口，需重新核对 WWPN 与 MAC。"}
+          {!failed.slot_key && " 原件未登记槽位，请核对安装记录。"}
+        </p>
+      )}
       <label>
         故障现象
         <Input value={fault} maxLength={1024} onChange={(e) => setFault(e.target.value)} />

@@ -136,6 +136,10 @@ func newReceivingFixture(t *testing.T, quantity int, moreQuantities ...int) rece
 }
 func receivingFixtureForKind(t *testing.T, kind string, quantity int, moreQuantities ...int) receivingFixture {
 	t.Helper()
+	return receivingFixtureWithPorts(t, kind, nil, quantity, moreQuantities...)
+}
+func receivingFixtureWithPorts(t *testing.T, kind string, devicePorts []domain.PortTemplate, quantity int, moreQuantities ...int) receivingFixture {
+	t.Helper()
 	container, app, _ := setupTestApp(t)
 	token := adminToken(t, app)
 	company := managedCreate[domain.Company](t, app, token, "/api/v1/vendor-management/companies", map[string]any{"name": "Receiving manufacturer", "type": 3})
@@ -144,6 +148,28 @@ func receivingFixtureForKind(t *testing.T, kind string, quantity int, moreQuanti
 	name, number := "32GB memory", "MEM32"
 	spec := map[string]any{"schema_version": 1, "capacity_bytes": 34359738368, "memory_generation": "DDR5", "speed_mt_s": 4800}
 	deviceInput := map[string]any{"manufacturer_id": company.ID, "model_name": "ServerA", "name": "Server A", "category": "server"}
+	var partPorts []domain.PortTemplate
+	if kind == "hba" || kind == "nic" || kind == "controller" {
+		name, number = "Dual FC", "HBA2"
+		spec = map[string]any{"schema_version": 1, "port_count": 2}
+		for _, n := range []string{"0", "1"} {
+			partPorts = append(partPorts, domain.PortTemplate{Name: "FC" + n, Protocol: "FC", Connector: "SFP", SpeedMbps: 32000, Channels: []domain.PortChannel{{Number: n}}})
+		}
+		if kind == "nic" {
+			name, number = "Dual Ethernet", "NIC2"
+			for i := range partPorts {
+				partPorts[i].Protocol = "Ethernet"
+				partPorts[i].SpeedMbps = 25000
+				partPorts[i].Name = "ETH" + partPorts[i].Channels[0].Number
+			}
+		}
+		if kind == "controller" {
+			name, number = "Storage controller", "CTRL2"
+			spec = map[string]any{"schema_version": 1, "interface": "FC"}
+			deviceInput["category"] = "storage"
+		}
+		devicePorts = []domain.PortTemplate{{Name: "MGMT", Protocol: "Ethernet", Connector: "RJ45", SpeedMbps: 1000, Channels: []domain.PortChannel{{Number: "0"}}}}
+	}
 	if kind == "optical_module" {
 		name, number = "32G SWL", "SFP32"
 		spec = map[string]any{"schema_version": 1, "speed_mbps": 32000, "protocol": "FC"}
@@ -156,7 +182,7 @@ func receivingFixtureForKind(t *testing.T, kind string, quantity int, moreQuanti
 	part := receivingOK[domain.CatalogModel](t, app, "POST", "/model-management/component-models", token, map[string]any{"manufacturer_id": company.ID, "part_no": number, "name": name, "kind": kind})
 	partPath := "/model-management/component-models/" + part.ID.String() + "/revisions"
 	pr := receivingOK[domain.CatalogRevision](t, app, "POST", partPath, token, map[string]any{})
-	pr = receivingOK[domain.CatalogRevision](t, app, "PUT", partPath+"/"+pr.ID.String(), token, map[string]any{"expected_version": pr.Version, "data": map[string]any{"tracking_mode": "individual", "unit": "piece", "spec": spec}})
+	pr = receivingOK[domain.CatalogRevision](t, app, "PUT", partPath+"/"+pr.ID.String(), token, map[string]any{"expected_version": pr.Version, "data": map[string]any{"tracking_mode": "individual", "unit": "piece", "spec": spec, "port_templates": partPorts}})
 	pr = receivingOK[domain.CatalogRevision](t, app, "POST", partPath+"/"+pr.ID.String()+"/publish", token, map[string]any{"expected_version": pr.Version})
 	device := receivingOK[domain.CatalogModel](t, app, "POST", "/model-management/device-models", token, deviceInput)
 	deviceRoot := "/model-management/device-models/" + device.ID.String()
@@ -165,7 +191,7 @@ func receivingFixtureForKind(t *testing.T, kind string, quantity int, moreQuanti
 	receivingOK[domain.ModelCompatibility](t, app, "POST", deviceRoot+"/compatibilities", token, map[string]any{"part_model_revision_id": pr.ID, "evidence_note": "verified manufacturer list"})
 	devicePath := deviceRoot + "/revisions"
 	dr := receivingOK[domain.CatalogRevision](t, app, "POST", devicePath, token, map[string]any{})
-	dr = receivingOK[domain.CatalogRevision](t, app, "PUT", devicePath+"/"+dr.ID.String(), token, map[string]any{"expected_version": dr.Version, "data": map[string]any{"standard_components": []any{map[string]any{"part_model_revision_id": pr.ID, "quantity": 16, "required": true}}}})
+	dr = receivingOK[domain.CatalogRevision](t, app, "PUT", devicePath+"/"+dr.ID.String(), token, map[string]any{"expected_version": dr.Version, "data": map[string]any{"port_templates": devicePorts, "standard_components": []any{map[string]any{"part_model_revision_id": pr.ID, "quantity": 16, "required": true}}}})
 	dr = receivingOK[domain.CatalogRevision](t, app, "POST", devicePath+"/"+dr.ID.String()+"/publish", token, map[string]any{"expected_version": dr.Version})
 	order := receivingOK[domain.ArrivalOrder](t, app, "POST", "/arrival-orders", token, map[string]any{"name": "Receiving order", "supplier_id": company.ID, "expected_arrival_date": "2026-11-14"})
 	lineIDs := make([]uuid.UUID, 0, 1+len(moreQuantities))

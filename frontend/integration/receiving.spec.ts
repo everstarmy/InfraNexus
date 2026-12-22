@@ -1,4 +1,5 @@
 import { changeCameraLabel, installLabelCamera, qrLabelPhoto } from './serial-camera'
+import { readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { expect, test, type APIResponse, type Page, type Response } from '@playwright/test'
 
@@ -553,4 +554,82 @@ test('real purchase order, partial receiving and idempotent asset creation', asy
   await page.getByRole('button', { name: '登记扫码' }).click()
   expect(await readData(await registered)).toMatchObject({ label: diskLabel, status: 'unknown' })
 
+  await page.goto(devicePath + '#ports')
+  await page.getByRole('button', { name: '补建预览' }).click()
+  const plan = page.getByRole('region', { name: '端口补建预览' })
+  await expect(plan.getByText(/原版本没有模板，/)).toBeVisible()
+  await expect(plan.getByRole('combobox')).toHaveCount(0)
+  await expect(plan.getByRole('button', { name: '补建端口' })).toBeDisabled()
+
+  // A later model release is only a candidate for existing devices.
+  const portDraft = await write<RecordVersion>(modelPath + '/revisions', { from_revision_id: configuration.id })
+  const portDraftPath = modelPath + '/revisions/' + portDraft.id
+  const newConfig = await write<RecordVersion>(portDraftPath, {
+    expected_version: portDraft.version,
+    data: {
+      name: '网管端口', standard_components: [],
+      port_templates: [{ name: 'MGMT0', protocol: 'Ethernet', connector: 'RJ45',
+        speed_mbps: 1000, channels: [{ number: '0' }] }],
+    },
+  }, 'PUT')
+  await write(portDraftPath + '/publish', { expected_version: newConfig.version })
+  const portsPath = '/assets/devices/' + devices.items[0].id + '/ports'
+  await plan.getByRole('button', { name: '刷新预览' }).click()
+  await expect(page.getByText('暂无有效端口')).toBeVisible()
+  await plan.getByRole('combobox').selectOption(portDraft.id)
+  await expect(plan.getByText('MGMT0', { exact: true })).toBeVisible()
+  expect(await read(portsPath)).toEqual([])
+  await plan.getByRole('button', { name: '补建端口' }).click()
+  const backfill = waitForWrite(page, 'POST', portsPath + '/backfill')
+  await page.getByRole('button', { name: '确认补建' }).click()
+  expect(await readData(await backfill)).toMatchObject({ created: 1, terminations: 1 })
+  await expect(page.getByText('MGMT0', { exact: true })).toBeVisible()
+  const createdPorts = await read<{id:string}[]>(portsPath)
+  expect(createdPorts).toHaveLength(1)
+  await page.goto('/assets/devices/' + devices.items[0].id)
+  await page.getByRole('tab', { name: '端口实例' }).click()
+  await expect(page.getByText(createdPorts[0].id, { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '补建预览' }).click()
+  await expect(plan.getByRole('button', { name: '补建端口' })).toBeDisabled()
+  expect(await read(portsPath)).toEqual(createdPorts)
+  await page.getByRole('link', { name: 'MGMT0' }).click()
+  const portURL = '/assets/ports/' + createdPorts[0].id
+  await expect(page).toHaveURL(new RegExp(portURL + '$'))
+  await expect(page.getByText('尚无记录')).toBeVisible()
+  await expect(page.getByText(/^机柜 \/ 库位 · /)).toBeVisible()
+  await page.getByRole('link', { name: '全部端口' }).click()
+  const downloaded = page.waitForEvent('download')
+  await page.getByRole('button', { name: '导出当前页' }).click()
+  const template = JSON.parse(await readFile(await (await downloaded).path(), 'utf8'))
+  const row = template.items.find((r: {port_id:string}) => r.port_id === createdPorts[0].id)
+  expect(row).toMatchObject({ expected_version: 0, occupancy: 'unknown' })
+  Object.assign(row, { source: '机房巡检', observed_at: new Date(Date.now()-60000).toISOString(),
+    mac: '00:11:22:AA:BB:CC', module_sn: 'MOD-'+suffix, link_state: 'down', occupancy: 'occupied', reservation: 'unreserved' })
+  await page.getByLabel('端口核对文件').setInputFiles({
+    name: 'records.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({items:[row]})),
+  })
+  const imported = waitForWrite(page, 'POST', '/assets/ports/import')
+  await page.getByRole('button', { name: '确认导入' }).click()
+  expect(await readData(await imported)).toMatchObject({ imported: 1 })
+  const search = page.getByPlaceholder(/搜索设备、端口/)
+  const searched = page.waitForResponse(r=>r.url().includes('/assets/ports?')&&r.url().includes('001122aabbcc'))
+  await search.fill('001122aabbcc')
+  await searched
+  await page.getByRole('link', { name: 'MGMT0' }).click()
+  await expect(page).toHaveURL(new RegExp(portURL + '$'))
+  for(const label of ['机房巡检','离线','已占用','未预占','MOD-'+suffix,'001122AABBCC'])
+    await expect(page.getByText(label,{exact:true})).toBeVisible()
+
+  await page.getByRole('link', { name: '端口历史' }).click()
+  await expect(page.getByRole('heading', { name: '端口历史' })).toBeVisible()
+  const historySearch = page.getByPlaceholder(/搜索设备、端口、WWPN、组件 SN/)
+  await expect(historySearch).toHaveValue(createdPorts[0].id)
+  await expect(page.getByText('机房巡检 · v1')).toBeVisible()
+  await historySearch.fill('MOD-'+suffix)
+  await page.getByLabel('回看时间').fill('2010-01-01T00:00')
+  await expect(page.getByRole('heading',{name:'未找到符合条件的结果'})).toBeVisible()
+  await page.getByRole('button', { name: '全部时间' }).click()
+  await expect(page.getByText('机房巡检 · v1')).toBeVisible()
+  await page.getByRole('link', { name: '当前台账' }).click()
+  await expect(page.getByRole('heading', { name: '端口台账' })).toBeVisible()
 })

@@ -1,3 +1,6 @@
+import { collection } from "@/services/collection"
+import { CollectionConfig, collectionStatus } from "./collection-config"
+import { CollectionCredentials } from "./collection-credentials"
 import { DeviceScanButton } from "./device-scan-button"
 import { BulkContractLink } from "./bulk-contract-link"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -404,7 +407,12 @@ export default function DeviceAssetsPage() {
   const canHistory = can("assets:devices:history")
   const canPlan = isCategoryView && canRead && can("work-orders:plan")
   const canLink = canRead && can("assets:devices:link-contract")
-  const canSelect = canPlan || canLink
+  const canMonitor = isCategoryView && canRead && can("collection:read")
+  const canConfigure = canMonitor && can("collection:configure")
+  const canManageCredentials = isCategoryView && can("collection:credentials")
+  const [collectionIDs, setCollectionIDs] = useState<string[]>([])
+  const [credentialOpen, setCredentialOpen] = useState(false)
+  const canSelect = canPlan || canLink || canConfigure
   const allowWorkOrderChanges = can("work-orders:change")
   const [initialUrlState] = useState(() => readDeviceUrlState(searchParams, isServer))
   const currentUrlString = searchParams.toString()
@@ -560,6 +568,16 @@ export default function DeviceAssetsPage() {
   useEffect(() => setSelectedDevices([]), [selectionScope])
   const pageDevices = useMemo(() => listQuery.data?.data.items ?? [], [listQuery.data])
 
+  const monitoring = useQuery({
+    queryKey: ["collection", "page", user?.id, pageDevices.map(d => d.id)],
+    enabled: canMonitor && pageDevices.length > 0 && !listQuery.isPlaceholderData,
+    queryFn: async ({signal}) => {
+      const {data} = await collection.query(pageDevices.map(d => d.id), signal)
+      return Object.fromEntries(data.map(row => [row.device_id, row]))
+    },
+    retry: false,
+  })
+
   // Keep cross-page selected snapshots fresh after refetch and drop rows that became ineligible.
   useEffect(() => {
     if (!listQuery.data || listQuery.isPlaceholderData) return
@@ -574,7 +592,7 @@ export default function DeviceAssetsPage() {
           next.push(item)
           continue
         }
-        if (!canLink && !canSelectServerForWork(fresh)) {
+        if (!canLink && !canConfigure && !canSelectServerForWork(fresh)) {
           changed = true
           continue
         }
@@ -583,7 +601,7 @@ export default function DeviceAssetsPage() {
       }
       return changed ? next : current
     })
-  }, [listQuery.data, listQuery.isPlaceholderData, pageDevices, canLink])
+  }, [listQuery.data, listQuery.isPlaceholderData, pageDevices, canLink, canConfigure])
   const selection: RowSelectionState = Object.fromEntries(
     selectedDevices.map(({ id }) => [id, true]),
   )
@@ -721,6 +739,26 @@ export default function DeviceAssetsPage() {
           )
         },
       },
+      ...(canMonitor ? [{
+        id: "collection",
+        header: "采集配置",
+        size: 194,
+        minSize: 148,
+        enableSorting: false,
+        cell: ({row}) => {
+          const config = monitoring.data?.[row.original.id]
+          if (!config) return <span className="text-xs text-muted-foreground">{monitoring.isError ? "配置读取失败" : "读取中…"}</span>
+          const status = collectionStatus(config)
+          return <div className="grid gap-1 text-xs">
+            {canConfigure ? <button type="button" aria-label={"配置采集 " + row.original.asset_code}
+              className="truncate text-left font-medium text-primary hover:underline"
+              onClick={() => setCollectionIDs([row.original.id])}>{status}</button> : status}
+            <span className="truncate text-muted-foreground" title={config.block}>
+              {[config.node,config.credential,config.adapter].filter(Boolean).join(" · ") || "—"}
+            </span>
+          </div>
+        },
+      }] satisfies ColumnDef<AssetDeviceDTO>[] : []),
       {
         accessorKey: "model_name",
         header: "设备型号",
@@ -1055,6 +1093,10 @@ export default function DeviceAssetsPage() {
     [
       allowWorkOrderChanges,
       canHistory,
+      canMonitor,
+      canConfigure,
+      monitoring.data,
+      monitoring.isError,
       canPlan,
       canSelect,
       canReadReceipt,
@@ -1071,8 +1113,9 @@ export default function DeviceAssetsPage() {
   )
 
   const onboardingActions =
-    canReadOrders || canReadReceipt ? (
+    canReadOrders || canReadReceipt || canManageCredentials ? (
       <div className="flex flex-wrap items-center gap-2">
+        {canManageCredentials && <Button size="sm" variant="outline" onClick={()=>setCredentialOpen(true)}>采集凭据</Button>}
         {canReadOrders && (
           <Button size="sm" variant="outline" onClick={() => navigate("/arrival-orders")}>
             采购入库
@@ -1095,6 +1138,19 @@ export default function DeviceAssetsPage() {
         actions={onboardingActions}
       />
 
+      {credentialOpen && canManageCredentials && <CollectionCredentials close={() => setCredentialOpen(false)} />}
+      {canConfigure && collectionIDs.length > 0 && <CollectionConfig ids={collectionIDs}
+        orderFor={(id) => {
+          const item = pageDevices.find(d=>d.id===id) ?? selectedDevices.find(d=>d.id===id)
+          if(!canPlan || !item) return
+          const {kinds,available} = getWorkOrderAvailability([item],allowWorkOrderChanges)
+          const kind = item.lifecycle_state==="in_stock" ? "device.mount" : "device.management_ip"
+          if(!kinds.includes(kind)||!available[kind]) return
+          return {label:kind==="device.mount"?"上架并分配管理地址":"配置管理地址工单",open:()=>{
+            navigate("/work-orders/new?task_type="+kind,{state:{...buildInitialWorkOrderTasks([item],kind),returnTo:listPath+locationSearch}})
+          }}
+        }}
+        close={() => setCollectionIDs([])} done={() => {setSelectedDevices([]); setCollectionIDs([])}} />}
       {canLink && contractDevices.length > 0 && <BulkContractLink devices={contractDevices} close={()=>setContractDevices([])} onLinked={()=>setSelectedDevices([])} />}
       <DataTableCard
         className="table-workspace-body"
@@ -1105,8 +1161,8 @@ export default function DeviceAssetsPage() {
             trailing={
               selectedDevices.length === 0 && canSelect
                 ? canPlan && canLink
-                  ? "勾选设备后可批量发起工单或关联合同"
-                  : canLink
+                  ? "勾选设备后可批量发起工单或关联合同" + (canConfigure ? "、配置采集" : "")
+                  : canConfigure ? "勾选设备后可批量配置采集" : canLink
                     ? "勾选设备后可批量关联合同"
                     : "勾选设备后可批量发起工单"
                 : undefined
@@ -1144,7 +1200,7 @@ export default function DeviceAssetsPage() {
             horizontalOverflowHint: isServer,
           }}
           showViewOptions
-          columnLabels={columnLabels}
+          columnLabels={canMonitor ? {...columnLabels, collection: "采集配置"} : columnLabels}
           initialColumnVisibility={{
             supplier_name: false,
             order_number: false,
@@ -1156,8 +1212,8 @@ export default function DeviceAssetsPage() {
           data={pageDevices}
           loading={listQuery.isLoading}
           controlledSelection={canSelect ? { value: selection, onChange: selectDevices } : undefined}
-          canSelectRow={canPlan && !canLink ? canSelectServerForWork : undefined}
-          rowSelectionDisabledReason={canPlan && !canLink ? serverSelectionDisabledReason : undefined}
+          canSelectRow={canPlan && !canLink && !canConfigure ? canSelectServerForWork : undefined}
+          rowSelectionDisabledReason={canPlan && !canLink && !canConfigure ? serverSelectionDisabledReason : undefined}
           selectionDisabled={listQuery.isPlaceholderData}
           selectionArea={
             canSelect
@@ -1166,11 +1222,12 @@ export default function DeviceAssetsPage() {
                   currentPageCount: pageDevices.filter(({ id }) => selection[id]).length,
                   disabled: listQuery.isPlaceholderData,
                   placement: "toolbar",
-                  actionLabel: canLink ? "批量操作" : "发起工单",
+                  actionLabel: canLink || canConfigure ? "批量操作" : "发起工单",
                   unit: "台",
                   onClear: () => setSelectedDevices([]),
                   actions: (
                     <>
+                    {canConfigure && <Button size="sm" variant="outline" onClick={()=>setCollectionIDs(selectedDevices.map(d=>d.id))}>配置采集</Button>}
                     {canLink && <Button size="sm" variant="outline" onClick={()=>setContractDevices([...selectedDevices])}>关联已有合同</Button>}
                     {canPlan && selectedDevices.every(canSelectServerForWork) && <ServerWorkActions
                       devices={selectedDevices}
@@ -1211,13 +1268,13 @@ export default function DeviceAssetsPage() {
           defaultPageSize={DEFAULT_PAGE_SIZE}
           searchLeading={canRead && <DeviceScanButton category={view.category} onOpen={openDevice} />}
           searchPlaceholder="搜索资产编码或序列号"
-          onRefresh={() => void listQuery.refetch()}
+          onRefresh={() => {void listQuery.refetch(); if (canMonitor && pageDevices.length) void monitoring.refetch()}}
           isRefreshing={listQuery.isFetching}
           exportControl={(table) => (
             <DeviceLedgerExportControl
               table={table}
               tableId={view.tableId}
-              columnLabels={columnLabels}
+              columnLabels={canMonitor ? {...columnLabels, collection: "采集配置"} : columnLabels}
               pending={listQuery.isFetching}
             />
           )}

@@ -77,3 +77,8 @@ retention:
   enabled: true
   outbox_days: 30
   sync_log_days: 90
+
+# Database size budget is optional. Zero disables days-to-budget estimates.
+collection:
+  task_days: 30
+  database_budget_gib: 0

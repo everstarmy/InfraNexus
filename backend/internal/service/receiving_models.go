@@ -49,10 +49,11 @@ func setBrocadeModel(m *domain.CatalogModel, value *string) error {
 }
 
 type revisionInput struct {
-	Name         *string `json:"name"`
-	Description  *string `json:"description"`
-	TrackingMode string  `json:"tracking_mode"`
-	Unit         string  `json:"unit"`
+	PortTemplates []domain.PortTemplate `json:"port_templates"`
+	Name          *string               `json:"name"`
+	Description   *string               `json:"description"`
+	TrackingMode  string                `json:"tracking_mode"`
+	Unit          string                `json:"unit"`
 
 	Spec               *domain.AssetSpec `json:"spec"`
 	StandardComponents []standardInput   `json:"standard_components"`
@@ -311,7 +312,7 @@ func (s *receivingService) model(ctx context.Context, r domain.ReceivingReposito
 		for _, v := range all {
 			next = max(next, v.RevisionNo+1)
 		}
-		v := domain.CatalogRevision{ModelID: m.ID, RevisionNo: next, State: "draft"}
+		v := domain.CatalogRevision{PortTemplates: datatypes.NewJSONType([]domain.PortTemplate{}), ModelID: m.ID, RevisionNo: next, State: "draft"}
 		v.Status = domain.StatusEnabled
 		if !component {
 			v.Name = "配置 " + strconv.Itoa(next)
@@ -341,6 +342,7 @@ func (s *receivingService) model(ctx context.Context, r domain.ReceivingReposito
 			v.Description = src.Description
 
 			v.Spec = src.Spec
+			v.PortTemplates = src.PortTemplates
 		}
 		if e = revs.Create(ctx, &v); e != nil {
 			return nil, e
@@ -390,6 +392,9 @@ func (s *receivingService) model(ctx context.Context, r domain.ReceivingReposito
 		if e != nil {
 			return nil, e
 		}
+		if in.PortTemplates != nil {
+			v.PortTemplates = datatypes.NewJSONType(in.PortTemplates)
+		}
 		if component {
 			if in.Spec == nil || in.TrackingMode != "individual" || in.Unit != "piece" || len(in.StandardComponents) > 0 || in.Name != nil || in.Description != nil {
 				return nil, assetErr("VALIDATION_FAILED", "组件版本仅支持逐件规格")
@@ -417,6 +422,11 @@ func (s *receivingService) model(ctx context.Context, r domain.ReceivingReposito
 				return nil, e
 			}
 
+		}
+		if e = validatePortTemplates(v.PortTemplates.Data(), m.Kind, component, v.Spec.Data()); e != nil {
+			return nil, e
+		}
+		if !component {
 			if e = replaceTemplates(ctx, r, v.ID, in); e != nil {
 				return nil, e
 			}
@@ -451,6 +461,9 @@ func (s *receivingService) model(ctx context.Context, r domain.ReceivingReposito
 		return nil, assetErr("REFERENCE_DISABLED", "型号已停用")
 	}
 	if e = assetCompany(ctx, r, m.ManufacturerID, 1); e != nil {
+		return nil, e
+	}
+	if e = validatePortTemplates(v.PortTemplates.Data(), m.Kind, component, v.Spec.Data()); e != nil {
 		return nil, e
 	}
 	if component {

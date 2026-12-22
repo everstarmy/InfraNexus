@@ -45,6 +45,8 @@ vi.mock("@/services/vendor-management", () => ({
   },
 }))
 
+vi.mock("@/services/collection", () => ({ collection: { query: async () => ({ data: [] }) } }))
+
 const canMock = vi.fn((_code: string) => true)
 
 vi.mock("@/stores/auth-context", () => ({
@@ -115,7 +117,8 @@ describe("DeviceAssetsPage", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     localStorage.clear()
-    canMock.mockImplementation((code) => code !== "assets:devices:link-contract")
+    // Work-order-only selection must exclude both contract and collection actions.
+    canMock.mockImplementation((code) => !code.startsWith("collection:") && code !== "assets:devices:link-contract")
     vi.mocked(assetsService.listDevices).mockResolvedValue({
       code: 200000,
       message: "ok",

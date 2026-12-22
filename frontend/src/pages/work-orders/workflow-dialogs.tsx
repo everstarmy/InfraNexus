@@ -265,6 +265,7 @@ export interface ExecutionTargetItem {
 }
 
 const mountOutcomeSchema = z.enum([
+  "failed",
   "installed",
   "relocated",
   "verified",
@@ -410,7 +411,7 @@ export function MountExecutionDialog({
         <DialogHeader>
           <DialogTitle>登记现场执行结果</DialogTitle>
           <DialogDescription>
-            本次操作将覆盖所选 {targets.length} 项记录结果；如未实施或需撤回可登记为已恢复原状。
+            {taskType === "cabling.change" ? "请核对现场标签。完成后立即登记实际插拔，失败可以重试，业务占用与释放在验收后生效。" : <>本次操作将覆盖所选 {targets.length} 项记录结果，未实施可登记为已恢复原状。</>}
           </DialogDescription>
         </DialogHeader>
 

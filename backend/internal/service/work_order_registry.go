@@ -62,7 +62,7 @@ func DefaultTaskRegistry() *TaskRegistry {
 		configurationTaskHandler{},
 		warrantyTaskHandler{},
 		offboardTaskHandler{},
-		manualTaskHandler{},
+		manualTaskHandler{}, cablingTaskHandler{},
 	)
 }
 

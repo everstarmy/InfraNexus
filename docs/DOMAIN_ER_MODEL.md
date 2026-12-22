@@ -3,6 +3,20 @@
 
 > **正式项目与实施路线（2026-11-09）**：撤销 Demo 开发方式。先完整建设位置、IP、制造商/供应商、设备模型/组件模型，再推进资产、工单及后续业务；按 [正式开发路线](DCIM_DEVELOPMENT_ROADMAP.md) 分批交付。权限沿用用户→角色→菜单/按钮/API，不新增用户或角色数据中心授权。数据中心归属、地址空间和探针网络边界保留业务含义。本文是设计与验收依据，不是已实现声明。
 
+### 现有数据向目标模型的衔接（2026-12-13）
+
+v40 已接入 [端口身份与模板字典](PORT_TEMPLATES.md)。v41 已落地[端口实例和设备侧通道](PORT_INSTANCES.md)。v42 增加[通道核对记录](PORT_LEDGER.md)。v43 增加[光模块安装与换件历史](PORT_LIFECYCLE.md)。v44 增加[配线与物理连接](CABLING.md)。v45 接入[物理路径回查](CABLING_TRACE.md)。以下包含后续增量设计，现有迁移只证明当前结构。执行顺序见 [开发路线](DCIM_DEVELOPMENT_ROADMAP.md)。
+
+| 当前来源 | 目标与写入规则 | 冲突处理 |
+| --- | --- | --- |
+| 型号版本、在位组件、slot_key | 模板派生 cab_device_port，按端面和通道建立 cab_termination。一个 QSFP 插位允许关联多个逻辑通道 | 同一宿主和有效期内按位置核对，Index 不作主键。未知刀片或多义槽位转人工核对 |
+| 组件安装履历 | 仅换光模块时延续宿主端口，结束旧模块安装关系。更换带端口 HBA 时结束旧端口并建立新 UUID | 保留旧路径版本，重新核实接线和 WWPN，禁止自动继承 |
+| ast_equipment_observation（v35） | 仅作设备最新快照来源。正式采集另存批次、能力、来源版本、完整性和观测时间 | 不从单份快照伪造历史。字段未采、部分失败及完整空集合分别处理 |
+| ast_equipment_alert_handling（v36） | 保留原操作轨迹，关联新告警实例时保存来源引用 | 历史迁移不触发外发或关单，抑制与恢复分别表达 |
+| ast_san_ledger（v39） | 以设备和台账版本保留人工证据，正式逻辑对象按系统、Fabric 及采集版本关联 | 同 FID 不自动合并，手工与实测不一致生成差异，缺证据保留未知 |
+
+回填先输出可匹配、冲突、未知数量及明细。按原记录身份与版本防重，提交前复核来源版本。重复执行不得重建已确认端口或改写既有连接。切换前比对端口、连接及历史引用，回退按 [迁移说明](MIGRATION_OPERATIONS.md) 保留原始记录。
+
 | 项目 | 内容 |
 | :--- | :--- |
 | 文档版本 | v1.3.3 |
@@ -246,18 +260,26 @@ erDiagram
 ### 模块 4：线缆与 ODF 物理路由
 
 #### 4.1 设备端口、连接端面与部件身份
-- `cab_device_port`: `id`, `device_id`, `part_item_id?`, `port_name`, `port_index`, `port_type`, `connector_type`, `speed_bps`, `mac_address?`, `wwpn?`, `health_state`, `valid_from`, `valid_until?`。有效期内同宿主/端口名唯一；带端口 FRU 更换时结束旧端口关系并建立新身份，不复用旧 WWPN。
-- `cab_odf_frame`: `id`, `room_id`, `rack_id?`, `code`, `name`, `status`；`cab_odf_port`: `id`, `frame_id`, `tray_no`, `port_no`, `channel`, `status`；框架/盘/端/通道组合唯一。
-- `cab_termination`: `id`, `device_port_id?`, `odf_port_id?`, `side`, `channel`, `connector_type`, `version`；两个所属 FK 恰一非空，设备端或 ODF 前/后侧分别有稳定端面身份。
-- `cab_internal_link`: `id`, `from_termination_id`, `to_termination_id`, `channel_map`, `polarity`, `evidence_id`, `version`，表示 ODF 前后侧通道映射，未知映射不得自动穿透。
+- `cab_device_port`: `id`, `device_id`, `part_item_id?`, `allocation_id?`, `slot_key?`, `device_revision_id?`, `part_revision_id?`, `port_name`, `protocol`, `connector_type`, `speed_bps`, `version`, `valid_from`, `valid_until?`。有效期内同宿主/端口名唯一；带端口 FRU 更换时结束旧端口关系并建立新身份，不复用旧 WWPN。
+- `cab_odf_frame` 以 code 唯一标识，包含 room_id、rack_id、trays、ports_per_tray、connector 和 lanes。每个 `cab_odf_port` 在 frame_id、tray_no、port_no 组合下唯一。
+- `cab_termination` 的 device_port_id、odf_port_id 恰一非空。设备侧保留各通道，以 channel=1 代表整个插口。配线架每个端口有 front、rear 两个可独立插接的端面。
+- `cab_port_record` 按 termination_id、version 唯一，追加 WWPN、MAC、模块 SN 及运行、授权、占用和预占核对值。来源、观察时间、登记时间与操作人随版本保留。
+- `cab_port_module` 记录 device_id、port_id、part_item_id、allocation_id、valid_from 和 valid_until。多通道共享同一物理口，一件光模块对应一次组件安装，同一插口的模块安装区间不能重叠。
+- `cab_internal_link` 按 from_id、from_lane 到 to_id、to_lane 记录同一位置的前后侧映射，保留极性、依据、操作人和有效期。未知时没有有效映射。
 
 #### 4.2 线缆与两端连接事实
-- `cab_cable`: `id`, `cable_no`（唯一）, `cable_type`（patch/trunk）, `media_type`, `length_meters`, `core_count`, `owner_id?`, `health_state`。不用整体连通状态替代两端实际连接。
-- `cab_cable_end`: `id`, `cable_id`, `end_label`（A/B）, `channel`, `connector_type`，组合唯一。
-- `cab_connection`: `id`, `cable_end_id`, `termination_id`, `connected_at`, `disconnected_at?`, `ticket_item_id`, `fact_id`；当前连接的 cable_end_id 与 termination_id 分别唯一。同一端面不能重复插接，拔 A 端只结束 A 端连接，B 端仍占用。历史关系保留，拆插事实追加。
+- `cab_cable` 保存 code、kind、media、length_m、core_count、两端连接器与宽度、当前 polarity、evidence、version。
+- `cab_cable_mapping` 按 cable_id、version 唯一，追加 polarity、evidence、valid_from。追踪时按指定时刻取已生效的最新版本。
+- `cab_cable_end` 按 cable_id、side、plug_no 唯一，first_lane 与 lanes 标识插头覆盖的通道。
+- `cab_connection` 保存 end_id、termination_id、插入与拔出时间、操作人及依据。当前连接的插头与端面分别唯一，拔出单端仅结束本端连接。
 
 #### 4.3 主干纤芯、芯对与资源预占
-- `cab_fiber_core`: `id`, `cable_id`, `core_no`, `end_a_channel`, `end_b_channel`, `health_state`；同缆芯号唯一。
+- `cab_fiber_core` 按 cable_id、core_no 唯一，保存 a_channel、b_channel 和可选 pair_no。未知极性时 b_channel 为空。
+
+v46 [线路工单](CABLING_WORK_ORDERS.md) 使用 cab_work_claim 记录每个任务涉及的资源及通道。active 标记已验收业务占用，release_task_id 绑定待验收的释放申请。cab_work_snapshot 保存验收时的路径数组。cab_connection 通过 connect_task_id 和 disconnect_task_id 分别关联插入、拔出任务。
+
+以下独立通道组、业务资源表及持久路由为后续设计。
+
 - `cab_channel_group` / `cab_channel_member`: 芯对或 MPO 通道组及所含 fiber_core_id，组内芯唯一；组是引用，不另造可用量。
 - `cab_resource`: `id`, `termination_id?`, `fiber_core_id?`, `version`，恰一个具体资源 FK；`cab_resource_claim`: `id`, `resource_id`, `route_id`, `ticket_item_id?`, `claim_state`（reserved/in_use）, `version`。每资源最多一个有效业务占用；锁芯对等于锁定全部成员芯，不能与单芯申请并行成功。固定物理连接不等于业务占用。
 
@@ -272,27 +294,29 @@ erDiagram
 ### 模块 5：带外采集监控与观测快照
 
 #### 5.1 采集端点、地址与凭据
+
+采集物理表及版本设计见[采集存储](COLLECTION_DATABASE.md)，以下为逻辑关系。
 - `mon_endpoint`: `id`, `name`, `adapter_id`, `executor_id`, `is_enabled`（默认 false）, `config_revision`, `scope_snapshot`, `version`。主备与多协议不是多个无关联端点。
-- `mon_endpoint_address`: `id`, `endpoint_id`, `ip_address_id`, `role`（primary/secondary）, `protocol`, `port`, `credential_id`, `valid_from`, `valid_until?`, `verified_identity_ref`, `revision`。共享入口地址归属独立管理系统，不能随子资产移机改变。
+- `mon_endpoint_address`: `id`, `endpoint_id`, `ip_address_id`, `priority`（多地址有序）, `protocol`, `port`, `credential_id`, `valid_from`, `valid_until?`, `verified_identity_ref`, `revision`。共享入口地址归属独立管理系统，不能随子资产移机改变。
 - `mon_credential`: `id`, `name`, `protocol`, `scope_id`, `encrypted_payload`, `key_version`, `revision`, `status`；仅受控执行通道取密文/解密材料，不在普通 DTO、日志、导出中返回。绑定可按协议/主备区分。
-- `mon_adapter` / `mon_adapter_capability`: 标识、版本、厂商/系列/固件范围、协议、四能力与支持程度、身份/完整性/健康映射契约及实测证据。
+- `mon_adapter` / `mon_adapter_capability`: 标识、版本、厂商/系列/固件范围、协议、五能力与支持程度、身份/完整性/健康映射契约及实测证据。
 - `mon_executor`: `id`, `kind`（probe/center）, `registration_status`, `certificate_ref`, `allowed_scope`, `last_heartbeat_at`, `version`；配对、签发、续期、撤销以审计动作留痕。中心执行也受同样授权。
 
 #### 5.2 目标、能力配置与暂停
 - `mon_endpoint_target`: `id`, `endpoint_id`, `object_id` FK res_object, `managed`, `binding_revision`, `valid_from`, `valid_until?`。系统资源通过独立身份归属，不使用 logic_system_key 字符串代替系统实体。
-- `mon_capability_schedule`: `id`, `endpoint_id`, `capability`（configuration/health/performance/alarms）, `enabled`（默认 false）, `base_interval_sec`, `failure_count`, `next_run_at`, `revision`。端点/能力唯一；周期按需求设备类型表，第三次失败起 2T/4T/8T，成功归零，排队/取消不计失败。
+- `mon_capability_schedule`: `id`, `endpoint_id`, `capability`（connectivity/configuration/health/performance/alarms）, `enabled`（默认 false）, `base_interval_sec`, `failure_count`, `next_run_at`, `revision`。端点/能力唯一；周期按需求设备类型表，分类退避见 Q12，成功归零，排队/取消不计失败。
 - `mon_collection_responsibility`: `id`, `object_id`, `capability`, `endpoint_id`, `executor_id`, `revision`；对象/能力唯一，责任转移递增版本。
 - `mon_pause_reason`: `id`, `object_id`, `source_ticket_id`, `reason`, `started_at`, `ended_at?`，本单只解除自己的暂停。有效调度综合人工开关、能力支持、生命周期、纳管、暂停和凭据/执行者授权计算，不存一个可被任意事件覆盖的“实际启用”布尔值。
 
-#### 5.3 任务、尝试、观测与按天指标分区
+#### 5.3 任务、尝试、观测与指标时间块
 - `mon_request`: `id`, `action_id`, `request_type`, `accepted_at`, `deadline_at`, `status`, `requested_by`, `scope_snapshot`；立即采集/维修复核从受理计 90 秒，终态持久化供 SSE 重连查询。
 - `mon_task`: `id`, `request_id?`, `endpoint_id`, `capability`, `target_set`, `config_revision`, `binding_revisions`, `status`, `deadline_at`。
 - `mon_task_attempt`: `id`, `task_id`, `attempt_no`, `executor_id`, `lease_token`, `lease_until`, `started_at`, `completed_at?`, `actual_address_id`, `actual_protocol`, `result_status`；任务/尝试号唯一。过期租约和旧版本不能提交当前状态，超时后晚到不改请求成功。
 - `mon_observation_batch`: `id`, `attempt_id`, `message_id`（唯一）, `source_revision`, `sampled_at`, `received_at`, `coverage`, `pagination_complete`, `completeness`, `time_trust`, `ingest_status`；受理去重与有效性判断先落本批次。
 - `mon_configuration_snapshot`: `id`, `batch_id`, `object_id`, `schema_version`, `payload`（强类型配置）；`mon_current_observation` 按对象/能力保存最新有效 batch 引用，配置与健康不能混用。
 - `mon_metric_snapshot`: `id`, `sampled_at`, `batch_id`, `object_id`, `received_at`, `rx_power_dbm?`, `tx_power_dbm?`, `crc_errors?`, `link_failures?`, `traffic_bytes?`, `temperature_c?`, `capacity_bytes?`, `quality_flags`，每对象/采样一行、多指标多列，其他类别使用版本化同类宽表；缺指标为 NULL，不补零。
-- 指标按 sampled_at UTC 日分区；逻辑样本 ID 为 UUID，物理键/分区内去重键纳入 sampled_at，批次级跨分区重放由 message_id 受理账本拦截。迁移显式定义键、分区及索引，不把普通 UUID 主键示例直接当分区 DDL。原始保留 30 天，小时汇总保留 1 年，计数器按连续有效增量计算；汇总有样本覆盖率与修订版本。受理账本保留覆盖允许重放窗口，过期样本拒绝而不是清账后重新接纳。
-- `mon_data_gap`: 执行者、队列类型、起止/不确定区间、丢弃数（未知可空）、重启/溢出原因。探针缓冲有界，不能以持久化中心任务承诺探针内存不会丢失。
+- 指标按 sampled_at UTC 使用 TimescaleDB 时间块；逻辑样本 ID 为 UUID，物理键/分区内去重键纳入 sampled_at，批次级跨分区重放由 message_id 受理账本拦截。迁移显式定义键、分区及索引，不把普通 UUID 主键示例直接当分区 DDL。原始保留 30 天，5 分钟汇总 90 天，小时 1 年，天 5 年，计数器按连续有效增量计算；汇总有样本覆盖率与修订版本。受理账本保留覆盖允许重放窗口，过期样本拒绝而不是清账后重新接纳。
+- `mon_data_gap`: 执行者、队列类型、起止/不确定区间、丢弃数（未知可空）、重启/溢出原因。卫星 SQLite 与分段磁盘队列重启恢复，损坏或空间不足时记录缺口。
 
 #### 5.4 对账差异与来源绑定
 - `mon_hardware_diff`: `id`, `object_id`, `field_path`, `diff_type`, `expected_version`, `evidence_batch_id`, `expected_info`, `observed_info`, `status`, `ignored_evidence_scope?`, `version`；对象/字段/差异类型至多一条未解决记录。确认校验台账和证据版本，旧证据不能覆盖新事实。

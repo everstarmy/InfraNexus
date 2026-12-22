@@ -1,0 +1,3 @@
+[
+  {"name":"QSFP0","protocol":"FC","connector":"QSFP","speed_mbps":32000,"channels":[{"number":"48"},{"number":"49"},{"number":"50"},{"number":"51"}]}
+]

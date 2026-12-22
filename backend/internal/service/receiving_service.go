@@ -235,6 +235,8 @@ func (s *receivingService) Execute(ctx context.Context, c domain.ReceivingCall) 
 	}
 	if pg, ok := errors.AsType[*pgconn.PgError](err); ok {
 		switch pg.Code {
+		case "23P01":
+			err = assetErr("RESOURCE_CONFLICT", "端口有效期重叠，请重新预览")
 		case "23505":
 			reason := "RESOURCE_CONFLICT"
 			if strings.Contains(pg.ConstraintName, "sn") {

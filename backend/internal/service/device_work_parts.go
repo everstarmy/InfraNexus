@@ -20,6 +20,24 @@ func assetDeviceLabel(device *domain.AssetDevice) string {
 	return device.AssetCode
 }
 
+// A stock repair replaces a specific installation. Older API clients may
+// omit the slot on the paired install. Never move the spare to a different
+// slot silently, even when another port on the same card is free.
+func repairSlot(parts []domain.WorkPartChange, failed domain.WorkPartChange, slot string) error {
+	if failed.Repair == nil || failed.Repair.StockPartID == nil || slot == "" {
+		return nil
+	}
+	for i, ch := range parts {
+		if ch.Operation == "install" && ch.PartID == *failed.Repair.StockPartID {
+			if ch.SlotKey != "" && ch.SlotKey != slot {
+				return workOrderStateError("维修垫件必须安装到故障件原槽位")
+			}
+			parts[i].SlotKey = slot
+		}
+	}
+	return nil
+}
+
 func checkWorkParts(
 	ctx context.Context,
 	r domain.ReceivingRepositories,
@@ -54,6 +72,9 @@ func checkWorkParts(
 			return nil, workOrderStateError(devLabel + " 拆除的组件须在本机且指定回库位置")
 		}
 		if a.SlotKey != nil {
+			if err := repairSlot(parts, change, *a.SlotKey); err != nil {
+				return nil, err
+			}
 			delete(slots, *a.SlotKey)
 		}
 	}
@@ -157,6 +178,15 @@ func applyWorkParts(
 				}
 			}
 		}
+	}
+	var removed []uuid.UUID
+	for _, change := range parts {
+		if change.Operation == "remove" {
+			removed = append(removed, byPart[change.PartID].ID)
+		}
+	}
+	if err := reconcileWorkPorts(ctx, r, *device, action, removed, fieldAt); err != nil {
+		return err
 	}
 	device.ConfigurationVersion++
 	device.Version++

@@ -13,7 +13,7 @@ SPEC = ROOT / 'backend/internal/bootstrap/openapi.json'
 doc = json.loads(SPEC.read_text())
 schemas = doc['components']['schemas']
 structs = {}
-for file in [ROOT/'backend/internal/domain/receiving.go', *sorted((ROOT/'backend/internal/service').glob('receiving_*.go'))]:
+for file in [ROOT/'backend/internal/domain/receiving.go', ROOT/'backend/internal/domain/ports.go', ROOT/'backend/internal/domain/cabling.go', *sorted((ROOT/'backend/internal/service').glob('receiving_*.go'))]:
     for name, body in re.findall(r'^type (\w+) struct \{\n(.*?)^\}', file.read_text(), re.M | re.S):
         structs[name] = body
 
@@ -80,6 +80,26 @@ for name in structs:
     schemas['Receiving' + name] = struct_schema(name)
 
 schemas['ReceivingWarrantyTerms'].pop('required', None)
+schemas['ReceivingcabPathQuery']['required'] = ['face_id', 'channels']
+schemas['ReceivingcabPathQuery']['properties']['channels'].update(minimum=1, maximum=24)
+schemas['ReceivingcabBatch']['properties']['rows'].update(minItems=1, maxItems=64)
+
+# Import pointers distinguish omitted fields from explicit zero and empty values.
+schemas['ReceivingportImport']['properties']['items'].update(minItems=1, maxItems=100)
+port_input = schemas['ReceivingportImportRow']['properties']
+for field in ('expected_version', 'wwpn', 'mac', 'module_sn', 'observed_at'):
+    port_input[field].pop('nullable', None)
+port_input['expected_version']['minimum'] = 0
+port_input['source']['minLength'] = 1
+for field, choices in {
+    'link_state': ['unknown', 'up', 'down'],
+    'license_state': ['unknown', 'licensed', 'unlicensed'],
+    'occupancy': ['unknown', 'occupied', 'free'],
+    'reservation': ['unknown', 'reserved', 'unreserved'],
+}.items():
+    for name in ('ReceivingportImportRow', 'ReceivingPortLedgerRow'):
+        schemas[name]['properties'][field]['enum'] = choices
+
 
 version = {'type': 'integer', 'format': 'int64', 'minimum': 1}
 uuid = {'type': 'string', 'format': 'uuid'}
@@ -96,6 +116,19 @@ def selected(name, fields, required):
 
 
 def request(op):
+    if op=='asset.cabling.paths.preview':return ref('cabPathQuery')
+    if op in ('asset.cabling.batch.preview', 'asset.cabling.batch.import', 'asset.cabling.wiring.preview'):
+        columns = 3 if op == 'asset.cabling.wiring.preview' else 8
+        row = obj({'cells': {'type': 'array', 'minItems': columns, 'maxItems': columns, 'items': {'type': 'string'}}}, ['cells'])
+        props = {'rows': {**schemas['ReceivingcabBatch']['properties']['rows'], 'items': row}}
+        if op == 'asset.cabling.batch.import':
+            props['hash'] = {'type': 'string', 'pattern': '^[a-f0-9]{64}$'}
+        return obj(props, props.keys())
+    if op.startswith('asset.cabling.'):
+        return ref({'frames.create':'CabFrameInput','cables.create':'CabCableInput','mapping':'cabMapping','cables.mapping':'cabMapping','connect':'cabConnect','disconnect':'cabDisconnect'}[op.removeprefix('asset.cabling.')])
+    if op == 'asset.ports.import': return ref('portImport')
+    if op == 'asset.devices.ports.preview': return selected('portRequest', ['selections'], [])
+    if op == 'asset.devices.ports.backfill': return selected('portRequest', ['selections','preview_hash'], ['preview_hash'])
     if op == "asset.devices.san": return ref("sanInput")
     if op == "asset.devices.observe": return ref("EquipmentObservation")
     if op == "asset.devices.alerts.handle": return ref("equipmentAlertHandleInput")
@@ -133,7 +166,7 @@ def request(op):
             return obj({'from_revision_id': {**uuid, 'nullable': True}})
         if action == 'revisions.update':
             fields = ['tracking_mode', 'unit', 'spec'] if component else ['standard_components']
-            return edited(selected('revisionInput', fields if component else fields + ['name', 'description'], fields))
+            return edited(selected('revisionInput', fields + ['port_templates'] if component else fields + ['name', 'description', 'port_templates'], fields))
         return command
     if op == 'order.create':
         return selected('arrivalInput', ['name','supplier_id','external_order_no','expected_arrival_date','description'], ['name','supplier_id'])
@@ -168,6 +201,13 @@ def page(item):
 
 
 def result(op):
+    if op=='asset.cabling.paths.preview':return ref('cabPaths')
+    if op in ('asset.cabling.batch.preview','asset.cabling.batch.import','asset.cabling.wiring.preview'):return ref('cabBatchResult')
+    if op=='asset.cabling.trace': return ref('CabTrace')
+    if op.startswith('asset.cabling.'):
+        if op.endswith('.list'):
+            return page(ref({'locations':'CabLocation','frames':'CabFrame','faces':'CabFace','cables':'CabCable','ends':'CabEnd','cores':'CabCore','connections':'CabConnection'}[op.split('.')[2]]))
+        return ref('cabResult')
     if op=='asset.renewals.get': return ref('RenewalCounts')
     if op=='asset.renewals.list': return page(ref('RenewalGroup'))
     if op=='asset.device-contracts.list': return page(ref('ContractChoice'))
@@ -192,6 +232,7 @@ def result(op):
         return ref('SupplierDeviceModel')
     if op == 'order.selectable-models.list': return page(ref('CatalogModel'))
     if op == 'metadata': return ref('receivingMetadataView')
+    if op == 'asset.ports.history': return page(ref('PortHistoryRow'))
     if op.endswith('.history'):
         return page(ref('AssetAction'))
     if op.startswith('model.'):
@@ -224,7 +265,13 @@ def result(op):
     if op.startswith(('receipt.items.','receipt.components.','receipt.photos.')): return ref('receiptWriteResult')
     if op.startswith('receipt.'):
         return page(ref('receiptView')) if op.endswith('.list') else ref('receiptView') if op.endswith('.get') else ref('Receipt')
+    if op in ('asset.ports.list','asset.ports.export.list'): return page(ref('PortLedgerRow'))
+    if op == 'asset.ports.get': return typ('[]PortLedgerRow')
+    if op == 'asset.ports.import': return ref('portImportResult')
     if op == 'asset.devices.list': return page(ref('deviceLedgerRow'))
+    if op == 'asset.devices.ports.get': return typ('[]DevicePort')
+    if op == 'asset.devices.ports.preview': return ref('portPreview')
+    if op == 'asset.devices.ports.backfill': return ref('portResult')
     if op == 'asset.devices.san': return ref('SANLedger')
     if op == 'asset.devices.observe': return ref('observationReceipt')
     if op == 'asset.devices.alerts.handle': return ref('EquipmentAlertHandling')
@@ -262,12 +309,26 @@ for method, path, op, permission in routes:
         elif op=='receipt.list': filters=['state','purchase_batch_id','search','created_from','created_to']
         elif op=='asset.renewals.list': filters=['renewal_bucket']
         elif op=='asset.device-contracts.list': filters=['search','category']
+        elif op in ('asset.ports.list','asset.ports.export.list','asset.ports.history'): filters=['search']
         elif op=='asset.devices.list': filters=['renewal_progress','renewal_group','renewal_bucket','manufacturer_id','supplier_id','lifecycle_state','device_model_id','warehouse_id','source_receipt_id','receipt_number','include_cost','search']
         elif op=='asset.components.list': filters=['source_receipt_id','part_model_id','source_device_id','current_device_id','warehouse_id','placement_kind','serial_status','search']
         elif op=='receipt.components.list': filters=['serial_status','kind','placement_kind']
         elif op=='model.device.revisions.compatible.list': filters=['kind','search']
         elif op=='model.device.revisions.list': filters=['state','status','selectable']
         elif op.endswith('revisions.list'): filters=['state']
+        if op.startswith('asset.cabling.'):
+            filters=['search']
+            if op.split('.')[2] in ('faces','connections'): filters+=['frame_id']
+            if op.split('.')[2] in ('ends','cores','connections'): filters+=['cable_id']
+            if op.split('.')[2] in ('faces','ends'):
+                filters+=['side']
+                params.append({'name':'available','in':'query','schema':{'type':'boolean'}})
+            if op=='asset.cabling.faces.list': filters+=['connector']
+        if op=='asset.cabling.trace':
+            filters=[]
+            params += [{'name':'kind','in':'query','required':True,'schema':{'type':'string','enum':['device','face','end']}},{'name':'lane','in':'query','schema':{'type':'integer','minimum':1,'maximum':24}}, {'name':'as_of','in':'query','schema':typ('time.Time')}]
+        if op == 'asset.ports.history':
+            params.append({'name':'as_of','in':'query','schema':typ('time.Time')})
         if op.startswith('asset.devices.current.') or op=='asset.devices.diff': filters+=['expected_configuration_version']
         if op=='asset.devices.diff': filters+=['filter']
         if op=='asset.devices.original.items.list': filters+=['include_current_identity']

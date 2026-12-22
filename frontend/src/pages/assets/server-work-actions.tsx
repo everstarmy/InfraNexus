@@ -8,7 +8,7 @@ import {
   type WorkOrderTaskType,
 } from "@/services/work-orders"
 
-export type ServerWorkTaskType = Exclude<WorkOrderTaskType, "generic.manual">
+export type ServerWorkTaskType = Exclude<WorkOrderTaskType, "generic.manual" | "cabling.change">
 
 const orderedServerTaskTypes: ServerWorkTaskType[] = [
   "device.mount",
