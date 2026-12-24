@@ -227,46 +227,41 @@ if err := s.users.UpdateColumns(ctx, user.ID, updates); err != nil {
 
 ---
 
-## 3. 前端编码规范 (React 19 / shadcn / Base UI / Tailwind v4)
+## 3. 前端编码规范 (React 19 / shadcn / Base UI / Tailwind v4 / INDS · D2)
 
-### 3.1 Base UI 代码网格与组件使用规范
-1. **采用 `@base-ui/react` 原语体系**：
-   - 全面拥抱 Base UI 的解构插槽与 Parts 规范，例如 `<Dialog.Root>`, `<Dialog.Backdrop>`, `<Dialog.Popup>`, `<Popover.Root>`, `<Menu.Root>` 等。
-   - 所有浮层组件由 Base UI 负责 ARIA 无障碍焦点捕捉与按键导航，样式完全由 Tailwind CSS v4 驱动。
-2. **12 列流式自适应网格规范 (Fluid Code Grid)**：
-   - 页面内的卡片、图表与看板容器严格遵循 12 列网格：
-     ```tsx
-     <div className="grid grid-cols-12 gap-4 md:gap-6">
-       <div className="col-span-12 lg:col-span-8">{/* 主数据/表格区 */}</div>
-       <div className="col-span-12 lg:col-span-4">{/* 辅助操作/状态区 */}</div>
-     </div>
-     ```
-   - 严禁书写固定宽度（如 `w-[900px]`），所有断点遵循 Tailwind 规范 (`sm:`, `md:`, `lg:`, `xl:`, `2xl:`)。
+### 3.1 视觉设计与交互（INDS · D2）
 
-### 3.2 布局与样式要求
-1. **固定视口外壳 + 全宽流式画布**：
-   - `SidebarProvider` 与 `SidebarInset` 使用 `h-svh overflow-hidden`，Header 固定 `h-14 shrink-0`，只有 `<main>` 以 `overflow-y-auto` 纵向滚动。
-   - 严禁在页面外层随意添加 `container` 或 `max-w-7xl mx-auto` 等强行把内容限定在小盒子的类名。
-2. **移动端优先与抽屉导航**：
-   - 导航栏使用折叠与响应式抽屉，在小屏下由顶部汉堡菜单唤出；在宽屏下保留固定侧栏。
-3. **Tailwind CSS v4**：
-   - 采用 CSS 变量与现代 `@theme` 语法。
-   - 所有颜色、圆角使用语义变量，如 `bg-background`, `text-foreground`, `border-border`，保证明暗模式无缝切换。
+- 全站统一遵循 **InfraNexus Design System（INDS · D2）**，完整色板、排版、三栏 Inset 布局与五项工程细则见 [前端设计规范](docs/FRONTEND_DESIGN.md)。
+- **配色体系**：浅色以深海军蓝（`#101633`）一级 Rail、雾蓝灰（`#F1F5FC`）画布、纯白（`#FFFFFF`）主面板与半阶柔白（`#FAFBFD`）二级 Inset 面板构建层次，品牌蓝紫（`#4F56F5`）仅用于主操作、选中态与页码高亮；深色遵循对应 INDS Dark 变量。禁止硬编码高饱和彩虹色或常态 `animate-ping` 闪烁点。
+- **反冗余原则**：高频操作直接可达，低频操作收纳，危险操作明确隔离。禁止卡片套卡片、禁止目录页机械堆砌四张 `StatCard`、禁止表格内裸放高风险启停 `Switch`。
+- 完成界面修改后须运行 `typecheck`/`test`/`lint`/`build`，并用真实浏览器检查桌面宽屏、1280 抽屉、窄屏手机及深浅色模式。
+
+### 3.2 组件与双层 Inset 外壳
+1. **采用 `@base-ui/react` 原语体系与下拉选择约定**：
+   - 保持 Base UI 解构插槽与 ARIA 无障碍焦点捕捉/按键导航，样式完全由 Tailwind CSS v4 与语义变量驱动。
+   - 业务界面的下拉选择默认使用 shadcn/ui `<Select>`（`@/components/ui/select`，显式传入 `items` 映射以确保初始即展示可读标签）；`<NativeSelect>`（`@/components/ui/native-select`）保持 100% 纯原生 `<select>` 语义，仅用于确需 OS 原生下拉行为的场景。
+2. **双层导航 + 三栏 Inset 浮动面板**：
+   - 左侧固定 `60px` 深海军蓝一级域 Rail（图标 + 两字标签），顶部固定 `48px` 全局栏（`InfraNexus`、当前位置、异常时才显示的 SSE 重连/离线胶囊、`⌘K` 检索、扫码、通知、主题与用户菜单）。
+   - 顶栏下方为雾蓝灰画布（统一 `10px` 留白与间距），内含三张 `rounded-xl`（`12px`）齐头齐尾的 Hairline Inset 面板：可折叠二级上下文面板（`216px`，上方域菜单固定可折、下方通过 `<SecondarySidebarSlot>` 注入独立滚动资源树）、主工作区卡片、以及可收起的右侧详情面板（`356px`，`wide:` 推挤并排，`lg`–`1519px` Inset 覆盖抽屉，`<lg` 全宽抽屉）。
+   - 控件与面板严格遵守 **3 档圆角**（面板 `rounded-xl` / 交互控件 `rounded-lg` / 徽章 `rounded-md`）与 **`h-8`（`32px`）工具栏统一基准线**；复用 `<MetricStrip>`、`<PropertyStrip>` 与 `<CopyableCode>`，遵循“零值降噪”与“禁止 Demo 风格废话说明”原则。
+3. **按内容选择布局**：
+   - 看板可用 12 列网格，目录、工作台、表单可用 Grid、Flex 或分栏。独立表单/阅读页允许合理最大宽度，宽表、拓扑与机柜立面图充分利用剩余空间。
+4. **移动端优先与抽屉导航**：
+   - 窄屏下将一级域切换、二级菜单与资源树收纳进响应抽屉，避免横向溢出与嵌套滚动陷阱。
+5. **Tailwind CSS v4**：
+   - 采用 CSS 变量与现代 `@theme` 语法；所有颜色与圆角使用语义变量，保证明暗模式无缝切换。
 
 ### 3.3 数据表格组件接入与使用规范
-- 复用 `src/components/data-table` 的完整组件包：
-  - `DataTable`: 核心表格容器。
-  - `DataTableColumnHeader`: 带升降序排序的列标题。
-  - `DataTablePagination`: 服务端/客户端分页控件。
-  - `DataTableToolbar`: 第一行标题与操作，第二行搜索筛选；空行不渲染。标题使用 `toolbarTitle`，搜索区通过 `searchLeading` / `searchTrailing` 插入内容，`hideRefresh` / `hideViewOptions` 分别控制内置按钮。接口及移动端规则见 [表格封装说明](docs/DATA_TABLE_IMPLEMENTATION.md)。
-  - `DataTableFacetedFilter`: 离散标签/多选过滤器（如角色、状态筛选）。
-  - `DataTableDateRangeFilter`: 日期区间选择器。
-  - `DataTableViewOptions`: 动态列显隐控制菜单。
+- 优先复用 `src/components/data-table` 的查询、选择、分页和偏好能力，遵循 INDS 无竖线表头与水平分割线规范：
+  - `DataTable`: 在 `DataTableCard` 内自动取消二次圆角外框，避免边框套娃；支持 `activeRowId` 将「查看详情行」与 Checkbox 批量选中态彻底解耦。
+  - `DataTableToolbar`: 单行清爽搜索、合并筛选与列设置（含标准/紧凑密度切换）；导出与新建按任务归位。
+  - `DataTablePagination`: 左侧总数与每页条数，右侧编号分页（当前页品牌蓝紫高亮块）。
+  - 批量操作优先使用 `selectionArea.placement: "dock"` 底部居中悬浮命令坞（零布局抖动），不藏入分页栏气泡。
 - 所有表格列配置必须使用强类型 `ColumnDef<TData, TValue>`。
-- `src/components/ui/` 为 shadcn 生成的原子组件，业务需求不得修改；禁止 `window.confirm` / `window.alert`，危险操作使用 `useConfirm()`（AlertDialog），结果反馈使用 `notify`（Toast）。
+- `src/components/ui/` 允许按 **INDS · D2** 规范进行系统级设计优化并回归共用场景，单页特例应在业务层实现；禁止 `window.confirm` / `window.alert`，危险操作使用 `useConfirm()`（AlertDialog），结果反馈使用 `notify`（Toast）。
 - 按钮级权限使用 `can("<code>")` / `<Can>`，页面级使用 `RequirePermission`；权限编码来自 `/auth/me` 返回的有效权限（含祖先节点，超级管理员为 `*`）。
 
-### 3.3 Web Cookie 会话请求规范
+### 3.4 Web Cookie 会话请求规范
 - Axios 设置 `withCredentials: true`，不从 localStorage 注入 Token，也不进行浏览器端 Token 刷新。
 - 启动时调用 `/api/v1/auth/me` 恢复身份；401 清理内存状态，网络/500 错误保留可重试状态。登录失败显示表单错误，退出失败不得宣称已注销。
 - Cookie 写请求需要可信 Origin 或 Referer；信任来源由 `security.trusted_origins` 配置。外部客户端使用 `/api/v1/auth/token` 和 `/api/v1/auth/refresh`。
