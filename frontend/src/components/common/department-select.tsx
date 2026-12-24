@@ -84,7 +84,7 @@ export function DepartmentSelect({
         )}
       </div>
       <PopoverContent align="start" className="w-(--anchor-width) min-w-72 p-2">
-        <div className="max-h-80 overflow-y-auto pr-1">
+        <div className="max-h-80 overflow-x-hidden overflow-y-auto pr-1">
           <DepartmentTree
             nodes={nodes}
             selectedKey={value}

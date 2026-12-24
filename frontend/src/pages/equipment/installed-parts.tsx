@@ -64,7 +64,7 @@ export function InstalledParts({ device }: { device: Device }) {
         row.original.part.serial_number ? (
           <span className="font-mono">{row.original.part.serial_number}</span>
         ) : (
-          <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">
+          <span className="rounded bg-warning-soft px-1.5 py-0.5 text-xs font-medium text-warning">
             待补录
           </span>
         ),

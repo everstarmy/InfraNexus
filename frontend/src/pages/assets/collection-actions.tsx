@@ -2,7 +2,7 @@ import { useState, useEffect } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { NativeSelect } from "@/components/ui/native-select"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useConfirm } from "@/components/common/confirm-dialog"
 import { notify } from "@/lib/notify"
 import { getErrorMessage } from "@/lib/api-error"
@@ -115,30 +115,57 @@ function PolicyEditor({ device }: { device: CollectionRow }) {
     >
       <label className="col-span-12 grid gap-1 sm:col-span-6">
         策略范围
-        <NativeSelect value={scope} onChange={(e) => setScope(e.target.value)}>
-          {scopes.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.title}
-            </option>
-          ))}
-        </NativeSelect>
+        <Select
+          items={scopes.map((s) => ({ value: s.id, label: s.title }))}
+          value={scope}
+          onValueChange={(value) => value && setScope(value)}
+        >
+          <SelectTrigger className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {scopes.map((s) => (
+              <SelectItem key={s.id} value={s.id}>
+                {s.title}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </label>
       <label className="col-span-12 grid gap-1 sm:col-span-6">
         采集能力
-        <NativeSelect value={cap} onChange={(e) => setCap(e.target.value as Capability)}>
-          {Object.entries(capabilities).map(([k, v]) => (
-            <option key={k} value={k}>
-              {v}
-            </option>
-          ))}
-        </NativeSelect>
+        <Select
+          items={capabilities}
+          value={cap}
+          onValueChange={(value) => value && setCap(value as Capability)}
+        >
+          <SelectTrigger className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {Object.entries(capabilities).map(([k, v]) => (
+              <SelectItem key={k} value={k}>
+                {v}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </label>
       <label className="col-span-12 grid gap-1 sm:col-span-4">
         开关
-        <NativeSelect name="enabled" defaultValue={rule.enabled ? "yes" : "no"}>
-          <option value="yes">开启</option>
-          <option value="no">关闭</option>
-        </NativeSelect>
+        <Select
+          name="enabled"
+          items={{ yes: "开启", no: "关闭" }}
+          defaultValue={rule.enabled ? "yes" : "no"}
+        >
+          <SelectTrigger className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="yes">开启</SelectItem>
+            <SelectItem value="no">关闭</SelectItem>
+          </SelectContent>
+        </Select>
       </label>
       <label className="col-span-6 grid gap-1 sm:col-span-4">
         周期（秒）
@@ -218,17 +245,22 @@ export function CollectionActions({
         {can("collection:run") && (
           <>
             {selected && (
-              <NativeSelect
-                aria-label="立即采集能力"
+              <Select
+                items={choices.map((c) => ({ value: c, label: capabilities[c] }))}
                 value={selected}
-                onChange={(e) => setCap(e.target.value as Capability)}
+                onValueChange={(value) => value && setCap(value as Capability)}
               >
-                {choices.map((c) => (
-                  <option key={c} value={c}>
-                    {capabilities[c]}
-                  </option>
-                ))}
-              </NativeSelect>
+                <SelectTrigger aria-label="立即采集能力" className="min-w-24">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {choices.map((c) => (
+                    <SelectItem key={c} value={c}>
+                      {capabilities[c]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             )}
             <Button
               size="sm"

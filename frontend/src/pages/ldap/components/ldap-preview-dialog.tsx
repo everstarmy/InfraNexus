@@ -45,12 +45,12 @@ const actionMeta: Record<
     label: "新增",
     icon: UserPlus,
     className:
-      "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+"border-success/30 bg-success-soft text-success",
   },
   update: {
     label: "更新",
     icon: RefreshCw,
-    className: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300",
+    className: "border-info/30 bg-info-soft text-info",
   },
   unchanged: {
     label: "不变",
@@ -61,7 +61,7 @@ const actionMeta: Record<
     label: "停用",
     icon: UserX,
     className:
-      "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+"border-warning/30 bg-warning-soft text-warning",
   },
   skip: {
     label: "跳过",
@@ -72,7 +72,7 @@ const actionMeta: Record<
     label: "冲突",
     icon: TriangleAlert,
     className:
-      "border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300",
+"border-destructive/30 bg-destructive-soft text-destructive",
   },
 };
 
@@ -342,7 +342,7 @@ export function LdapPreviewDialog({
                   当前账号没有读取目录计划明细的权限，无法确认并执行该计划。
                 </p>
               )}
-              <div className="rounded-lg border border-sky-500/20 bg-sky-500/5 px-3 py-2 text-xs text-muted-foreground">
+              <div className="rounded-lg border border-info/20 bg-info-soft px-3 py-2 text-xs text-muted-foreground">
                 计划于 {new Date(plan.generated_at).toLocaleString()}{" "}
                 生成，有效至 {new Date(plan.expires_at).toLocaleTimeString()}
                 。将按本次预览数据执行；LDAP 后续变化由下一次同步处理。

@@ -5,7 +5,13 @@ import { BarcodeFormat, QRCodeWriter } from "@zxing/library"
 import { Printer } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { NativeSelect, NativeSelectOption as Option } from "@/components/ui/native-select"
+import {
+  Select,
+  SelectContent,
+  SelectItem as Option,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import {
   Dialog,
   DialogContent,
@@ -163,23 +169,44 @@ function Routes({ face, close }: { face: Item; close: () => void }) {
             value={dest}
             onChange={(e) => setDest(e.target.value)}
           />
-          <NativeSelect aria-label="介质" value={media} onChange={(e) => setMedia(e.target.value)}>
-            <Option value="">所有介质</Option>
-            {["OS2", "OM3", "OM4", "OM5", "CAT6", "CAT6A"].map((v) => (
-              <Option key={v}>{v}</Option>
-            ))}
-          </NativeSelect>
-          <NativeSelect
-            aria-label="通道数"
-            value={channels}
-            onChange={(e) => setChannels(Number(e.target.value))}
+          <Select
+            value={media || "__all__"}
+            items={[
+              { value: "__all__", label: "所有介质" },
+              ...["OS2", "OM3", "OM4", "OM5", "CAT6", "CAT6A"].map((v) => ({ value: v, label: v })),
+            ]}
+            onValueChange={(next) => setMedia(!next || next === "__all__" ? "" : next)}
           >
-            {[1, 2, 4, 8, 12, 24].map((n) => (
-              <Option key={n} value={n}>
-                {n} 通道
-              </Option>
-            ))}
-          </NativeSelect>
+            <SelectTrigger aria-label="介质" className="min-w-28">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <Option value="__all__">所有介质</Option>
+              {["OS2", "OM3", "OM4", "OM5", "CAT6", "CAT6A"].map((v) => (
+                <Option key={v} value={v}>
+                  {v}
+                </Option>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select
+            value={String(channels)}
+            items={[1, 2, 4, 8, 12, 24].map((n) => ({ value: String(n), label: `${n} 通道` }))}
+            onValueChange={(next) => {
+              if (next) setChannels(Number(next))
+            }}
+          >
+            <SelectTrigger aria-label="通道数" className="min-w-28">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {[1, 2, 4, 8, 12, 24].map((n) => (
+                <Option key={n} value={String(n)}>
+                  {n} 通道
+                </Option>
+              ))}
+            </SelectContent>
+          </Select>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={same} onChange={(e) => setSame(e.target.checked)} />
             对端也是 {face.connector}
@@ -275,48 +302,81 @@ export function Labels() {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-3">
-        <NativeSelect
-          aria-label="查找对象"
+        <Select
           value={kind}
-          onChange={(e) => {
-            setKind(e.target.value as typeof kind)
+          items={{
+            faces: "端口与端面",
+            ends: "线缆插头",
+            locations: "位置清单",
+          }}
+          onValueChange={(next) => {
+            if (!next) return
+            setKind(next as typeof kind)
             setText("")
             setAvailable(false)
             reset()
           }}
         >
-          <Option value="faces">端口与端面</Option>
-          <Option value="ends">线缆插头</Option>
-          <Option value="locations">位置清单</Option>
-        </NativeSelect>
+          <SelectTrigger aria-label="查找对象" className="min-w-32">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <Option value="faces">端口与端面</Option>
+            <Option value="ends">线缆插头</Option>
+            <Option value="locations">位置清单</Option>
+          </SelectContent>
+        </Select>
         {kind === "faces" && (
           <>
-            <NativeSelect
-              aria-label="端面范围"
-              value={side}
-              onChange={(e) => {
-                setSide(e.target.value)
+            <Select
+              value={side || "__all__"}
+              items={{
+                __all__: "全部端面",
+                device: "设备端口",
+                front: "配线架前侧",
+                rear: "配线架后侧",
+              }}
+              onValueChange={(next) => {
+                setSide(!next || next === "__all__" ? "" : next)
                 reset()
               }}
             >
-              <Option value="">全部端面</Option>
-              <Option value="device">设备端口</Option>
-              <Option value="front">配线架前侧</Option>
-              <Option value="rear">配线架后侧</Option>
-            </NativeSelect>
-            <NativeSelect
-              aria-label="接口"
-              value={connector}
-              onChange={(e) => {
-                setConnector(e.target.value)
+              <SelectTrigger aria-label="端面范围" className="min-w-28">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <Option value="__all__">全部端面</Option>
+                <Option value="device">设备端口</Option>
+                <Option value="front">配线架前侧</Option>
+                <Option value="rear">配线架后侧</Option>
+              </SelectContent>
+            </Select>
+            <Select
+              value={connector || "__all__"}
+              items={[
+                { value: "__all__", label: "全部接口" },
+                ...["LC", "LC-DUPLEX", "SC", "MPO-8", "MPO-12", "MPO-24", "RJ45"].map((s) => ({
+                  value: s,
+                  label: s,
+                })),
+              ]}
+              onValueChange={(next) => {
+                setConnector(!next || next === "__all__" ? "" : next)
                 reset()
               }}
             >
-              <Option value="">全部接口</Option>
-              {["LC", "LC-DUPLEX", "SC", "MPO-8", "MPO-12", "MPO-24", "RJ45"].map((s) => (
-                <Option key={s}>{s}</Option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger aria-label="接口" className="min-w-28">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <Option value="__all__">全部接口</Option>
+                {["LC", "LC-DUPLEX", "SC", "MPO-8", "MPO-12", "MPO-24", "RJ45"].map((s) => (
+                  <Option key={s} value={s}>
+                    {s}
+                  </Option>
+                ))}
+              </SelectContent>
+            </Select>
           </>
         )}
         {kind !== "locations" && (

@@ -195,33 +195,28 @@ export function IPAddressPoolSheet({
             </SheetDescription>
           </SheetHeader>
 
-          {/* 5-State Legend & Tip */}
-          <div className="flex flex-wrap items-center justify-between border-b bg-muted/20 px-6 py-2.5 text-xs gap-3">
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
-              <span className="flex items-center gap-1.5 shrink-0">
-                <span className="size-3 rounded-xs border border-emerald-500/40 bg-emerald-500/20" />
-                <span className="whitespace-nowrap font-medium text-foreground/80">空闲 (Free)</span>
-              </span>
-              <span className="flex items-center gap-1.5 shrink-0">
-                <span className="size-3 rounded-xs border border-sky-500/50 bg-sky-500/20" />
-                <span className="whitespace-nowrap font-medium text-foreground/80">预留 (Reserved)</span>
-              </span>
-              <span className="flex items-center gap-1.5 shrink-0">
-                <span className="size-3 rounded-xs border border-zinc-700 bg-zinc-800" />
-                <span className="whitespace-nowrap font-medium text-foreground/80">在用 (In Use)</span>
-              </span>
-              <span className="flex items-center gap-1.5 shrink-0">
-                <span className="size-3 rounded-xs border border-amber-500/50 bg-amber-500/20" />
-                <span className="whitespace-nowrap font-medium text-foreground/80">冷却 (Cooldown)</span>
-              </span>
-              <span className="flex items-center gap-1.5 shrink-0">
-                <span className="size-3 rounded-xs border border-destructive bg-destructive/30" />
-                <span className="whitespace-nowrap font-medium text-foreground/80">冲突 (Conflicted)</span>
-              </span>
-            </div>
-            <div className="text-[11px] text-muted-foreground whitespace-nowrap hidden md:block">
-              提示：点击任意 IP 卡片可查看详情、执行人工预留或报告冲突
-            </div>
+          {/* 5-State Legend */}
+          <div className="flex flex-wrap items-center border-b bg-muted/20 px-6 py-2 text-xs gap-x-5 gap-y-1.5">
+            <span className="flex items-center gap-1.5 shrink-0">
+              <span className="size-3 rounded-xs border border-success/40 bg-success-soft"/>
+              <span className="whitespace-nowrap font-medium text-foreground/80">空闲 (Free)</span>
+            </span>
+            <span className="flex items-center gap-1.5 shrink-0">
+              <span className="size-3 rounded-xs border border-info/50 bg-info-soft"/>
+              <span className="whitespace-nowrap font-medium text-foreground/80">预留 (Reserved)</span>
+            </span>
+            <span className="flex items-center gap-1.5 shrink-0">
+              <span className="size-3 rounded-xs border border-border bg-foreground" />
+              <span className="whitespace-nowrap font-medium text-foreground/80">在用 (In Use)</span>
+            </span>
+            <span className="flex items-center gap-1.5 shrink-0">
+              <span className="size-3 rounded-xs border border-warning/50 bg-warning-soft"/>
+              <span className="whitespace-nowrap font-medium text-foreground/80">冷却 (Cooldown)</span>
+            </span>
+            <span className="flex items-center gap-1.5 shrink-0">
+              <span className="size-3 rounded-xs border border-destructive bg-destructive/30"/>
+              <span className="whitespace-nowrap font-medium text-foreground/80">冲突 (Conflicted)</span>
+            </span>
           </div>
 
           {/* IP Address Matrix Grid */}
@@ -260,12 +255,12 @@ export function IPAddressPoolSheet({
                         isConflicted
                           ? "bg-destructive/20 border-destructive text-destructive font-bold animate-pulse"
                           : isInUse
-                          ? "bg-zinc-800 border-zinc-700 text-zinc-100"
+                          ? "bg-foreground border-border text-background"
                           : isReserved
-                          ? "bg-sky-500/15 border-sky-500/40 text-sky-600 dark:text-sky-300 font-medium"
+                          ? "bg-info-soft border-info/40 text-info font-medium"
                           : isCooldown
-                          ? "bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-300"
-                          : "bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
+                          ? "bg-warning-soft border-warning/40 text-warning"
+                          :"bg-success-soft border-success/30 text-success hover:bg-success-soft"
                       )}
                     >
                       <span className="font-mono text-xs font-semibold tracking-tight truncate w-full">
@@ -356,7 +351,7 @@ export function IPAddressPoolSheet({
                 </div>
                 <div>
                   <span className="text-muted-foreground block text-[10px]">可用性</span>
-                  <span className={selectedIP.available ? "text-emerald-500 font-semibold" : "text-muted-foreground"}>
+                  <span className={selectedIP.available ? "text-success font-semibold": "text-muted-foreground"}>
                     {selectedIP.available ? "可分配" : "不可分配"}
                   </span>
                 </div>

@@ -74,7 +74,7 @@ import {
 import { TableBody, TableCell, TableRow } from "@/components/ui/table"
 import { DataTableToolbar, type FacetedFilterConfig } from "./data-table-toolbar"
 import { DataTablePagination } from "./data-table-pagination"
-import { DataTableSelectionControls } from "./data-table-selection-controls"
+import { DataTableSelectionControls, DataTableSelectionDock } from "./data-table-selection-controls"
 import { DataTableSkeleton } from "./data-table-skeleton"
 import { DataTableEmpty } from "./data-table-empty"
 
@@ -176,6 +176,8 @@ export interface DataTableProps<TData extends RowData, TValue = unknown> {
   emptyDescription?: string
   /** Empty state custom action */
   emptyAction?: React.ReactNode
+  /** Currently inspected row ID (highlighted independently of checkbox selection). */
+  activeRowId?: string | null
   /** Row click callback */
   onRowClick?: (row: TData) => void
   /** Row double-click callback */
@@ -372,6 +374,7 @@ function DataTableCore<TData extends RowData, TValue = unknown>({
   emptyTitle,
   emptyDescription,
   emptyAction,
+  activeRowId,
   onRowClick,
   onRowDoubleClick,
   rowClassName,
@@ -412,6 +415,7 @@ function DataTableCore<TData extends RowData, TValue = unknown>({
   saveSelection?: (next: RowSelectionState) => void
   updateUrlState?: (patch: Partial<TableUrlState>) => void
 }) {
+  const cardSlots = useDataTableCardSlots()
   const [fullscreen, setFullscreen] = React.useState(false)
   const [toolbarFiltersOpen, setToolbarFiltersOpen] = React.useState(false)
   const [paginationJumpPage, setPaginationJumpPage] = React.useState("")
@@ -923,6 +927,7 @@ function DataTableCore<TData extends RowData, TValue = unknown>({
       effectiveGroup={effectiveGroup}
       groupCounts={groupCounts}
       containerWidth={containerWidth}
+      isViewing={activeRowId != null && renderedRows[rowIndex].id === activeRowId}
       onRowClick={onRowClick}
       onRowDoubleClick={onRowDoubleClick}
       rowClassName={rowClassName}
@@ -1107,7 +1112,7 @@ function DataTableCore<TData extends RowData, TValue = unknown>({
             <DropdownMenu key="density">
               <DropdownMenuTrigger
                 render={
-                  <Button variant="outline" size="icon" title="表格密度" aria-label="表格密度" />
+                  <Button variant="outline" size="icon-sm" title="表格密度" aria-label="表格密度"/>
                 }
               >
                 <Rows3 />
@@ -1136,7 +1141,7 @@ function DataTableCore<TData extends RowData, TValue = unknown>({
             <Button
               key="fullscreen"
               variant="outline"
-              size="icon"
+              size="icon-sm"
               title={fullscreen ? "还原窗口" : "全屏查看表格"}
               aria-label={fullscreen ? "退出全屏表格" : "全屏查看表格"}
               onClick={() => setFullscreen(!fullscreen)}
@@ -1207,10 +1212,11 @@ function DataTableCore<TData extends RowData, TValue = unknown>({
           )}
         </div>
       )}
-      {/* Main Table Content Container */}
+      {/* Main Table Content Container (borderless inside DataTableCard to eliminate nested boxes) */}
       <div
         className={cn(
-          "flex w-full min-w-0 flex-col overflow-hidden rounded-xl border border-border/75 bg-card",
+"relative flex w-full min-w-0 flex-col overflow-hidden",
+          cardSlots ? "bg-transparent": "rounded-2xl border border-border bg-card shadow-[var(--shadow-card)]",
           fill && "min-h-0 flex-1",
         )}
       >
@@ -1373,9 +1379,14 @@ function DataTableCore<TData extends RowData, TValue = unknown>({
             </table>
           )}
         </DataTableViewportArea>
+        {/* Floating Selection Dock (INDS · D2) */}
+        {selectionArea?.placement === "dock" && (
+          <DataTableSelectionDock selectionArea={selectionArea} />
+        )}
         {/* Bottom Pagination Bar */}
         {!loading && (
           <DataTablePagination
+            embedded={Boolean(cardSlots)}
             selectionArea={selectionArea}
             batchActions={batchActions}
             table={table}

@@ -76,7 +76,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   if (loading) {
     return (
       <div className="flex min-h-svh w-full flex-col items-center justify-center gap-4 bg-background">
-        <div className="flex size-12 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-violet-500 text-primary-foreground shadow-lg motion-safe:animate-pulse">
+        <div className="flex size-12 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-[var(--shadow-btn-primary)] motion-safe:animate-pulse">
           <Layers className="size-6" />
         </div>
         <div className="flex items-center gap-2 text-sm text-muted-foreground">

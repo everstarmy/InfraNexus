@@ -1,30 +1,26 @@
 import { useCallback, useMemo, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
-  Building2,
   ExternalLink,
   History,
   Link2,
   Pencil,
   Plus,
+  Power,
+  PowerOff,
   Trash2,
   Users,
 } from "lucide-react"
+import { StatusDot } from "@/components/common/badges"
 import {
   DataTable,
   DataTableCard,
-  DataTableTitle,
   createActionsColumn,
   type ColumnDef,
 } from "@/components/data-table"
 import { Button } from "@/components/ui/button"
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select"
-import { Switch } from "@/components/ui/switch"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useConfirm } from "@/components/common/confirm-dialog"
-import { PageHeader } from "@/components/common/page-header"
 import { ManagedHistorySheet } from "@/components/managed/managed-history-sheet"
 import { ManagedReferencesDialog } from "@/components/managed/managed-references-dialog"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
@@ -110,6 +106,25 @@ export default function VendorManagementPage() {
     },
     onError: (err) => notify.error("操作失败", getErrorMessage(err)),
   })
+
+  const handleToggleStatus = useCallback(
+    async (record: CompanyDTO) => {
+      const nextStatus = record.status === 1 ? 2 : 1
+      const ok = await confirm({
+        title: nextStatus === 2 ? `停用厂商「${record.name}」？` : `启用厂商「${record.name}」？`,
+        description:
+          nextStatus === 2
+            ? "停用后新建型号或采购单将无法选择该厂商，历史单据不受影响。"
+            :"启用后可重新在型号与采购流程中选择该厂商。",
+        tone: nextStatus === 2 ? "destructive" : "default",
+        confirmText: nextStatus === 2 ? "确认停用": "确认启用",
+      })
+      if (ok) {
+        mutation.mutate({ record, status: nextStatus })
+      }
+    },
+    [confirm, mutation],
+  )
 
   const handleDelete = useCallback(
     async (record: CompanyDTO) => {
@@ -218,19 +233,14 @@ export default function VendorManagementPage() {
       {
         id: "status",
         accessorKey: "status",
-        header: "启用",
-        size: 84,
+        header: "状态",
+        size: 92,
         cell: ({ row }) => (
-          <div onClick={(e) => e.stopPropagation()}>
-            <Switch
-              checked={row.original.status === 1}
-              disabled={!canToggleStatus || mutation.isPending}
-              aria-label={`启停${row.original.name}`}
-              onCheckedChange={(checked) =>
-                mutation.mutate({ record: row.original, status: checked ? 1 : 2 })
-              }
-            />
-          </div>
+          <StatusDot
+            active={row.original.status === 1}
+            activeText="启用"
+            inactiveText="停用"
+          />
         ),
       },
       {
@@ -273,6 +283,14 @@ export default function VendorManagementPage() {
             onSelect: () => setHistoryTarget(record),
           },
           {
+            key: "toggleStatus",
+            label: record.status === 1 ? "停用": "启用",
+            icon: record.status === 1 ? <PowerOff /> : <Power />,
+            hidden: !canToggleStatus,
+            disabled: mutation.isPending,
+            onSelect: () => void handleToggleStatus(record),
+          },
+          {
             key: "delete",
             label: "删除",
             icon: <Trash2 />,
@@ -284,27 +302,16 @@ export default function VendorManagementPage() {
         ],
       }),
     ],
-    [canDelete, canHistory, canToggleStatus, canUpdate, handleDelete, mutation],
+    [canDelete, canHistory, canToggleStatus, canUpdate, handleDelete, handleToggleStatus, mutation.isPending],
   )
 
   return (
     <div className="table-workspace flex min-w-0 flex-col gap-2">
-      <PageHeader
-        title="制造商与供应商"
-        description="统一管理设备硬件制造商与采购/维保供应商档案，支持多重厂商身份与联系人维护"
-        icon={Building2}
-      />
-
       <DataTableCard
         className="table-workspace-body"
-        label="厂商列表"
-        title={
-          <DataTableTitle
-            title={isFiltered ? "筛选结果" : "全部厂商"}
-            count={total}
-          />
-        }
-        actions={
+        label="制造商与供应商"
+        pageTitle="制造商与供应商"
+        pageActions={
           canCreate ? (
             <Button
               size="sm"
@@ -339,11 +346,11 @@ export default function VendorManagementPage() {
           externalSearch={{ value: search, onChange: handleSearchChange }}
           searchPlaceholder="搜索厂商名称…"
           searchTrailing={
-            <div className="flex flex-wrap items-center gap-2">
+            <>
               <div
                 role="group"
                 aria-label="按厂商类型过滤"
-                className="inline-flex h-8 max-w-full items-center overflow-x-auto rounded-lg border border-border/80 bg-muted/40 p-0.5"
+                className="inline-flex h-8 max-w-full items-center overflow-x-auto overflow-y-hidden rounded-lg border border-border/80 bg-muted/40 p-0.5"
               >
                 {COMPANY_TYPE_FILTER_OPTIONS.map((option) => {
                   const active = typeFilter === option.value
@@ -366,16 +373,24 @@ export default function VendorManagementPage() {
                 })}
               </div>
 
-              <NativeSelect
-                aria-label="按状态过滤"
+              <Select
+                items={[
+                  { value: "all", label: "全部状态" },
+                  { value: "1", label: "仅启用" },
+                  { value: "2", label: "仅停用" },
+                ]}
                 value={statusFilter}
-                onChange={(e) => handleStatusFilterChange(e.target.value as StatusFilter)}
-                className="h-8 w-28 text-xs"
+                onValueChange={(next) => next && handleStatusFilterChange(next as StatusFilter)}
               >
-                <NativeSelectOption value="all">全部状态</NativeSelectOption>
-                <NativeSelectOption value="1">仅启用</NativeSelectOption>
-                <NativeSelectOption value="2">仅停用</NativeSelectOption>
-              </NativeSelect>
+                <SelectTrigger aria-label="按状态过滤" className="w-28">
+                  <SelectValue placeholder="全部状态" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">全部状态</SelectItem>
+                  <SelectItem value="1">仅启用</SelectItem>
+                  <SelectItem value="2">仅停用</SelectItem>
+                </SelectContent>
+              </Select>
 
               {(typeFilter !== "all" || statusFilter !== "all") && (
                 <Button
@@ -388,7 +403,7 @@ export default function VendorManagementPage() {
                   重置筛选
                 </Button>
               )}
-            </div>
+            </>
           }
           serverPagination={{
             pageIndex: pagination.pageIndex,

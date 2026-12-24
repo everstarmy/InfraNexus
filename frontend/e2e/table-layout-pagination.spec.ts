@@ -71,7 +71,7 @@ for (const path of ["/roles", "/users"]) {
     for (const width of [1440, 2560, 3840, 6014]) {
       await page.setViewportSize({ width, height: 1000 })
       await page.goto(path)
-      await expect(page.getByRole("heading", { name: path === "/roles" ? "角色管理" : "用户管理" })).toBeVisible()
+      await expect(page.getByRole("heading", { name: path === "/roles" ? "全部角色" : "用户管理" })).toBeVisible()
       await expect(page).toHaveURL(new RegExp(`${path}$`))
       await expect(page).toHaveTitle(/InfraNexus/)
       await expect(page.locator("vite-error-overlay")).toHaveCount(0)
@@ -118,10 +118,10 @@ test("users keep column sizing, visibility and pinned columns usable", async ({ 
   const resize = page.getByRole("separator", { name: "调整username列宽" })
   await resize.focus()
   await resize.press("End")
-  await expect(resize).toHaveAttribute("aria-valuenow", "420")
+  await expect(resize).toHaveAttribute("aria-valuenow", "240")
   await assertTableFills(page)
   await resize.press("Home")
-  await expect(resize).toHaveAttribute("aria-valuenow", "280")
+  await expect(resize).toHaveAttribute("aria-valuenow", "172")
   await page.getByRole("button", { name: "表格设置" }).click()
   await page.getByRole("checkbox", { name: "显示最近登录", exact: true }).click()
   await expect(page.getByRole("dialog")).toBeVisible()
@@ -178,7 +178,7 @@ test("compact lists and pagination stay inside the mobile viewport", async ({ pa
   await page.setViewportSize({ width: 375, height: 812 })
   for (const path of ["/roles", "/users"]) {
     await page.goto(path)
-    await expect(page.getByRole("heading", { name: path === "/roles" ? "角色管理" : "用户管理" })).toBeVisible()
+    await expect(page.getByRole("heading", { name: path === "/roles" ? "全部角色" : "用户管理" })).toBeVisible()
     await expect(page.getByRole("spinbutton", { name: "跳转页码" })).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
   }
@@ -464,4 +464,30 @@ test('M2 URL history replays queries and IME input waits for composition end', a
   expect(queries.at(-1)?.searchParams.get('keyword')).toBeNull()
   await search.dispatchEvent('compositionend', { data: '中文' })
   await expect.poll(() => queries.at(-1)?.searchParams.get('keyword')).toBe('中文')
+})
+
+test("user status shortcuts preserve search scope and names open the detail sheet", async ({ page }) => {
+  await mockLists(page, 22)
+  await page.route("**/api/v1/users/user-1", route => route.fulfill({
+    json: { code: 200000, data: { id: "user-1", username: "table-user-1", nickname: "测试用户 1", auth_type: "local", status: 1, roles: [] } },
+  }))
+  await page.goto("/users")
+  const filters = page.getByRole("group", { name: "账号状态筛选" })
+  await expect(filters.getByRole("button", { name: "全部人员" })).toContainText("22")
+  await page.getByPlaceholder("搜索用户名、姓名或邮箱").fill("测试")
+  await expect(filters.getByText("22", { exact: true })).toHaveCount(0)
+  const disabled = filters.getByRole("button", { name: "已停用" })
+  const changed = page.waitForRequest(request => {
+    const url = new URL(request.url())
+    return url.pathname.endsWith("/users") && url.searchParams.get("keyword") === "测试" && url.searchParams.get("status") === "2"
+  })
+  await disabled.press("Enter")
+  await changed
+  await expect(disabled).toHaveAttribute("aria-pressed", "true")
+  await filters.getByRole("button", { name: "全部人员" }).click()
+  await page.getByText("测试用户 1", { exact: true }).click()
+  await expect(page.getByRole("dialog").getByText("电子邮箱")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await expect(page.getByPlaceholder("搜索用户名、姓名或邮箱")).toHaveValue("测试")
 })

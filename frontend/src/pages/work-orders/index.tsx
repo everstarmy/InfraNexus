@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
-import { ClipboardList, ExternalLink, Plus } from "lucide-react"
-import { PageHeader } from "@/components/common/page-header"
-import { DataTable, type ColumnDef } from "@/components/data-table"
+import { ExternalLink, Plus } from "lucide-react"
+import { CopyableCode } from "@/components/common/copyable-code"
+import { DataTable, DataTableCard, type ColumnDef } from "@/components/data-table"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -141,23 +141,27 @@ export function MountOrdersPage() {
       {
         accessorKey: "number",
         header: "工单编号",
+        size: 160,
         cell: ({ row }) => (
-          <Link
+          <CopyableCode
+            value={row.original.number}
             to={`/work-orders/${row.original.id}`}
-            className="font-mono text-xs font-medium text-primary hover:underline"
-          >
-            {row.original.number}
-          </Link>
+          />
         ),
       },
       {
         accessorKey: "title",
         header: "工单名称 / 流程",
+        size: 210,
         cell: ({ row }) => (
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <div className="truncate font-medium text-foreground">
+          <div className="flex max-w-[220px] min-w-0 flex-col gap-0.5">
+            <Link
+              to={`/work-orders/${row.original.id}`}
+              className="truncate font-medium text-foreground hover:text-primary hover:underline"
+              title={row.original.title}
+            >
               {row.original.title}
-            </div>
+            </Link>
             <div className="truncate text-xs text-muted-foreground">
               {row.original.workflow_snapshot?.name || "默认标准审批流"} · v
               {row.original.version}
@@ -168,10 +172,11 @@ export function MountOrdersPage() {
       {
         id: "tasks",
         header: "子任务编排",
+        size: 230,
         cell: ({ row }) => {
           const summary = summarizeOrderTasks(row.original)
           return (
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex max-w-[240px] flex-wrap items-center gap-1.5">
               {summary.typeEntries.map(([tt, count]) => {
                 const plugin = taskPluginRegistry[tt]
                 const Icon = plugin?.icon
@@ -194,8 +199,9 @@ export function MountOrdersPage() {
       {
         id: "executors",
         header: "执行人",
+        size: 112,
         cell: ({ row }) => (
-          <span className="text-xs text-muted-foreground">
+          <span className="block max-w-[112px] truncate text-xs text-muted-foreground" title={summarizeExecutors(row.original)}>
             {summarizeExecutors(row.original)}
           </span>
         ),
@@ -203,6 +209,7 @@ export function MountOrdersPage() {
       {
         accessorKey: "state",
         header: "状态",
+        size: 88,
         cell: ({ row }) => (
           <Badge variant={stateBadgeVariant(row.original.state)}>
             {mountStates[row.original.state] ?? row.original.state}
@@ -212,9 +219,10 @@ export function MountOrdersPage() {
       {
         accessorKey: "reservation_expires_at",
         header: "预占到期",
+        size: 136,
         cell: ({ row }) =>
           row.original.reservation_expires_at ? (
-            <span className="text-xs text-muted-foreground tabular-nums">
+            <span className="font-mono text-xs whitespace-nowrap text-muted-foreground tabular-nums">
               {formatDateTime(row.original.reservation_expires_at)}
             </span>
           ) : (
@@ -224,8 +232,9 @@ export function MountOrdersPage() {
       {
         accessorKey: "created_at",
         header: "创建时间",
+        size: 136,
         cell: ({ row }) => (
-          <span className="text-xs text-muted-foreground tabular-nums">
+          <span className="font-mono text-xs whitespace-nowrap text-muted-foreground tabular-nums">
             {formatDateTime(row.original.created_at)}
           </span>
         ),
@@ -233,6 +242,7 @@ export function MountOrdersPage() {
       {
         id: "actions",
         header: "操作",
+        size: 76,
         cell: ({ row }) => (
           <Button
             type="button"
@@ -253,13 +263,12 @@ export function MountOrdersPage() {
   const total = listQuery.data?.data.total ?? 0
 
   return (
-    <div className="flex flex-col gap-5">
-      <PageHeader
-        title="多任务设备工单"
-        description="按角色视图协同推进创建、审批确认、现场施工与验收归档；双击任意行可进入工单工作台。"
-        icon={ClipboardList}
-        badge={<Badge variant="secondary">{total}</Badge>}
-        actions={
+    <div className="table-workspace flex min-w-0 flex-col gap-3">
+      <DataTableCard
+        className="table-workspace-body"
+        label="多任务设备工单"
+        pageTitle="多任务设备工单"
+        pageActions={
           canPlan ? (
             <Button type="button" onClick={() => navigate("/work-orders/new")}>
               <Plus data-icon="inline-start" />
@@ -267,110 +276,114 @@ export function MountOrdersPage() {
             </Button>
           ) : undefined
         }
-      />
-
-      <DataTable
-        columns={columns}
-        data={items}
-        getRowId={(row) => row.id}
-        loading={listQuery.isPending}
         error={listQuery.error}
+        hasData={Boolean(listQuery.data)}
         onRetry={() => void listQuery.refetch()}
-        onRefresh={() => void listQuery.refetch()}
-        isRefreshing={listQuery.isFetching}
-        serverFiltering
-        hideSearch
-        onRowDoubleClick={(row) => navigate(`/work-orders/${row.id}`)}
-        toolbarTitle={
-          <div className="max-w-full overflow-x-auto pb-0.5">
-            <ToggleGroup
-              variant="outline"
-              size="sm"
-              spacing={0}
-              value={[scope]}
-              aria-label="工单待办视角"
-              onValueChange={(vals) => {
-                const next = vals[0] as WorkOrderScope | undefined
-                if (!next) return
-                setParams((prev) => {
-                  if (next === "all") prev.delete("scope")
-                  else prev.set("scope", next)
-                  return prev
-                })
-                setPage((p) => ({ ...p, pageIndex: 0 }))
-              }}
-            >
-              {scopeTabs.map((tab) => (
-                <ToggleGroupItem key={tab.value} value={tab.value}>
-                  {tab.label}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-          </div>
-        }
-        searchTrailing={
-          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-            <Select
-              value={stateFilter}
-              items={stateSelectItems}
-              onValueChange={(v) => {
-                setStateFilter(String(v ?? ALL_VALUE))
-                setPage((p) => ({ ...p, pageIndex: 0 }))
-              }}
-            >
-              <SelectTrigger aria-label="筛选工单状态" className="min-w-32 flex-1 sm:w-36 sm:flex-none">
-                <SelectValue placeholder="全部状态" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {stateSelectItems.map((opt) => (
-                    <SelectItem key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
+        retrying={listQuery.isFetching}
+      >
+        <DataTable
+          viewport={{ mode: "fill", mobileContent: true, pending: listQuery.isFetching }}
+          columns={columns}
+          data={items}
+          getRowId={(row) => row.id}
+          loading={listQuery.isPending}
+          error={listQuery.error}
+          onRetry={() => void listQuery.refetch()}
+          onRefresh={() => void listQuery.refetch()}
+          isRefreshing={listQuery.isFetching}
+          serverFiltering
+          hideSearch
+          onRowDoubleClick={(row) => navigate(`/work-orders/${row.id}`)}
+          searchLeading={
+            <div className="max-w-full overflow-x-auto overflow-y-hidden">
+              <ToggleGroup
+                variant="outline"
+                size="sm"
+                spacing={0}
+                value={[scope]}
+                aria-label="工单待办视角"
+                onValueChange={(vals) => {
+                  const next = vals[0] as WorkOrderScope | undefined
+                  if (!next) return
+                  setParams((prev) => {
+                    if (next === "all") prev.delete("scope")
+                    else prev.set("scope", next)
+                    return prev
+                  })
+                  setPage((p) => ({ ...p, pageIndex: 0 }))
+                }}
+              >
+                {scopeTabs.map((tab) => (
+                  <ToggleGroupItem key={tab.value} value={tab.value}>
+                    {tab.label}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            </div>
+          }
+          searchTrailing={
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+              <Select
+                value={stateFilter}
+                items={stateSelectItems}
+                onValueChange={(v) => {
+                  setStateFilter(String(v ?? ALL_VALUE))
+                  setPage((p) => ({ ...p, pageIndex: 0 }))
+                }}
+              >
+                <SelectTrigger aria-label="筛选工单状态" className="min-w-32 flex-1 sm:w-36 sm:flex-none">
+                  <SelectValue placeholder="全部状态"/>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {stateSelectItems.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
 
-            <Select
-              value={taskTypeFilter}
-              items={taskTypeSelectItems}
-              onValueChange={(v) => {
-                setTaskTypeFilter(String(v ?? ALL_VALUE))
-                setPage((p) => ({ ...p, pageIndex: 0 }))
-              }}
-            >
-              <SelectTrigger aria-label="筛选任务类型" className="min-w-36 flex-1 sm:w-40 sm:flex-none">
-                <SelectValue placeholder="全部任务类型" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {taskTypeSelectItems.map((opt) => (
-                    <SelectItem key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </div>
-        }
-        serverPagination={{
-          ...page,
-          total,
-          onChange: setPage,
-        }}
-        emptyTitle="暂无匹配的多任务工单"
-        emptyDescription="可点击右上角新建工单，或前往服务器资产台账勾选设备发起批量作业。"
-        emptyAction={
-          canPlan ? (
-            <Button type="button" onClick={() => navigate("/work-orders/new")}>
-              <Plus data-icon="inline-start" />
-              新建多任务工单
-            </Button>
-          ) : undefined
-        }
-      />
+              <Select
+                value={taskTypeFilter}
+                items={taskTypeSelectItems}
+                onValueChange={(v) => {
+                  setTaskTypeFilter(String(v ?? ALL_VALUE))
+                  setPage((p) => ({ ...p, pageIndex: 0 }))
+                }}
+              >
+                <SelectTrigger aria-label="筛选任务类型" className="min-w-36 flex-1 sm:w-40 sm:flex-none">
+                  <SelectValue placeholder="全部任务类型"/>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {taskTypeSelectItems.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </div>
+          }
+          serverPagination={{
+            ...page,
+            total,
+            onChange: setPage,
+          }}
+          emptyTitle="暂无匹配的多任务工单"
+          emptyAction={
+            canPlan ? (
+              <Button type="button" onClick={() => navigate("/work-orders/new")}>
+                <Plus data-icon="inline-start"/>
+                新建多任务工单
+              </Button>
+            ) : undefined
+          }
+        />
+      </DataTableCard>
     </div>
   )
 }

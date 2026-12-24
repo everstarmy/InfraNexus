@@ -196,7 +196,7 @@ function StorageConfiguration({ device }: { device: Device }) {
         </div>
         {rows && device.observation && (
           <span className="inline-flex items-center gap-1.5 rounded-full border bg-muted/40 px-2.5 py-1 text-xs">
-            <Radio size={12} className="text-emerald-500" />
+            <Radio size={12} className="text-success"/>
             {device.observation.source} ·{" "}
             {formatDateTime(
               device.observation.sample_times?.configuration ?? device.observation.observed_at,

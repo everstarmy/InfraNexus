@@ -2,26 +2,20 @@ import { IpamCatalogSheet } from "./components/ipam-catalog-sheet"
 import { useState, useMemo } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import {
-  Network,
-  Shield,
-  Layers,
   Plus,
   Pencil,
+  Power,
   Trash2,
   History,
   Link2,
   Eye,
-  Server,
-  Cpu,
 } from "lucide-react"
-import { DataTable, DataTableCard, DataTableTitle, createActionsColumn, type ColumnDef } from "@/components/data-table"
+import { DataTable, DataTableCard, createActionsColumn, type ColumnDef } from "@/components/data-table"
 import { DataTableColumnHeader } from "@/components/data-table/data-table-column-header"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Switch } from "@/components/ui/switch"
-import { PageHeader } from "@/components/common/page-header"
+import { StatusDot } from "@/components/common/badges"
 import { useConfirm } from "@/components/common/confirm-dialog"
-import { StatCard, StatGrid } from "@/components/common/stat-card"
 import { formatDateTime } from "@/lib/format"
 import { notify } from "@/lib/notify"
 import { getErrorMessage } from "@/lib/api-error"
@@ -38,12 +32,12 @@ import { ManagedHistorySheet } from "@/components/managed/managed-history-sheet"
 import { ManagedReferencesDialog } from "@/components/managed/managed-references-dialog"
 
 const usageMeta: Record<SubnetUsageType, { label: string; className: string }> = {
-  production: { label: "生产业务", className: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" },
-  business_management: { label: "业务管理", className: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300" },
-  bmc: { label: "带外 BMC", className: "border-purple-500/30 bg-purple-500/10 text-purple-700 dark:text-purple-300" },
-  storage_management: { label: "存储网络", className: "border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300" },
-  heartbeat: { label: "双机心跳", className: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300" },
-  vip: { label: "负载虚IP", className: "border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300" },
+  production: { label: "生产业务", className: "border-success/30 bg-success/10 text-success"},
+  business_management: { label: "业务管理", className: "border-info/30 bg-info/10 text-info"},
+  bmc: { label: "带外 BMC", className: "border-primary/25 bg-secondary text-secondary-foreground"},
+  storage_management: { label: "存储网络", className: "border-info/25 bg-info/10 text-info"},
+  heartbeat: { label: "双机心跳", className: "border-warning/30 bg-warning/10 text-warning"},
+  vip: { label: "负载虚IP", className: "border-destructive/30 bg-destructive/10 text-destructive"},
   other: { label: "其他规划", className: "border-border bg-muted text-muted-foreground" },
 }
 
@@ -112,8 +106,17 @@ export default function SubnetsPage() {
     }
   }
 
-  // Toggle Subnet Status
+  // Toggle Subnet Status (confirm before disabling)
   const toggleSubnetStatus = async (s: SubnetDTO, enabled: boolean) => {
+    if (!enabled) {
+      const ok = await confirm({
+        tone: "destructive",
+        title: `停用子网「${s.cidr}」？`,
+        description: "停用后该网段将不再参与新的 IP 自动分配。",
+        confirmText: "确认停用",
+      })
+      if (!ok) return
+    }
     try {
       await subnetsService.setStatus(s.id, s.version, enabled ? 1 : 2)
       notify.success(enabled ? "已启用子网" : "已停用子网", s.cidr)
@@ -188,8 +191,8 @@ export default function SubnetsPage() {
           variant="outline"
           className={
             row.original.is_allocatable
-              ? "border-emerald-500/30 text-emerald-600 bg-emerald-500/10 text-[11px]"
-              : "border-border text-muted-foreground text-[11px]"
+              ? "border-success/30 bg-success/10 text-[11px] text-success"
+              :"border-border text-[11px] text-muted-foreground"
           }
         >
           {row.original.is_allocatable ? "允许" : "仅规划"}
@@ -199,15 +202,9 @@ export default function SubnetsPage() {
     {
       id: "status",
       accessorKey: "status",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="启用" />,
-      cell: ({ row }) => (
-        <Switch
-          checked={row.original.status === 1}
-          disabled={!can("ipam:subnets:status")}
-          onCheckedChange={(checked) => void toggleSubnetStatus(row.original, checked)}
-          aria-label="切换状态"
-        />
-      ),
+      size: 92,
+      header: ({ column }) => <DataTableColumnHeader column={column} title="状态"/>,
+      cell: ({ row }) => <StatusDot active={row.original.status === 1} />,
     },
     {
       id: "updated_at",
@@ -232,6 +229,13 @@ export default function SubnetsPage() {
           icon: <Pencil className="size-4" />,
           hidden: !can("ipam:subnets:update"),
           onSelect: () => setSubnetForm(row),
+        },
+        {
+          key: "toggle-status",
+          label: row.status === 1 ? "停用子网": "启用子网",
+          icon: <Power className="size-4"/>,
+          hidden: !can("ipam:subnets:status"),
+          onSelect: () => void toggleSubnetStatus(row, row.status !== 1),
         },
         {
           key: "references",
@@ -279,67 +283,39 @@ export default function SubnetsPage() {
 
   return (
     <div className="table-workspace flex min-w-0 flex-col gap-2">
-      <PageHeader
-        title="IP 管理与子网规划"
-        description="VRF 隔离地址空间、CIDR 子网规划、VLAN 关联与 IP 地址池 5 态生命周期管理"
-        icon={Network}
-        actions={<>
-          {can(["ipam:network-scopes:read", "ipam:network-scopes:create"]) && (
-            <Button size="sm" variant="outline" onClick={() => setCatalog("network-scopes")}>地址空间</Button>
-          )}
-          {can(["ipam:security-zones:read", "ipam:security-zones:create"]) && (
-            <Button size="sm" variant="outline" onClick={() => setCatalog("security-zones")}>安全域</Button>
-          )}
-        </>}
-      />
-
-      <StatGrid>
-        <StatCard
-          label="规划子网总数"
-          value={stats.total}
-          icon={Network}
-          tone="primary"
-          hint="全部隔离域子网"
-        />
-        <StatCard
-          label="生产业务子网 (本页)"
-          value={stats.prod}
-          icon={Server}
-          tone="success"
-          hint="承载核心业务通信"
-        />
-        <StatCard
-          label="带外管理网段 (本页)"
-          value={stats.bmc}
-          icon={Cpu}
-          tone="info"
-          hint="IPMI / Redfish 采集专网"
-        />
-        <StatCard
-          label="自动分配网段 (本页)"
-          value={stats.allocatable}
-          icon={Shield}
-          tone="warning"
-          hint="供工单与资产自动占用"
-        />
-      </StatGrid>
-
       <DataTableCard
         className="table-workspace-body"
         label="子网列表"
-        title={<DataTableTitle title="CIDR 子网列表" count={total} />}
-        actions={<>
-          {can("ipam:subnets:create") && (
-            <Button
-              size="sm"
-              className="gap-1.5 h-8 text-xs"
-              onClick={() => setSubnetForm("new")}
-            >
-              <Plus className="size-3.5" />
-              新建子网
-            </Button>
-          )}
-        </>}
+        pageTitle="IP 管理与子网规划"
+        pageMeta={
+          <>
+            <span>本页生产 <span className="font-mono">{stats.prod}</span></span>
+            <span>·</span>
+            <span>带外 <span className="font-mono">{stats.bmc}</span></span>
+            <span>·</span>
+            <span>可分配 <span className="font-mono">{stats.allocatable}</span></span>
+          </>
+        }
+        pageActions={
+          <>
+            {can(["ipam:network-scopes:read", "ipam:network-scopes:create"]) && (
+              <Button size="sm" variant="outline" onClick={() => setCatalog("network-scopes")}>地址空间</Button>
+            )}
+            {can(["ipam:security-zones:read", "ipam:security-zones:create"]) && (
+              <Button size="sm" variant="outline" onClick={() => setCatalog("security-zones")}>安全域</Button>
+            )}
+            {can("ipam:subnets:create") && (
+              <Button
+                size="sm"
+                className="h-8 gap-1.5 text-xs"
+                onClick={() => setSubnetForm("new")}
+              >
+                <Plus className="size-3.5"/>
+                新建子网
+              </Button>
+            )}
+          </>
+        }
         error={error}
         onRetry={() => void refetch()}
         hasData={Boolean(data)}

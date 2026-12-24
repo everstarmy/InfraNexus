@@ -1,4 +1,3 @@
-import { Archive } from "lucide-react"
 import { PageHeader } from "@/components/common/page-header"
 import { ManagedCatalog } from "@/components/managed/managed-catalog"
 import type { ManagedLookupSource } from "@/components/managed/managed-editor"
@@ -59,9 +58,8 @@ export default function WarehousesPage() {
   return (
     <div className="table-workspace flex min-w-0 flex-col gap-2">
       <PageHeader
+        variant="card"
         title="备件仓储与临时保管"
-        description="维护库房、货架、库位和临时保管点。"
-        icon={Archive}
       />
       {availableTabs.length === 0 ? (
         <p className="p-3 text-sm text-muted-foreground">没有仓储资源权限</p>
@@ -70,7 +68,7 @@ export default function WarehousesPage() {
           defaultValue={availableTabs[0].value}
           className="table-workspace-body flex min-h-0 flex-col gap-2"
         >
-          <TabsList className="max-w-full overflow-x-auto">
+          <TabsList className="max-w-full overflow-x-auto overflow-y-hidden">
             {availableTabs.map(({ value, label }) => (
               <TabsTrigger key={value} value={value}>
                 {label}

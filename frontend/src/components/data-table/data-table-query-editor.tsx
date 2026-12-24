@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Field, FieldLabel } from "@/components/ui/field"
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import {
   emptyQuery,
   operators,
@@ -71,14 +71,19 @@ function GroupEditor({
   return (
     <fieldset className="flex min-w-0 flex-col gap-3 rounded-md border p-3">
       <legend className="px-1 text-sm">条件组 {depth}</legend>
-      <NativeSelect
-        aria-label={`第${depth}层匹配方式`}
+      <Select
+        items={{ and: "满足全部（AND）", or: "满足任意（OR）" }}
         value={value.logic}
-        onChange={(event) => onChange({ ...value, logic: event.target.value as "and" | "or" })}
+        onValueChange={(next) => next && onChange({ ...value, logic: next as "and" | "or" })}
       >
-        <NativeSelectOption value="and">满足全部（AND）</NativeSelectOption>
-        <NativeSelectOption value="or">满足任意（OR）</NativeSelectOption>
-      </NativeSelect>
+        <SelectTrigger aria-label={`第${depth}层匹配方式`} className="w-44">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="and">满足全部（AND）</SelectItem>
+          <SelectItem value="or">满足任意（OR）</SelectItem>
+        </SelectContent>
+      </Select>
       {value.children.map((node, index) => (
         <div key={index} className="flex min-w-0 flex-col gap-2">
           {"logic" in node ? (
@@ -113,27 +118,34 @@ function GroupEditor({
                 <div className="flex flex-wrap items-end gap-2">
                   <Field className="min-w-0 flex-1">
                     <FieldLabel>字段</FieldLabel>
-                    <NativeSelect
-                      aria-label={`条件${index + 1}字段`}
+                    <Select
+                      items={fields.map((f) => ({ value: f.key, label: f.label }))}
                       value={node.field}
-                      onChange={(e) =>
-                        replace(index, initial(fields.find((f) => f.key === e.target.value)!))
-                      }
+                      onValueChange={(next) => {
+                        if (!next) return
+                        replace(index, initial(fields.find((f) => f.key === next)!))
+                      }}
                     >
-                      {fields.map((field) => (
-                        <NativeSelectOption key={field.key} value={field.key}>
-                          {field.label}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
+                      <SelectTrigger aria-label={`条件${index + 1}字段`} className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {fields.map((field) => (
+                          <SelectItem key={field.key} value={field.key}>
+                            {field.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </Field>
                   <Field className="min-w-0 flex-1">
                     <FieldLabel>操作</FieldLabel>
-                    <NativeSelect
-                      aria-label={`条件${index + 1}操作`}
+                    <Select
+                      items={operators(field).map((o) => ({ value: o, label: labels[o] }))}
                       value={op}
-                      onChange={(e) => {
-                        const next = e.target.value as FilterCondition["op"]
+                      onValueChange={(nextVal) => {
+                        if (!nextVal) return
+                        const next = nextVal as FilterCondition["op"]
                         const initialValue = (initial(field) as { value?: QueryValue }).value ?? ""
                         replace(
                           index,
@@ -152,12 +164,17 @@ function GroupEditor({
                         )
                       }}
                     >
-                      {operators(field).map((op) => (
-                        <NativeSelectOption key={op} value={op}>
-                          {labels[op]}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
+                      <SelectTrigger aria-label={`条件${index + 1}操作`} className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {operators(field).map((op) => (
+                          <SelectItem key={op} value={op}>
+                            {labels[op]}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </Field>
                   {op !== "empty" &&
                     op !== "notEmpty" &&
@@ -174,27 +191,55 @@ function GroupEditor({
                       Array.from({ length: op === "between" ? 2 : 1 }, (_, at) => (
                         <Field key={at} className="min-w-0 flex-1">
                           <FieldLabel>{at ? "终点" : "值"}</FieldLabel>
-                          {field.type === "enum" || field.type === "boolean" ? (
-                            <NativeSelect
-                              aria-label={`条件${index + 1}值${at + 1}`}
-                              value={field.type === "enum" ? enumToken(field, values[at] as string | number) : String(values[at])}
-                              onChange={(e) => {
-                                if (field.type === "enum") replace(index, { field: field.key, op: op as "eq" | "ne", value: field.options!.find(option => enumToken(field, option.value) === e.target.value)!.value })
-                                else changeValue(e.target.value, at)
-                              }}
-                            >
-                              {(
-                                field.options ?? [
-                                  { value: "true", label: "是" },
-                                  { value: "false", label: "否" },
-                                ]
-                               ).map((option, optionIndex) => (
-                                <NativeSelectOption key={optionIndex} value={field.type === "enum" ? enumToken(field, option.value) : String(option.value)}>
-                                  {option.label}
-                                </NativeSelectOption>
-                              ))}
-                            </NativeSelect>
-                          ) : (
+                          {field.type === "enum" || field.type === "boolean" ? (() => {
+                            const opts = (
+                              field.options ?? [
+                                { value: "true", label: "是" },
+                                { value: "false", label: "否" },
+                              ]
+                            ).map((option) => ({
+                              value:
+                                field.type === "enum"
+                                  ? enumToken(field, option.value)
+                                  : String(option.value),
+                              label: option.label,
+                            }))
+                            return (
+                              <Select
+                                items={opts}
+                                value={
+                                  field.type === "enum"
+                                    ? enumToken(field, values[at] as string | number)
+                                    : String(values[at])
+                                }
+                                onValueChange={(nextVal) => {
+                                  if (nextVal === null) return
+                                  if (field.type === "enum") {
+                                    replace(index, {
+                                      field: field.key,
+                                      op: op as "eq" | "ne",
+                                      value: field.options!.find(
+                                        (option) => enumToken(field, option.value) === nextVal,
+                                      )!.value,
+                                    })
+                                  } else {
+                                    changeValue(nextVal, at)
+                                  }
+                                }}
+                              >
+                                <SelectTrigger aria-label={`条件${index + 1}值${at + 1}`} className="w-full">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {opts.map((opt, optionIndex) => (
+                                    <SelectItem key={`${opt.value}-${optionIndex}`} value={opt.value}>
+                                      {opt.label}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            )
+                          })() : (
                             <Input
                               aria-label={`条件${index + 1}值${at + 1}`}
                               data-query-field={field.key}
@@ -295,41 +340,55 @@ export function DataTableQueryEditor({
             {draft.sorts.map((sort, index) => (
               <div key={index} className="flex flex-wrap gap-2">
                 <span>{index + 1}</span>
-                <NativeSelect
-                  aria-label={`排序${index + 1}字段`}
-                  value={sort.field}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      sorts: draft.sorts.map((item, i) =>
-                        i === index ? { ...item, field: e.target.value } : item,
-                      ),
-                    })
-                  }
-                >
-                  {fields
+                <Select
+                  items={fields
                     .filter((field) => field.sortable !== false)
-                    .map((field) => (
-                      <NativeSelectOption key={field.key} value={field.key}>
-                        {field.label}
-                      </NativeSelectOption>
-                    ))}
-                </NativeSelect>
-                <NativeSelect
-                  aria-label={`排序${index + 1}方向`}
-                  value={sort.desc ? "desc" : "asc"}
-                  onChange={(e) =>
+                    .map((field) => ({ value: field.key, label: field.label }))}
+                  value={sort.field}
+                  onValueChange={(nextVal) =>
+                    nextVal &&
                     setDraft({
                       ...draft,
                       sorts: draft.sorts.map((item, i) =>
-                        i === index ? { ...item, desc: e.target.value === "desc" } : item,
+                        i === index ? { ...item, field: nextVal } : item,
                       ),
                     })
                   }
                 >
-                  <NativeSelectOption value="asc">升序</NativeSelectOption>
-                  <NativeSelectOption value="desc">降序</NativeSelectOption>
-                </NativeSelect>
+                  <SelectTrigger aria-label={`排序${index + 1}字段`} className="min-w-28">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {fields
+                      .filter((field) => field.sortable !== false)
+                      .map((field) => (
+                        <SelectItem key={field.key} value={field.key}>
+                          {field.label}
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+                <Select
+                  items={{ asc: "升序", desc: "降序" }}
+                  value={sort.desc ? "desc" : "asc"}
+                  onValueChange={(nextVal) =>
+                    nextVal &&
+                    setDraft({
+                      ...draft,
+                      sorts: draft.sorts.map((item, i) =>
+                        i === index ? { ...item, desc: nextVal === "desc" } : item,
+                      ),
+                    })
+                  }
+                >
+                  <SelectTrigger aria-label={`排序${index + 1}方向`} className="w-24">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="asc">升序</SelectItem>
+                    <SelectItem value="desc">降序</SelectItem>
+                  </SelectContent>
+                </Select>
                 <Button
                   variant="ghost"
                   size="sm"

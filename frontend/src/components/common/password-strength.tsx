@@ -2,8 +2,8 @@ import { Check, X } from "lucide-react"
 import { scorePassword } from "@/lib/password"
 import { cn } from "@/lib/utils"
 
-const barColors = ["bg-muted", "bg-rose-500", "bg-amber-500", "bg-sky-500", "bg-emerald-500"]
-const textColors = ["text-muted-foreground", "text-rose-600 dark:text-rose-400", "text-amber-600 dark:text-amber-400", "text-sky-600 dark:text-sky-400", "text-emerald-600 dark:text-emerald-400"]
+const barColors = ["bg-muted", "bg-destructive", "bg-warning", "bg-info", "bg-success"]
+const textColors = ["text-muted-foreground", "text-destructive", "text-warning", "text-info", "text-success"]
 
 export function PasswordStrength({ password }: { password: string }) {
   const result = scorePassword(password)
@@ -29,7 +29,7 @@ export function PasswordStrength({ password }: { password: string }) {
       </div>
       <ul className="flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
         {rules.map((rule) => (
-          <li key={rule.label} className={cn("inline-flex items-center gap-1", rule.ok ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground")}>
+          <li key={rule.label} className={cn("inline-flex items-center gap-1", rule.ok ? "text-success": "text-muted-foreground")}>
             {rule.ok ? <Check className="size-3" /> : <X className="size-3" />}
             {rule.label}
           </li>

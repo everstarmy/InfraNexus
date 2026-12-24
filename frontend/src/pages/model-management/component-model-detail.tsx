@@ -251,7 +251,7 @@ function ComponentModelDetail({ id }: { id: string }) {
             )}
           </>
         ) : (
-          <Badge variant="outline" className="font-normal text-amber-600 dark:text-amber-400">
+          <Badge variant="outline" className="font-normal text-warning">
             暂未配置生效参数（请新建草稿并发布）
           </Badge>
         )}
@@ -336,7 +336,7 @@ function ComponentModelDetail({ id }: { id: string }) {
               {dirty && (
                 <Badge
                   variant="outline"
-                  className="border-amber-500/40 bg-amber-500/10 text-[11px] font-normal text-amber-600 dark:text-amber-400"
+                  className="border-warning/40 bg-warning-soft text-[11px] font-normal text-warning"
                 >
                   未保存修改
                 </Badge>

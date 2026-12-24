@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ArrowUp, KeyRound } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { NativeSelect } from "@/components/ui/native-select"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import {
   Dialog,
   DialogContent,
@@ -178,37 +178,54 @@ export function CollectionConfig({
                 <fieldset disabled={busy} className="grid grid-cols-12 gap-3 text-sm">
                   <label className="col-span-12 grid gap-1 sm:col-span-6">
                     采集节点
-                    <NativeSelect
-                      className="w-full"
-                      value={node}
-                      onChange={(e) => setNode(e.target.value)}
+                    <Select
+                      items={[
+                        { value: "__keep__", label: "保持原值（新设备使用中心）" },
+                        ...catalog.data.nodes.map((n) => ({ value: n.id, label: n.name })),
+                      ]}
+                      value={node === "" ? "__keep__" : node}
+                      onValueChange={(value) => setNode(!value || value === "__keep__" ? "" : value)}
                     >
-                      <option value="">保持原值（新设备使用中心）</option>
-                      {catalog.data.nodes.map((n) => (
-                        <option key={n.id} value={n.id}>
-                          {n.name}
-                        </option>
-                      ))}
-                    </NativeSelect>
+                      <SelectTrigger className="w-full">
+                        <SelectValue placeholder="保持原值（新设备使用中心）" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__keep__">保持原值（新设备使用中心）</SelectItem>
+                        {catalog.data.nodes.map((n) => (
+                          <SelectItem key={n.id} value={n.id}>
+                            {n.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </label>
                   <div className="col-span-12 grid gap-1 sm:col-span-6">
                     <label htmlFor="collection-credential">认证凭据</label>
                     <div className="flex gap-1">
-                      <NativeSelect
-                        id="collection-credential"
-                        className="min-w-0 flex-1"
-                        value={credential}
-                        onChange={(e) => setCredential(e.target.value)}
+                      <Select
+                        items={[
+                          { value: "__keep__", label: "保持原值" },
+                          ...catalog.data.credentials
+                            .filter((n) => n.kind === "password")
+                            .map((n) => ({ value: n.id, label: n.name })),
+                        ]}
+                        value={credential === "" ? "__keep__" : credential}
+                        onValueChange={(value) => setCredential(!value || value === "__keep__" ? "" : value)}
                       >
-                        <option value="">保持原值</option>
-                        {catalog.data.credentials
-                          .filter((n) => n.kind === "password")
-                          .map((n) => (
-                            <option key={n.id} value={n.id}>
-                              {n.name}
-                            </option>
-                          ))}
-                      </NativeSelect>
+                        <SelectTrigger id="collection-credential" className="min-w-0 flex-1">
+                          <SelectValue placeholder="保持原值" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="__keep__">保持原值</SelectItem>
+                          {catalog.data.credentials
+                            .filter((n) => n.kind === "password")
+                            .map((n) => (
+                              <SelectItem key={n.id} value={n.id}>
+                                {n.name}
+                              </SelectItem>
+                            ))}
+                        </SelectContent>
+                      </Select>
                       {can("collection:credentials") && (
                         <Button
                           variant="outline"
@@ -223,30 +240,40 @@ export function CollectionConfig({
                   </div>
                   <label className="col-span-12 grid gap-1 sm:col-span-6">
                     采集开关
-                    <NativeSelect
-                      className="w-full"
-                      value={enabled}
-                      onChange={(e) => setEnabled(e.target.value)}
+                    <Select
+                      items={{ __keep__: "保持原值", on: "启用采集", off: "停止采集" }}
+                      value={enabled === "" ? "__keep__" : enabled}
+                      onValueChange={(value) => setEnabled(!value || value === "__keep__" ? "" : value)}
                     >
-                      <option value="">保持原值</option>
-                      <option value="on">启用采集</option>
-                      <option value="off">停止采集</option>
-                    </NativeSelect>
+                      <SelectTrigger className="w-full">
+                        <SelectValue placeholder="保持原值" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__keep__">保持原值</SelectItem>
+                        <SelectItem value="on">启用采集</SelectItem>
+                        <SelectItem value="off">停止采集</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </label>
                   <label className="col-span-12 grid gap-1 sm:col-span-6">
                     回切策略
-                    <NativeSelect
-                      className="w-full"
-                      value={failback}
-                      onChange={(e) => setFailback(e.target.value)}
+                    <Select
+                      items={{ __keep__: "保持原值", ...labels }}
+                      value={failback === "" ? "__keep__" : failback}
+                      onValueChange={(value) => setFailback(!value || value === "__keep__" ? "" : value)}
                     >
-                      <option value="">保持原值</option>
-                      {Object.entries(labels).map(([value, label]) => (
-                        <option key={value} value={value}>
-                          {label}
-                        </option>
-                      ))}
-                    </NativeSelect>
+                      <SelectTrigger className="w-full">
+                        <SelectValue placeholder="保持原值" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__keep__">保持原值</SelectItem>
+                        {Object.entries(labels).map(([value, label]) => (
+                          <SelectItem key={value} value={value}>
+                            {label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </label>
                   {failback === "delayed" && (
                     <label className="col-span-12 grid gap-1">

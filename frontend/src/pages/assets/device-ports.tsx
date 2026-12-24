@@ -6,7 +6,7 @@ import { useConfirm } from "@/components/common/confirm-dialog"
 import { DataTable, type ColumnDef } from "@/components/data-table"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { getErrorMessage } from "@/lib/api-error"
 import { formatDateTime } from "@/lib/format"
 import { notify } from "@/lib/notify"
@@ -187,20 +187,30 @@ function Backfill({ id, close }: { id: string; close: () => void }) {
                   (!h.issue ||
                     h.issue === "missing_template" ||
                     h.issue === "port_count_conflict") && (
-                    <NativeSelect
-                      aria-label={`为 ${h.name} 选择模板`}
-                      className="max-w-full"
+                    <Select
+                      items={[
+                        { value: "__keep__", label: "保留原配置，不补建" },
+                        ...h.options.map((o) => ({
+                          value: o.id,
+                          label: `v${o.revision_no} ${o.name} · ${o.count} 个物理口`,
+                        })),
+                      ]}
                       disabled={busy}
-                      value={selections.find((s) => s.host_id === h.host_id)?.revision_id ?? ""}
-                      onChange={(e) => select(h.host_id, e.target.value)}
+                      value={selections.find((s) => s.host_id === h.host_id)?.revision_id ?? "__keep__"}
+                      onValueChange={(value) => select(h.host_id, !value || value === "__keep__" ? "" : value)}
                     >
-                      <NativeSelectOption value="">保留原配置，不补建</NativeSelectOption>
-                      {h.options.map((o) => (
-                        <NativeSelectOption key={o.id} value={o.id}>
-                          v{o.revision_no} {o.name} · {o.count} 个物理口
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
+                      <SelectTrigger aria-label={`为 ${h.name} 选择模板`} className="max-w-full">
+                        <SelectValue placeholder="保留原配置，不补建" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__keep__">保留原配置，不补建</SelectItem>
+                        {h.options.map((o) => (
+                          <SelectItem key={o.id} value={o.id}>
+                            v{o.revision_no} {o.name} · {o.count} 个物理口
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   )}
                 {h.issue && (
                   <p className="text-xs text-muted-foreground">

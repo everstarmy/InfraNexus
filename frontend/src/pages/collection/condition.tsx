@@ -1,6 +1,12 @@
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
-import { NativeSelect } from "@/components/ui/native-select"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 export type Condition = { op?: string; oid?: string; value?: string; children?: Condition[] }
 const ops: Record<string, string> = {
   "": "无附加条件",
@@ -27,11 +33,13 @@ export function ConditionEditor({
   const children = value.children ?? []
   return (
     <div className="space-y-2 border-l pl-2">
-      <NativeSelect
-        aria-label="匹配方式"
-        value={op}
-        onChange={(e) => {
-          const next = e.target.value
+      <Select
+        value={op || "__empty__"}
+        items={Object.entries(ops)
+          .filter(([k]) => !depth || k)
+          .map(([k, v]) => ({ value: k || "__empty__", label: v }))}
+        onValueChange={(raw) => {
+          const next = !raw || raw === "__empty__" ? "" : raw
           update(
             ["any", "all", "not"].includes(next)
               ? { op: next, children: [{ op: "eq" }] }
@@ -39,14 +47,19 @@ export function ConditionEditor({
           )
         }}
       >
-        {Object.entries(ops)
-          .filter(([k]) => !depth || k)
-          .map(([k, v]) => (
-            <option key={k} value={k}>
-              {v}
-            </option>
-          ))}
-      </NativeSelect>
+        <SelectTrigger aria-label="匹配方式" className="min-w-32">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {Object.entries(ops)
+            .filter(([k]) => !depth || k)
+            .map(([k, v]) => (
+              <SelectItem key={k || "__empty__"} value={k || "__empty__"}>
+                {v}
+              </SelectItem>
+            ))}
+        </SelectContent>
+      </Select>
       {["all", "any", "not"].includes(op) ? (
         <>
           {depth < 8 &&

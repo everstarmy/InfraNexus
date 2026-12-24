@@ -46,7 +46,7 @@ export function RoleMembersSheet({ role, onOpenChange }: { role: RoleDTO | null;
             <InputGroupInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="在成员中搜索" className="text-xs" disabled={lacksPermission || forbidden} />
           </InputGroup>
         </div>
-        <div className="flex-1 overflow-y-auto p-2">
+        <div className="flex-1 overflow-x-hidden overflow-y-auto p-2">
           {lacksPermission ? (
             <p className="py-10 text-center text-xs text-muted-foreground">当前角色无权查看人员列表</p>
           ) : forbidden ? (

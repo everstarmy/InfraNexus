@@ -9,7 +9,7 @@ import { DataTableTextCell } from "./data-table-text"
 import { cn } from "cn"
 
 const pinnedCellSurface =
-  "bg-card group-hover/row:bg-[color-mix(in_oklab,var(--muted)_50%,var(--card))] group-has-aria-expanded/row:bg-[color-mix(in_oklab,var(--muted)_50%,var(--card))] group-data-[state=selected]/row:bg-[color-mix(in_oklab,var(--muted)_70%,var(--card))]"
+"bg-card group-hover/row:bg-accent group-has-aria-expanded/row:bg-accent group-data-[state=selected]/row:bg-[var(--row-checked)] group-data-[viewing=true]/row:bg-[var(--row-viewing)]"
 const interactiveRowTarget =
   "button, a, input, select, textarea, [role=checkbox], [role=switch], [role=button]"
 type ModelRow<TData extends RowData> = ReturnType<Table<TData>["getRowModel"]>["rows"][number]
@@ -25,6 +25,7 @@ interface DataTableBodyRowProps<TData extends RowData> {
   onRowClick?: (row: TData) => void
   onRowDoubleClick?: (row: TData) => void
   rowClassName?: (row: TData) => string | undefined
+  isViewing?: boolean
   selectionDisabled: boolean
   rowSelectionDisabledReason?: (row: TData) => string
   columnStyle: (column: Column<TData>) => React.CSSProperties
@@ -49,6 +50,7 @@ export function DataTableBodyRow<TData extends RowData>({
   onRowClick,
   onRowDoubleClick,
   rowClassName,
+  isViewing = false,
   selectionDisabled,
   rowSelectionDisabledReason,
   columnStyle,
@@ -85,6 +87,7 @@ export function DataTableBodyRow<TData extends RowData>({
         key={row.id}
         data-row-id={row.id}
         data-state={row.getIsSelected() && "selected"}
+        data-viewing={isViewing || undefined}
         onClick={(event) => {
           if (!onRowClick) return
           const selection = window.getSelection()
@@ -115,8 +118,7 @@ export function DataTableBodyRow<TData extends RowData>({
           }
         }}
         className={cn(
-          "group/row",
-          "transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted/70",
+"group/row border-b border-border/80 transition-colors hover:bg-accent/70 data-[state=selected]:bg-[var(--row-checked)]",
           onRowClick && "cursor-pointer",
           (onRowClick || onRowDoubleClick) &&
             "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
@@ -152,8 +154,8 @@ export function DataTableBodyRow<TData extends RowData>({
                 effectivePins.has(cell.column.id) &&
                   cell.column.getIsPinned() &&
                   `z-10 ${pinnedCellSurface}`,
-                boundary === "start" && "border-e border-border/60",
-                boundary === "end" && "border-s border-border/60",
+                boundary === "start" && "border-e border-transparent",
+                boundary === "end" && "border-s border-transparent",
                 customCellClass,
               )}
             >

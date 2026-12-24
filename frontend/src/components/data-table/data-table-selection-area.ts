@@ -6,7 +6,7 @@ export interface DataTableSelectionArea {
   currentPageCount: number
   estimated?: boolean
   disabled?: boolean
-  placement?: "toolbar" | "pagination"
+  placement?:"toolbar"|"pagination"|"dock"
   actionLabel?: string
   unit?: string
   onClear: () => void

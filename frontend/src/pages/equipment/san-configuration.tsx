@@ -2,7 +2,7 @@ import { useState } from "react"
 import { Network, Search } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { formatDateTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { Device } from "./equipment-data"
@@ -85,19 +85,25 @@ export function SANConfiguration({ device }: { device: Device }) {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {observation?.logical_config && (
-            <NativeSelect
-              aria-label="数据来源"
+            <Select
+              items={{ manual: "手工台账", snapshot: "运行快照" }}
               value={manual ? "manual" : "snapshot"}
-              onChange={(e) => {
-                setSource(e.target.value)
+              onValueChange={(next) => {
+                if (!next) return
+                setSource(next)
                 setFabric("")
                 setSearch("")
                 setSelected(undefined)
               }}
             >
-              <NativeSelectOption value="manual">手工台账</NativeSelectOption>
-              <NativeSelectOption value="snapshot">运行快照</NativeSelectOption>
-            </NativeSelect>
+              <SelectTrigger aria-label="数据来源" className="min-w-28">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="manual">手工台账</SelectItem>
+                <SelectItem value="snapshot">运行快照</SelectItem>
+              </SelectContent>
+            </Select>
           )}
           {manual && (
             <SANAction
@@ -132,19 +138,26 @@ export function SANConfiguration({ device }: { device: Device }) {
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <NativeSelect
-          aria-label="Fabric 与 FID"
-          className="max-w-full"
-          value={current}
-          onChange={(e) => setFabric(e.target.value)}
+        <Select
+          items={[
+            { value: "__all__", label: "全部 Fabric / FID" },
+            ...Array.from(scopes).map(([value, label]) => ({ value, label })),
+          ]}
+          value={current === "" ? "__all__" : current}
+          onValueChange={(next) => setFabric(!next || next === "__all__" ? "" : next)}
         >
-          <NativeSelectOption value="">全部 Fabric / FID</NativeSelectOption>
-          {Array.from(scopes).map(([value, label]) => (
-            <NativeSelectOption key={value} value={value}>
-              {label}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
+          <SelectTrigger aria-label="Fabric 与 FID" className="max-w-full min-w-36">
+            <SelectValue placeholder="全部 Fabric / FID" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all__">全部 Fabric / FID</SelectItem>
+            {Array.from(scopes).map(([value, label]) => (
+              <SelectItem key={value} value={value}>
+                {label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <div className="relative min-w-0 grow">
           <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input

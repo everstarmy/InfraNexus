@@ -1,21 +1,19 @@
 import { useMemo, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
-import { Cpu, Eye, History } from "lucide-react"
+import { Eye, History } from "lucide-react"
 import {
   DataTable,
   DataTableCard,
-  DataTableTitle,
   createActionsColumn,
   type ColumnDef,
 } from "@/components/data-table"
 import { StorageLocationCascader } from "@/components/common/location-cascader"
-import { PageHeader } from "@/components/common/page-header"
 import { AssetStatusBadge } from "@/components/receiving/receiving-meta"
 import { ReceivingHistorySheet } from "@/components/receiving/receiving-history-sheet"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
 import { formatDateTime } from "@/lib/format"
 import { queryKeys } from "@/lib/query-keys"
@@ -145,7 +143,7 @@ export default function ComponentAssetsPage() {
               {item.serial_number ? (
                 <div className="font-mono text-[11px] text-foreground">SN: {item.serial_number}</div>
               ) : (
-                <Badge variant="outline" className="text-[10px] text-amber-600 border-amber-500/40">
+                <Badge variant="outline" className="text-[10px] text-warning border-warning/40">
                   待补序列号
                 </Badge>
               )}
@@ -253,20 +251,6 @@ export default function ComponentAssetsPage() {
 
   return (
     <div className="table-workspace flex min-w-0 flex-col gap-2">
-      <PageHeader
-        title="组件资产台账"
-        description="按型号、位置、来源设备/当前安装设备及序列号待补状态查询逐件组件，并支持缺失序列号补录。"
-        actions={
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={()=>setReportOpen(true)}>硬盘维修月报</Button>
-            <Button variant="outline" onClick={()=>showPolicies(true)}>硬盘安全库存</Button>
-            <Button variant="outline" onClick={() => navigate("/assets/stocktakes")}>硬盘盘点</Button>
-            <Button variant="outline" onClick={() => setShowReplenishments(true)}>待厂商补件</Button>
-          </div>
-        }
-        icon={Cpu}
-      />
-
       {serialEntry && <SerialEntryDialog {...serialEntry} onClose={() => setSerialEntry(null)} />}
       <Dialog open={searchParams.has("stockPolicies")} onOpenChange={showPolicies}>
         <DialogContent className="max-h-[85svh] overflow-y-auto sm:max-w-4xl">
@@ -278,7 +262,17 @@ export default function ComponentAssetsPage() {
       <Dialog open={showReplenishments} onOpenChange={setShowReplenishments}><DialogContent className="max-h-[85svh] overflow-y-auto"><DialogTitle>库房垫件追踪</DialogTitle>{showReplenishments && <DeviceRepairs />}</DialogContent></Dialog>
       <DataTableCard
         className="table-workspace-body"
-        title={<DataTableTitle title={receiptId ? "本次验收组件" : "逐件组件台账"} count={listQuery.data?.data.total} />}
+        label={receiptId ? "本次验收组件": "组件资产台账"}
+        pageTitle="组件资产台账"
+        pageMeta={receiptId ? "本次验收组件": undefined}
+        pageActions={
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={()=>setReportOpen(true)}>硬盘维修月报</Button>
+            <Button size="sm" variant="outline" onClick={()=>showPolicies(true)}>硬盘安全库存</Button>
+            <Button size="sm" variant="outline" onClick={() => navigate("/assets/stocktakes")}>硬盘盘点</Button>
+            <Button size="sm" variant="outline" onClick={() => setShowReplenishments(true)}>待厂商补件</Button>
+          </div>
+        }
         isPlaceholderData={listQuery.isPlaceholderData}
         error={listQuery.error}
         hasData={Boolean(listQuery.data)}
@@ -319,52 +313,89 @@ export default function ComponentAssetsPage() {
           isRefreshing={listQuery.isFetching}
           searchTrailing={
             <div className="flex flex-wrap items-center gap-2">
-              <NativeSelect
-                aria-label="按序列号状态筛选"
+              <Select
+                items={[
+                  { value: "all", label: "全部序列号状态" },
+                  { value: "missing", label: "待补序列号 (missing)" },
+                  { value: "present", label: "已有序列号 (present)" },
+                ]}
                 value={serialStatusFilter}
-                onChange={(e) => {
+                onValueChange={(value) => {
+                  if (!value) return
                   const next = new URLSearchParams(searchParams)
-                  if (e.target.value === "all") next.delete("serial_status")
-                  else next.set("serial_status", e.target.value)
+                  if (value === "all") next.delete("serial_status")
+                  else next.set("serial_status", value)
                   setSearchParams(next, { replace: true })
                   setPagination((p) => ({ ...p, pageIndex: 0 }))
                 }}
               >
-                <NativeSelectOption value="all">全部序列号状态</NativeSelectOption>
-                <NativeSelectOption value="missing">待补序列号 (missing)</NativeSelectOption>
-                <NativeSelectOption value="present">已有序列号 (present)</NativeSelectOption>
-              </NativeSelect>
+                <SelectTrigger aria-label="按序列号状态筛选" className="min-w-32">
+                  <SelectValue placeholder="全部序列号状态" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">全部序列号状态</SelectItem>
+                  <SelectItem value="missing">待补序列号 (missing)</SelectItem>
+                  <SelectItem value="present">已有序列号 (present)</SelectItem>
+                </SelectContent>
+              </Select>
 
-              <NativeSelect
-                aria-label="按当前在位方式筛选"
+              <Select
+                items={[
+                  { value: "all", label: "全部放置状态" },
+                  { value: "installed", label: "已安装到设备" },
+                  { value: "vendor", label: "已交厂商" },
+                  { value: "quarantined", label: "隔离留存" },
+                  { value: "disposed", label: "已报废" },
+                  { value: "stored", label: "库房暂存" },
+                ]}
                 value={placementFilter}
-                onChange={(e) => {
-                  setPlacementFilter(e.target.value as "all" | PlacementKind)
+                onValueChange={(value) => {
+                  if (!value) return
+                  setPlacementFilter(value as "all" | PlacementKind)
                   setPagination((p) => ({ ...p, pageIndex: 0 }))
                 }}
               >
-                <NativeSelectOption value="all">全部放置状态</NativeSelectOption>
-                <NativeSelectOption value="installed">已安装到设备</NativeSelectOption>
-                <NativeSelectOption value="vendor">已交厂商</NativeSelectOption><NativeSelectOption value="quarantined">隔离留存</NativeSelectOption><NativeSelectOption value="disposed">已报废</NativeSelectOption>
-                <NativeSelectOption value="stored">库房暂存</NativeSelectOption>
-              </NativeSelect>
+                <SelectTrigger aria-label="按当前在位方式筛选" className="min-w-28">
+                  <SelectValue placeholder="全部放置状态" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">全部放置状态</SelectItem>
+                  <SelectItem value="installed">已安装到设备</SelectItem>
+                  <SelectItem value="vendor">已交厂商</SelectItem>
+                  <SelectItem value="quarantined">隔离留存</SelectItem>
+                  <SelectItem value="disposed">已报废</SelectItem>
+                  <SelectItem value="stored">库房暂存</SelectItem>
+                </SelectContent>
+              </Select>
 
               {componentModelsQuery.data && (
-                <NativeSelect
-                  aria-label="按组件型号筛选"
+                <Select
+                  items={[
+                    { value: "all", label: "全部组件型号" },
+                    ...componentModelsQuery.data.data.items.map((m) => ({
+                      value: m.id,
+                      label: m.name,
+                    })),
+                  ]}
                   value={partModelFilter}
-                  onChange={(e) => {
-                    setPartModelFilter(e.target.value)
+                  onValueChange={(value) => {
+                    if (!value) return
+                    setPartModelFilter(value)
                     setPagination((p) => ({ ...p, pageIndex: 0 }))
                   }}
                 >
-                  <NativeSelectOption value="all">全部组件型号</NativeSelectOption>
-                  {componentModelsQuery.data.data.items.map((m) => (
-                    <NativeSelectOption key={m.id} value={m.id}>
-                      {m.name}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
+                  <SelectTrigger aria-label="按组件型号筛选" className="min-w-32 max-w-52">
+                    <SelectValue placeholder="全部组件型号" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">全部组件型号</SelectItem>
+                    {componentModelsQuery.data.data.items.map((m) => (
+                      <SelectItem key={m.id} value={m.id}>
+                        {m.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               )}
 
               <StorageLocationCascader
@@ -386,16 +417,32 @@ export default function ComponentAssetsPage() {
               />
 
               {receiptId && canReadDevices ? (
-                <NativeSelect aria-label="按本单设备筛选" value={sourceDeviceId} onChange={e => {
-                  const next = new URLSearchParams(searchParams)
-                  if (e.target.value) next.set("source_device_id", e.target.value)
-                  else next.delete("source_device_id")
-                  setSearchParams(next, { replace: true })
-                  setPagination(p => ({ ...p, pageIndex: 0 }))
-                }}>
-                  <NativeSelectOption value="">本单全部设备</NativeSelectOption>
-                  {Array.from(deviceNames, ([id, label]) => <NativeSelectOption key={id} value={id}>{label}</NativeSelectOption>)}
-                </NativeSelect>
+                <Select
+                  items={[
+                    { value: "__all__", label: "本单全部设备" },
+                    ...Array.from(deviceNames, ([id, label]) => ({ value: id, label })),
+                  ]}
+                  value={sourceDeviceId === "" ? "__all__" : sourceDeviceId}
+                  onValueChange={(value) => {
+                    const next = new URLSearchParams(searchParams)
+                    if (value && value !== "__all__") next.set("source_device_id", value)
+                    else next.delete("source_device_id")
+                    setSearchParams(next, { replace: true })
+                    setPagination((p) => ({ ...p, pageIndex: 0 }))
+                  }}
+                >
+                  <SelectTrigger aria-label="按本单设备筛选" className="min-w-32 max-w-56">
+                    <SelectValue placeholder="本单全部设备" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__all__">本单全部设备</SelectItem>
+                    {Array.from(deviceNames, ([id, label]) => (
+                      <SelectItem key={id} value={id}>
+                        {label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               ) : !receiptId && <Input
                 className="w-40"
                 placeholder="来源设备 ID..."

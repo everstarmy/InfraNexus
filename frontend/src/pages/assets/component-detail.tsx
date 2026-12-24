@@ -10,7 +10,7 @@ import { VersionConflictAlert, type VersionConflictState } from "@/components/re
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Label } from "@/components/ui/label"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
@@ -125,18 +125,15 @@ export default function ComponentAssetDetailPage() {
       />
 
       {part && (
-        <div className="grid grid-cols-12 gap-4 md:gap-6">
-          <div className="col-span-12 lg:col-span-7 space-y-4">
+        <div className="grid grid-cols-12 gap-2.5">
+          <div className="col-span-12 space-y-2.5 lg:col-span-7">
             <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="text-base">实物位置与来源追溯</CardTitle>
-                <CardDescription className="text-xs">
-                  明确区分「入库来源设备」与「当前安装设备 / 保管位置」，后续补录序列号不会改动原验收基线。
-                </CardDescription>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-semibold">实物位置与来源追溯</CardTitle>
               </CardHeader>
-              <CardContent className="grid grid-cols-12 gap-4 text-xs">
+              <CardContent className="grid grid-cols-12 gap-3 text-xs">
                 <div className="col-span-12"><ComponentTrace part={part} /></div>
-                {Boolean(part.repairs?.length) && <div className="col-span-12 rounded-lg border bg-muted/20 p-3 space-y-1">
+                {Boolean(part.repairs?.length) && <div className="col-span-12 space-y-1 rounded-lg border bg-muted/20 p-3">
                   {part.repairs?.map(r=><div className="flex flex-wrap items-center gap-2" key={r.id}>
                     {r.vendor} · {r.failed_id===id?"拆下的故障件":r.received_id===id?"厂商补库件":"维修装机件"}
                     {can("work-orders:read") && <Button variant="link" onClick={()=>navigate(`/work-orders/${r.order_id}`)}>维修工单</Button>}
@@ -146,21 +143,18 @@ export default function ComponentAssetDetailPage() {
             </Card>
           </div>
 
-          <div className="col-span-12 lg:col-span-5 space-y-4">
+          <div className="col-span-12 space-y-2.5 lg:col-span-5">
             <Card>
-              <CardHeader className="pb-3">
+              <CardHeader className="pb-2">
                 <div className="flex items-center gap-2">
                   <KeyRound className="size-4 text-primary" />
-                  <CardTitle className="text-base">组件序列号 (SN)</CardTitle>
+                  <CardTitle className="text-sm font-semibold">组件序列号 (SN)</CardTitle>
                 </div>
-                <CardDescription className="text-xs">
-                  验收时允许先留空生成组件资产，后续由授权人员在此按件补录唯一厂商序列号。
-                </CardDescription>
               </CardHeader>
-              <CardContent className="space-y-4">
+              <CardContent className="space-y-3">
                 {part.serial_number ? (
                   <Alert>
-                    <CheckCircle2 className="size-4 text-emerald-600" />
+                    <CheckCircle2 className="size-4 text-success"/>
                     <AlertTitle className="text-xs font-medium">序列号已录入</AlertTitle>
                     <AlertDescription className="mt-1 space-y-1 text-xs">
                       <div className="flex items-center gap-2">

@@ -31,7 +31,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { getErrorMessage, getReceivingError, isVersionConflict, type ReceiptIssueDTO } from "@/lib/api-error"
@@ -781,23 +781,32 @@ export default function ReceiptDetailPage() {
                         <Label htmlFor="field-inspection_result" className="text-xs">
                           验收判定 *
                         </Label>
-                        <NativeSelect
-                          id="field-inspection_result"
-                          className="w-full"
+                        <Select
+                          items={{
+                            pending: "待检 (pending)",
+                            pass: "验收通过 (pass)",
+                            reject: "拒收 (reject)",
+                          }}
                           disabled={!allowEdit || saveItemMutation.isPending}
                           value={itemForm.inspection_result}
-                          onChange={(e) => {
+                          onValueChange={(next) => {
+                            if (!next) return
                             setItemForm((p) => ({
                               ...p,
-                              inspection_result: e.target.value as InspectionResult,
+                              inspection_result: next as InspectionResult,
                             }))
                             setItemDirty(true)
                           }}
                         >
-                          <NativeSelectOption value="pending">待检 (pending)</NativeSelectOption>
-                          <NativeSelectOption value="pass">验收通过 (pass)</NativeSelectOption>
-                          <NativeSelectOption value="reject">拒收 (reject)</NativeSelectOption>
-                        </NativeSelect>
+                          <SelectTrigger id="field-inspection_result" className="w-full">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="pending">待检 (pending)</SelectItem>
+                            <SelectItem value="pass">验收通过 (pass)</SelectItem>
+                            <SelectItem value="reject">拒收 (reject)</SelectItem>
+                          </SelectContent>
+                        </Select>
                       </div>
 
                       <div className="col-span-6 sm:col-span-4 space-y-1.5">
@@ -858,7 +867,7 @@ export default function ReceiptDetailPage() {
                               数量或安装状态有差异 · 须填写差异原因
                             </Badge>
                           ) : (
-                            <Badge variant="outline" className="font-normal text-emerald-600 border-emerald-500/40">
+                            <Badge variant="outline" className="font-normal text-success border-success/40">
                               与计划配置一致
                             </Badge>
                           )}
@@ -870,7 +879,7 @@ export default function ReceiptDetailPage() {
                               className="col-span-12 sm:col-span-6 flex items-center justify-between rounded border bg-background px-2.5 py-1.5"
                             >
                               <span className="truncate pr-2">{componentRevMap.get(row.revisionId) ?? row.revisionId}</span>
-                              <span className={cn("font-mono shrink-0", (row.planned !== row.installed || row.stored > 0) && "text-amber-600 font-semibold")}>
+                              <span className={cn("font-mono shrink-0", (row.planned !== row.installed || row.stored > 0) && "text-warning font-semibold")}>
                                 计划 {row.planned} / 装机 {row.installed}{row.stored > 0 && ` / 散件 ${row.stored}`}
                               </span>
                             </div>
@@ -1143,14 +1152,29 @@ function AddReceiptItemDialog({
         >
           <div className="space-y-1.5">
             <Label htmlFor="receipt-order-line" className="text-xs">采购订单明细行 *</Label>
-            <NativeSelect id="receipt-order-line" className="w-full" value={lineId} onChange={(e) => setLineId(e.target.value)}>
-              <NativeSelectOption value="">请选择明细行</NativeSelectOption>
-              {lines.map((l) => (
-                <NativeSelectOption key={l.id} value={l.id} disabled={!l.available}>
-                  行 #{l.line_no} · {deviceRevMap.get(l.device_model_revision_id) ?? l.device_model_revision_id} · 订单未收 {l.remaining_quantity} · 本批占用 {l.reserved} · 可再录 {l.available} 台
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+            <Select
+              items={[
+                { value: "__empty__", label: "请选择明细行" },
+                ...lines.map((l) => ({
+                  value: l.id,
+                  label: `行 #${l.line_no} · ${deviceRevMap.get(l.device_model_revision_id) ?? l.device_model_revision_id} · 订单未收 ${l.remaining_quantity} · 本批占用 ${l.reserved} · 可再录 ${l.available} 台`,
+                })),
+              ]}
+              value={lineId === "" ? "__empty__" : lineId}
+              onValueChange={(next) => setLineId(!next || next === "__empty__" ? "" : next)}
+            >
+              <SelectTrigger id="receipt-order-line" className="w-full">
+                <SelectValue placeholder="请选择明细行" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__empty__">请选择明细行</SelectItem>
+                {lines.map((l) => (
+                  <SelectItem key={l.id} value={l.id} disabled={!l.available}>
+                    行 #{l.line_no} · {deviceRevMap.get(l.device_model_revision_id) ?? l.device_model_revision_id} · 订单未收 {l.remaining_quantity} · 本批占用 {l.reserved} · 可再录 {l.available} 台
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs" htmlFor="receipt-new-sn">设备序列号（可先留空，稍后录入）</Label>

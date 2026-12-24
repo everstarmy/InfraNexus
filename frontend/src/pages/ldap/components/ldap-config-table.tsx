@@ -8,8 +8,11 @@ import {
   Network,
   Pencil,
   Plug,
+  Power,
+  PowerOff,
   Trash2,
 } from "lucide-react"
+import { StatusDot } from "@/components/common/badges"
 import { DataTable, type ColumnDef } from "@/components/data-table"
 import { DataTableColumnHeader } from "@/components/data-table/data-table-column-header"
 import { Badge } from "@/components/ui/badge"
@@ -22,7 +25,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Switch } from "@/components/ui/switch"
 import { formatRelative } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { LDAPConfig, LDAPTestResult } from "@/services/ldap"
@@ -92,8 +94,8 @@ export function LdapConfigTable({
                 className={cn(
                   "mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset",
                   cfg.type === "ad"
-                    ? "bg-sky-500/10 text-sky-600 ring-sky-500/20 dark:text-sky-300"
-                    : "bg-violet-500/10 text-violet-600 ring-violet-500/20 dark:text-violet-300",
+                    ? "bg-info-soft text-info ring-info/20"
+                    :"bg-secondary text-secondary-foreground ring-primary/15",
                 )}
               >
                 {cfg.type === "ad" ? (
@@ -117,7 +119,7 @@ export function LdapConfigTable({
                   <span
                     className={cn(
                       "text-xs/4.5",
-                      probe.success ? "text-emerald-600 dark:text-emerald-400" : "text-destructive",
+                      probe.success ? "text-success": "text-destructive",
                     )}
                   >
                     {probe.success ? `连通 ${probe.latency_ms} ms` : "连接测试失败"}
@@ -145,23 +147,14 @@ export function LdapConfigTable({
         id: "login",
         accessorFn: (cfg) => (cfg.enabled ? "enabled" : "disabled"),
         header: "域账号登录",
-        size: 160,
-        cell: ({ row }) => {
-          const cfg = row.original
-          const canToggle = can("api:PATCH:/api/v1/ldap/configs/:id/status")
-          const isPending = togglingStatusIds?.has(cfg.id) ?? false
-          return (
-            <div className="flex items-center gap-2.5" onClick={(e) => e.stopPropagation()}>
-              <Switch
-                checked={cfg.enabled}
-                disabled={!canToggle || isPending}
-                title={!canToggle ? "需要“变更域登录状态”权限" : undefined}
-                onCheckedChange={(checked) => onToggleStatus(cfg, checked)}
-                aria-label={`切换 ${cfg.domain} 的域账号登录`}
-              />
-            </div>
-          )
-        },
+        size: 130,
+        cell: ({ row }) => (
+          <StatusDot
+            active={row.original.enabled}
+            activeText="允许登录"
+            inactiveText="禁止登录"
+          />
+        ),
       },
       {
         id: "server",
@@ -280,6 +273,15 @@ export function LdapConfigTable({
                         {testing === cfg.id ? "测试中…" : "测试连接"}
                       </DropdownMenuItem>
                     )}
+                    {can("api:PATCH:/api/v1/ldap/configs/:id/status") && (
+                      <DropdownMenuItem
+                        disabled={togglingStatusIds?.has(cfg.id) ?? false}
+                        onClick={() => onToggleStatus(cfg, !cfg.enabled)}
+                      >
+                        {cfg.enabled ? <PowerOff /> : <Power />}
+                        {cfg.enabled ? "禁止域登录": "允许域登录"}
+                      </DropdownMenuItem>
+                    )}
                   </DropdownMenuGroup>
                   {can("ldap:delete") && (
                     <>
@@ -323,14 +325,7 @@ export function LdapConfigTable({
     <DataTable
       viewport={{ mode: "fill", mobileContent: true }}
       layoutControls={{ fullscreen: true }}
-      toolbarTitle={
-        <div className="flex min-w-0 items-center gap-2">
-          <h2 className="truncate text-sm font-medium">全部目录配置</h2>
-          <Badge variant="secondary" className="font-mono">
-            {configs.length}
-          </Badge>
-        </div>
-      }
+      toolbarTitle={undefined}
       actions={actions}
       columns={columns}
       data={configs}
@@ -369,11 +364,6 @@ export function LdapConfigTable({
       onRefresh={onRefresh}
       isRefreshing={refreshing}
       emptyTitle={configs.length === 0 ? "暂无目录配置" : "没有匹配的目录"}
-      emptyDescription={
-        configs.length === 0
-          ? "点击右上角「新建目录配置」接入 Active Directory 或 OpenLDAP 身份源"
-          : "请调整搜索词或筛选条件"
-      }
     />
   )
 }

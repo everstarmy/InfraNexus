@@ -6,7 +6,6 @@ import {
   QueryErrorState,
   isForbiddenQueryError,
 } from "@/components/common/query-error-state";
-import { StatCard, StatGrid } from "@/components/common/stat-card";
 import { DataTable, DataTableCard } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -29,7 +28,6 @@ import {
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import { formatPercent } from "@/lib/format";
 import { notify } from "@/lib/notify";
 import { queryKeys } from "@/lib/query-keys";
 import { collectIds, findNode, findPath, flattenTree } from "@/lib/tree";
@@ -41,8 +39,6 @@ import type { PaginationState } from "@tanstack/react-table";
 import {
   ArrowDown,
   ArrowUp,
-  CircleCheck,
-  CircleSlash,
   FolderInput,
   FolderPen,
   FolderPlus,
@@ -365,47 +361,35 @@ export default function DepartmentsPage() {
 
   const path = selected ? findPath(tree, selected.id) : [];
   return (
-    <div className="table-workspace flex min-w-0 flex-col gap-2">
-      <StatGrid>
-        <StatCard
-          label="部门总数"
-          value={treeUnavailable ? "—" : stats.total}
-          icon={Network}
-          tone="primary"
-          loading={treeQuery.isLoading}
-          hint={
-            treeUnavailable ? "部门数据不可用" : `覆盖成员 ${stats.members} 人`
-          }
-        />
-        <StatCard
-          label="启用部门"
-          value={treeUnavailable ? "—" : stats.enabled}
-          icon={CircleCheck}
-          tone="success"
-          loading={treeQuery.isLoading}
-          hint={
-            treeUnavailable
-              ? "部门数据不可用"
-              : `占全部部门 ${formatPercent(stats.enabled, stats.total)}`
-          }
-        />
-        <StatCard
-          label="停用部门"
-          value={treeUnavailable ? "—" : stats.disabled}
-          icon={CircleSlash}
-          tone="default"
-          loading={treeQuery.isLoading}
-          hint="停用部门不可再调入人员"
-        />
-        <StatCard
-          label="目录同步部门"
-          value={treeUnavailable ? "—" : stats.directory}
-          icon={FolderInput}
-          tone="info"
-          loading={treeQuery.isLoading}
-          hint="由 AD / LDAP 组织单元自动生成"
-        />
-      </StatGrid>
+    <div className="table-workspace flex min-w-0 flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-0.5">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
+            组织架构
+          </h1>
+          {!treeUnavailable && !treeQuery.isLoading && (
+            <span className="flex items-center gap-2 text-[13px] text-muted-foreground tabular-nums">
+              <span className="font-mono text-subtle-foreground">{stats.total} 个部门</span>
+              <span>·</span>
+              <span>启用 <span className="font-mono">{stats.enabled}</span></span>
+              {stats.directory > 0 && (
+                <>
+                  <span>·</span>
+                  <span>目录同步 <span className="font-mono">{stats.directory}</span></span>
+                </>
+              )}
+              <span>·</span>
+              <span>覆盖 <span className="font-mono">{stats.members}</span> 人</span>
+            </span>
+          )}
+        </div>
+        {can("departments:create") && (
+          <Button onClick={() => setForm({ mode: "create", parentId: null })}>
+            <Plus />
+            新建顶级部门
+          </Button>
+        )}
+      </div>
 
       {treeQuery.isError && treeQuery.data && !treeForbidden && (
         <QueryErrorState
@@ -452,13 +436,10 @@ export default function DepartmentsPage() {
         </Empty>
       ) : (
         <div className="table-workspace-body grid grid-cols-12 gap-2">
-          <Card size="sm" className="col-span-12 flex flex-col gap-0 rounded-xl border border-border/80 bg-card py-0 ring-0 shadow-xs lg:col-span-4 xl:col-span-3 2xl:col-span-2">
+          <Card size="sm" className="col-span-12 flex flex-col gap-0 rounded-2xl border border-border bg-card py-0 shadow-[var(--shadow-card)] lg:col-span-4 xl:col-span-3 2xl:col-span-2">
             <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-border/60 pb-2.5">
-              <div className="min-w-0 space-y-0.5">
+              <div className="min-w-0">
                 <CardTitle className="text-sm">组织架构</CardTitle>
-                <CardDescription className="text-xs">
-                  悬停节点可快速新增、编辑或调整顺序
-                </CardDescription>
               </div>
               {can("departments:create") && (
                 <Button
@@ -471,7 +452,7 @@ export default function DepartmentsPage() {
                 </Button>
               )}
             </CardHeader>
-            <CardContent className="table-workspace-tree max-h-80 flex-1 overflow-y-auto p-2.5">
+            <CardContent className="table-workspace-tree max-h-80 flex-1 overflow-x-hidden overflow-y-auto p-2.5">
               <DepartmentTree
                 nodes={tree}
                 selectedKey={selectedId}
@@ -510,7 +491,7 @@ export default function DepartmentsPage() {
           <div className="col-span-12 flex min-h-0 flex-col gap-2 lg:col-span-8 xl:col-span-9 2xl:col-span-10">
             {selected && (
               <Card className="shrink-0 gap-0 py-0">
-                <div data-slot="department-summary-header" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b bg-gradient-to-r from-primary/[0.05] to-transparent px-4 py-3">
+                <div data-slot="department-summary-header" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border px-4 py-3">
                   <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
                     <p className="max-w-full truncate text-xs text-muted-foreground sm:max-w-64" title={path.slice(0, -1).map(p => p.name).join(" / ") || "顶级部门"}>
                       {path
@@ -530,7 +511,7 @@ export default function DepartmentsPage() {
                       {selected.source === "ldap" && (
                         <Badge
                           variant="outline"
-                          className="gap-1 border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300"
+                          className="gap-1 border-info/30 bg-info/10 text-info"
                         >
                           <FolderInput />
                           目录同步
@@ -681,7 +662,6 @@ export default function DepartmentsPage() {
                   onRefresh={() => void membersQuery.refetch()}
                   isRefreshing={membersQuery.isFetching}
                   emptyTitle="该部门暂无成员"
-                  emptyDescription="可在「用户管理」中通过批量调岗将人员调入此部门"
                 />
               )}
             </DataTableCard>

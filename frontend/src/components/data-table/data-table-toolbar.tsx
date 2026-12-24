@@ -171,7 +171,7 @@ export function DataTableToolbar<TData extends RowData>({
     !hideRefresh && onRefresh ? (
       <Button key="refresh"
         variant="outline"
-        size="icon"
+        size="icon-sm"
         onClick={onRefresh}
         disabled={isRefreshing}
         title="刷新列表"
@@ -194,19 +194,28 @@ export function DataTableToolbar<TData extends RowData>({
       />
     ) : null,
   ].filter(Boolean)
-  const hasControls =
-    builtInButtons.length > 0 ||
+  const hasHeaderRow =
+    hasContent(heading) ||
     hasContent(toolbarControls) ||
     hasContent(actions)
-  const hasHeader = hasContent(heading) || hasControls
   const hasSearchRow =
     !hideSearch ||
     hasFilters ||
     isFiltered ||
     hasContent(searchLeading) ||
     hasContent(searchTrailing)
+  const inlineBuiltInButtons =
+    !hasHeaderRow && hasSearchRow && builtInButtons.length > 0
+  const hasHeader = hasHeaderRow || (!hasSearchRow && builtInButtons.length > 0)
 
   if (!hasHeader && !hasSearchRow) return null
+
+  const toolButtonsGroup =
+    builtInButtons.length > 1 ? (
+      <ButtonGroup aria-label="表格工具">{builtInButtons}</ButtonGroup>
+    ) : (
+      builtInButtons
+    )
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-2.5">
@@ -218,11 +227,11 @@ export function DataTableToolbar<TData extends RowData>({
         >
           {hasContent(heading) && <div className="min-w-0 flex-auto">{heading}</div>}
           {/* Right side controls: Custom Actions + Built-in Table Tools */}
-          {hasControls && (
+          {(hasHeaderRow || builtInButtons.length > 0) && (
             <div className="ml-auto flex min-w-0 max-w-full shrink-0 flex-wrap items-center gap-2">
               {toolbarControls}
               {actions}
-              {builtInButtons.length > 1 ? <ButtonGroup aria-label="表格工具">{builtInButtons}</ButtonGroup> : builtInButtons}
+              {builtInButtons.length > 0 && toolButtonsGroup}
             </div>
           )}
         </div>
@@ -236,7 +245,7 @@ export function DataTableToolbar<TData extends RowData>({
           {/* Search box with keyboard shortcut & quick clear */}
           {!hideSearch && (
             <div className="relative w-full min-w-0 sm:w-64">
-              <Search className="pointer-events-none absolute top-2.5 left-2.5 size-3.5 text-muted-foreground" />
+              <Search className="pointer-events-none absolute top-2 left-2.5 size-3.5 text-muted-foreground"/>
               <Input
                 ref={searchInputRef}
                 aria-label={searchPlaceholder}
@@ -265,20 +274,20 @@ export function DataTableToolbar<TData extends RowData>({
                     searchInputRef.current?.blur()
                   }
                 }}
-                className="h-8 w-full bg-background pr-7 pl-8 text-xs"
+                className="h-8 w-full rounded-lg bg-muted/60 pr-7 pl-8 text-xs focus-visible:bg-card"
               />
               {searchValue ? (
                 <button
                   type="button"
                   onClick={handleClearSearch}
                   aria-label="清空搜索"
-                  className="absolute top-1 right-1 flex size-6 cursor-pointer items-center justify-center rounded-xs text-muted-foreground/70 transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                  className="absolute top-1 right-1 flex size-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <X className="size-3" />
+                  <X className="size-3.5"/>
                 </button>
               ) : (
-                <div className="pointer-events-none absolute top-2 right-2 hidden items-center sm:flex">
-                  <kbd className="h-4 items-center justify-center rounded border border-border bg-muted/60 px-1 font-mono text-[9px] font-medium text-muted-foreground select-none">
+                <div className="pointer-events-none absolute top-1.5 right-2 hidden items-center sm:flex">
+                  <kbd className="inline-flex h-5 items-center justify-center rounded border border-border bg-card px-1.5 font-mono text-[10px] font-medium text-muted-foreground select-none">
                     /
                   </kbd>
                 </div>
@@ -349,6 +358,11 @@ export function DataTableToolbar<TData extends RowData>({
             </div>
           )}
           {searchTrailing}
+          {inlineBuiltInButtons && (
+            <div className="ml-auto flex shrink-0 items-center gap-2">
+              {toolButtonsGroup}
+            </div>
+          )}
         </div>
       )}
     </div>

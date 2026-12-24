@@ -159,7 +159,7 @@ export function ReceiptPhotosPanel({
                 现场验收图片凭证 ({photos.length} / {maxPhotos})
               </CardTitle>
               <CardDescription className="text-xs">
-                每台验收设备至少上传 1 张现场照片；支持 JPEG/PNG，单张不超过 {(maxBytes / 1024 / 1024).toFixed(0)} MB。
+                至少 1 张 · JPEG/PNG · ≤ {(maxBytes / 1024 / 1024).toFixed(0)} MB
               </CardDescription>
             </div>
             {canUpload && (

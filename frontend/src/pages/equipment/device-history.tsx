@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { useConfirm } from "@/components/common/confirm-dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { NativeSelect } from "@/components/ui/native-select"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { formatDateTime } from "@/lib/format"
 import { notify } from "@/lib/notify"
 import {
@@ -89,17 +89,25 @@ function ConfigPanel({ id, at }: { id: string; at: string }) {
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <NativeSelect
-              aria-label="选择历史配置"
-              value={b}
-              onChange={(e) => setSecond(Number(e.target.value))}
+            <Select
+              items={versions.map((v) => ({
+                value: String(v.version),
+                label: `V${v.version} · ${formatDateTime(v.observed_at)}`,
+              }))}
+              value={String(b)}
+              onValueChange={(next) => next && setSecond(Number(next))}
             >
-              {versions.map((v) => (
-                <option key={v.version} value={v.version}>
-                  V{v.version} · {formatDateTime(v.observed_at)}
-                </option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger aria-label="选择历史配置" className="min-w-44">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {versions.map((v) => (
+                  <SelectItem key={v.version} value={String(v.version)}>
+                    V{v.version} · {formatDateTime(v.observed_at)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             {versions.at(-1)!.version > 1 && (
               <Button
                 variant="outline"
@@ -203,19 +211,26 @@ function Review({ id, item, ledger }: { id: string; item: Evidence; ledger: Ledg
     )
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <NativeSelect
-        aria-label="关联装拆记录"
-        className="max-w-full"
-        value={action}
-        onChange={(e) => setAction(e.target.value)}
+      <Select
+        items={[
+          { value: "__none__", label: "核实无需变更" },
+          ...[...actions].map(([k, v]) => ({ value: k, label: v })),
+        ]}
+        value={action === "" ? "__none__" : action}
+        onValueChange={(next) => setAction(!next || next === "__none__" ? "" : next)}
       >
-        <option value="">核实无需变更</option>
-        {[...actions].map(([k, v]) => (
-          <option key={k} value={k}>
-            {v}
-          </option>
-        ))}
-      </NativeSelect>
+        <SelectTrigger aria-label="关联装拆记录" className="max-w-full min-w-36">
+          <SelectValue placeholder="核实无需变更" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="__none__">核实无需变更</SelectItem>
+          {[...actions].map(([k, v]) => (
+            <SelectItem key={k} value={k}>
+              {v}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
       <Input
         aria-label="核查结论"
         className="min-w-0 flex-1"
@@ -304,22 +319,32 @@ function HardwarePanel({ id, at }: { id: string; at: string }) {
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <span>装机对比</span>
-        {["装机起点", "装机终点"].map((label, i) => (
-          <NativeSelect
-            key={label}
-            aria-label={label}
-            value={i ? (to ?? "at") : (from ?? "receipt")}
-            onChange={(e) => (i ? setTo : setFrom)(e.target.value)}
-          >
-            {!i && <option value="receipt">验收装机</option>}
-            {i === 1 && <option value="at">{at ? "指定时点" : "当前装机"}</option>}
-            {times.map((t, j) => (
-              <option key={t} value={t}>
-                #{j + 1} {formatDateTime(t)}
-              </option>
-            ))}
-          </NativeSelect>
-        ))}
+        {["装机起点", "装机终点"].map((label, i) => {
+          const items = [
+            ...(!i ? [{ value: "receipt", label: "验收装机" }] : []),
+            ...(i === 1 ? [{ value: "at", label: at ? "指定时点" : "当前装机" }] : []),
+            ...times.map((t, j) => ({ value: t, label: `#${j + 1} ${formatDateTime(t)}` })),
+          ]
+          return (
+            <Select
+              key={label}
+              items={items}
+              value={i ? (to ?? "at") : (from ?? "receipt")}
+              onValueChange={(next) => next && (i ? setTo : setFrom)(next)}
+            >
+              <SelectTrigger aria-label={label} className="min-w-36">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {items.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )
+        })}
       </div>
       <Diff
         left={index(
@@ -345,20 +370,33 @@ function HardwarePanel({ id, at }: { id: string; at: string }) {
               />
             </label>
           ))}
-          <NativeSelect
-            aria-label="最近观测"
-            value={end}
-            onChange={(e) => setNewer(Number(e.target.value))}
+          <Select
+            items={[
+              ...h.observations.map((o) => ({
+                value: String(o.version),
+                label: `V${o.version} · ${formatDateTime(o.observed_at)} ${o.reviewed_at ? "已核查" : "待核查"}`,
+              })),
+              ...(item && !records?.includes(item)
+                ? [{ value: String(item.version), label: `V${item.version}` }]
+                : []),
+            ]}
+            value={end !== undefined ? String(end) : undefined}
+            onValueChange={(next) => next && setNewer(Number(next))}
           >
-            {h.observations.map((o) => (
-              <option key={o.id} value={o.version}>
-                V{o.version} · {formatDateTime(o.observed_at)} {o.reviewed_at ? "已核查" : "待核查"}
-              </option>
-            ))}
-            {item && !records?.includes(item) && (
-              <option value={item.version}>V{item.version}</option>
-            )}
-          </NativeSelect>
+            <SelectTrigger aria-label="最近观测" className="min-w-48">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {h.observations.map((o) => (
+                <SelectItem key={o.id} value={String(o.version)}>
+                  V{o.version} · {formatDateTime(o.observed_at)} {o.reviewed_at ? "已核查" : "待核查"}
+                </SelectItem>
+              ))}
+              {item && !records?.includes(item) && (
+                <SelectItem value={String(item.version)}>V{item.version}</SelectItem>
+              )}
+            </SelectContent>
+          </Select>
         </div>
       )}
       {(item === null || previous === null) && <p>未找到指定时点内的观测版本</p>}

@@ -154,15 +154,16 @@ export function LocationSubNodesTable({
         },
         {
           id: "contact",
+          size: 184,
           header: ({ column }) => <DataTableColumnHeader column={column} title="现场联系人" />,
           cell: ({ row }) => {
             const ext = (row.original.ext ?? {}) as Record<string, any>
             const contact = ext.contact as Record<string, any> | undefined
             if (!contact?.name) return <span className="text-xs text-muted-foreground">—</span>
             return (
-              <div className="text-xs">
+              <div className="text-xs whitespace-nowrap">
                 <span className="font-medium text-foreground">{contact.name}</span>
-                {contact.phone && <span className="ml-1 text-muted-foreground">({contact.phone})</span>}
+                {contact.phone && <span className="ml-1 font-mono text-muted-foreground">({contact.phone})</span>}
               </div>
             )
           },
@@ -239,7 +240,7 @@ export function LocationSubNodesTable({
             <Badge
               variant={status === 1 ? "outline" : "secondary"}
               className={`text-xs ${
-                status === 1 ? "border-emerald-500/40 text-emerald-600 bg-emerald-500/10" : "text-muted-foreground"
+                status === 1 ? "border-success/40 text-success bg-success-soft": "text-muted-foreground"
               }`}
             >
               {status === 1 ? "启用中" : "已停用"}
@@ -249,9 +250,10 @@ export function LocationSubNodesTable({
       },
       {
         id: "created_at",
+        size: 136,
         header: ({ column }) => <DataTableColumnHeader column={column} title="创建时间" />,
         cell: ({ row }) => (
-          <span className="text-xs text-muted-foreground">
+          <span className="font-mono text-xs whitespace-nowrap text-muted-foreground tabular-nums">
             {row.original.created_at ? formatDateTime(row.original.created_at) : "—"}
           </span>
         ),

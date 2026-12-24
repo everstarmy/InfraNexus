@@ -3,7 +3,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { CalendarDays, BellRing, SlidersHorizontal, History } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { NativeSelect } from "@/components/ui/native-select"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { useAuth } from "@/stores/auth-context"
 import { useConfirm } from "@/components/common/confirm-dialog"
 import { notify } from "@/lib/notify"
@@ -85,7 +91,7 @@ function validate(r: Rules) {
   if (!(r.disk_critical_mib < r.disk_mib && r.disk_mib < r.disk_clear_mib))
     return "磁盘阈值应按严重、警告、恢复依次递增"
 }
-const panel = "col-span-12 min-w-0 space-y-3 rounded-xl border bg-card p-4"
+const panel = "col-span-12 min-w-0 space-y-2.5 rounded-2xl border border-border bg-card p-4 shadow-[var(--shadow-card)]"
 function Calendar({
   windows,
   groups,
@@ -151,16 +157,26 @@ function Calendar({
           </label>
           <label className="col-span-12 md:col-span-4 xl:col-span-2">
             维护范围
-            <NativeSelect
-              className="w-full"
-              value={group}
-              onChange={(e) => setGroup(e.target.value)}
+            <Select
+              value={group || "__all__"}
+              items={[
+                { value: "__all__", label: "全部节点" },
+                ...groups.map((g) => ({ value: g, label: g })),
+              ]}
+              onValueChange={(next) => setGroup(!next || next === "__all__" ? "" : next)}
             >
-              <option value="">全部节点</option>
-              {groups.map((g) => (
-                <option key={g}>{g}</option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">全部节点</SelectItem>
+                {groups.map((g) => (
+                  <SelectItem key={g} value={g}>
+                    {g}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
           <label className="col-span-12 min-w-0 md:col-span-4 xl:col-span-3">
             开始时间
@@ -337,11 +353,11 @@ function Editor({
     }
   }
   return (
-    <div className="grid grid-cols-12 gap-4 p-4">
-      <header className="col-span-12 flex flex-wrap items-center gap-3">
-        <h1 className="text-lg font-semibold">告警策略中心</h1>
-        <span className="text-sm text-muted-foreground">
-          版本 {base.revision} · {dirty ? "未发布的修改" : manage ? "已生效" : "只读"}
+    <div className="grid min-w-0 grid-cols-12 gap-3">
+      <header className="col-span-12 flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 shadow-[var(--shadow-card)]">
+        <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-[22px]">告警策略中心</h1>
+        <span className="font-mono text-xs text-muted-foreground">
+          v{base.revision} · {dirty ? "待发布": manage ? "已生效": "只读"}
         </span>
         <Button
           variant="outline"
@@ -368,19 +384,29 @@ function Editor({
       </header>
       <section className={panel + " flex flex-wrap items-center gap-3 space-y-0"}>
         <SlidersHorizontal className="size-4" />
-        <NativeSelect
-          className="max-w-full"
-          aria-label="策略范围"
-          value={group}
-          onChange={(e) => setGroup(e.target.value)}
+        <Select
+          value={group || "__global__"}
+          items={[
+            { value: "__global__", label: "全局默认" },
+            ...groups.map((g) => ({
+              value: g,
+              label: `${g} · ${base.nodes[g] ?? 0} 个节点`,
+            })),
+          ]}
+          onValueChange={(next) => setGroup(!next || next === "__global__" ? "" : next)}
         >
-          <option value="">全局默认</option>
-          {groups.map((g) => (
-            <option key={g} value={g}>
-              {g} · {base.nodes[g] ?? 0} 个节点
-            </option>
-          ))}
-        </NativeSelect>
+          <SelectTrigger aria-label="策略范围" className="min-w-36 max-w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__global__">全局默认</SelectItem>
+            {groups.map((g) => (
+              <SelectItem key={g} value={g}>
+                {g} · {base.nodes[g] ?? 0} 个节点
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <span className="text-sm text-muted-foreground">
           {group
             ? override
@@ -400,7 +426,7 @@ function Editor({
       </section>
       <fieldset
         disabled={!manage || busy || (!!group && !override)}
-        className="col-span-12 grid min-w-0 grid-cols-12 gap-4"
+        className="col-span-12 grid min-w-0 grid-cols-12 gap-3"
       >
         {!group && (
           <section className={panel}>
@@ -465,13 +491,24 @@ function Editor({
             {(["inbox", "external"] as const).map((k) => (
               <label key={k}>
                 {k === "inbox" ? "站内通知" : "外发通道"}
-                <NativeSelect
+                <Select
                   value={rule[k]}
-                  onChange={(e) => update({ ...rule, [k]: e.target.value })}
+                  items={{
+                    warning: "警告及严重",
+                    critical: "仅严重",
+                  }}
+                  onValueChange={(next) => {
+                    if (next) update({ ...rule, [k]: next })
+                  }}
                 >
-                  <option value="warning">警告及严重</option>
-                  <option value="critical">仅严重</option>
-                </NativeSelect>
+                  <SelectTrigger className="min-w-32">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="warning">警告及严重</SelectItem>
+                    <SelectItem value="critical">仅严重</SelectItem>
+                  </SelectContent>
+                </Select>
               </label>
             ))}
           </div>

@@ -156,7 +156,7 @@ export function WorkflowFlowPreview({
                   <div
                     className={cn(
                       "rounded-lg border p-3 text-xs transition-colors",
-                      isApproved && "border-emerald-500/40 bg-emerald-500/5",
+                      isApproved && "border-success/40 bg-success-soft",
                       isRejected && "border-destructive/40 bg-destructive/5",
                       isSkipped && "opacity-60",
                       !live && "bg-background",
@@ -165,7 +165,7 @@ export function WorkflowFlowPreview({
                     <div className="flex flex-wrap items-center justify-between gap-1.5">
                       <div className="flex items-center gap-1.5 font-medium text-foreground">
                         {isApproved ? (
-                          <CheckCircle2 className="size-3.5 text-emerald-600" />
+                          <CheckCircle2 className="size-3.5 text-success"/>
                         ) : isRejected ? (
                           <XCircle className="size-3.5 text-destructive" />
                         ) : (

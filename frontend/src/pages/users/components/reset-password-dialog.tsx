@@ -110,9 +110,9 @@ export function ResetPasswordDialog({
             void submit()
           }}
         >
-          <Alert className="border-amber-500/30 bg-amber-500/5 text-amber-900 dark:text-amber-200">
+          <Alert className="border-warning/30 bg-warning-soft text-warning">
             <ShieldAlert />
-            <AlertDescription className="text-amber-800 dark:text-amber-200/90">
+            <AlertDescription className="text-warning">
               重置后，该账号已登录的所有浏览器会话与 API 令牌将立即失效{isSelf ? "（包括你当前的会话，你将被要求重新登录）" : ""}。
             </AlertDescription>
           </Alert>

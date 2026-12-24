@@ -4,7 +4,7 @@ import type { Column, Table } from "./types"
 import { TableHeader, TableHead, TableRow } from "@/components/ui/table"
 import { cn } from "cn"
 
-const pinnedHeadSurface = "bg-[color-mix(in_oklab,var(--muted)_65%,var(--card))]"
+const pinnedHeadSurface = "bg-muted"
 interface DataTableHeaderProps<TData extends RowData> {
   table: Table<TData>
   headerGroups: ReturnType<Table<TData>["getHeaderGroups"]>
@@ -33,7 +33,7 @@ export function DataTableHeader<TData extends RowData>({
   setResizeDirection,
 }: DataTableHeaderProps<TData>) {
   return (
-    <TableHeader className="bg-muted/65">
+    <TableHeader className="bg-muted">
       {headerGroups.map((headerGroup) => (
         <TableRow key={headerGroup.id} className="hover:bg-transparent">
           {headerGroup.headers.map((header) => {
@@ -57,19 +57,19 @@ export function DataTableHeader<TData extends RowData>({
                 }
                 style={columnStyle(header.column)}
                 className={cn(
-                  "relative h-10",
+"relative h-11",
                   header.column.id === "select"
                     ? "px-1 pr-1!"
                     : header.column.id === "__detail"
                       ? "px-1"
                       : "px-3",
-                  "text-(length:--text-description)/5 font-medium",
+"text-[13px] font-medium text-muted-foreground",
                   sizedLayout && "overflow-hidden",
                   effectivePins.has(header.column.id) &&
                     header.column.getIsPinned() &&
                     `z-20 ${pinnedHeadSurface}`,
-                  boundary === "start" && "border-e border-border/60",
-                  boundary === "end" && "border-s border-border/60",
+                  boundary === "start" && "border-e border-transparent",
+                  boundary === "end" && "border-s border-transparent",
                   header.column.columnDef.meta?.headerClassName,
                 )}
               >

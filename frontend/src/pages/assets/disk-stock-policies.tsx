@@ -5,7 +5,7 @@ import { AssetLocationPicker } from "@/components/receiving/asset-location-picke
 import { DataTable, type ColumnDef } from "@/components/data-table"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { getErrorMessage } from "@/lib/api-error"
 import { notify } from "@/lib/notify"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
@@ -35,16 +35,19 @@ export function DiskShortageReminder() {
   const data = query.data?.data
   if (!data?.total) return null
   return (
-    <section className="space-y-2 rounded-lg border bg-card p-4">
-      <h2 className="font-medium">{data.total} 项硬盘库存低于阈值</h2>
-      {data.items.map((r) => (
-        <p key={r.id}>
-          {r.part_no} · {r.location_name} · 可用 {r.available} / 最低 {r.minimum} · 缺 {r.shortage}{" "}
-          块 · 待补 {r.outstanding} 块
-        </p>
-      ))}
+    <section className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning/30 bg-warning-soft/50 px-3.5 py-2.5">
+      <div className="min-w-0 flex-1 space-y-0.5">
+        <h2 className="text-[13px] font-medium text-foreground">{data.total} 项硬盘库存低于阈值</h2>
+        {data.items.map((r) => (
+          <p key={r.id} className="truncate text-xs text-muted-foreground tabular-nums">
+            {r.part_no} · {r.location_name} · 可用 {r.available} / 最低 {r.minimum} · 缺 {r.shortage}{" "}
+            块 · 待补 {r.outstanding} 块
+          </p>
+        ))}
+      </div>
       <Button
         nativeButton={false}
+        size="sm"
         variant="outline"
         render={<Link to="/assets/components?stockPolicies=low" />}
       >
@@ -114,20 +117,31 @@ function PolicyEditor({ row, onClose }: { row: StockBalance | null; onClose: () 
               setModel("")
             }}
           />
-          <NativeSelect
-            aria-label="硬盘料号"
-            value={model}
-            onChange={(e) => setModel(e.target.value)}
+          <Select
+            items={[
+              { value: "__empty__", label: "选择硬盘料号" },
+              ...(models.data?.pages.flatMap((p) => p.data.items) ?? []).map((m) => ({
+                value: m.id,
+                label: `${m.part_no} · ${m.name}`,
+              })),
+            ]}
+            value={model === "" ? "__empty__" : model}
+            onValueChange={(value) => setModel(!value || value === "__empty__" ? "" : value)}
           >
-            <NativeSelectOption value="">选择硬盘料号</NativeSelectOption>
-            {models.data?.pages
-              .flatMap((p) => p.data.items)
-              .map((m) => (
-                <NativeSelectOption key={m.id} value={m.id}>
-                  {m.part_no} · {m.name}
-                </NativeSelectOption>
-              ))}
-          </NativeSelect>
+            <SelectTrigger aria-label="硬盘料号" className="w-full">
+              <SelectValue placeholder="选择硬盘料号" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__empty__">选择硬盘料号</SelectItem>
+              {models.data?.pages
+                .flatMap((p) => p.data.items)
+                .map((m) => (
+                  <SelectItem key={m.id} value={m.id}>
+                    {m.part_no} · {m.name}
+                  </SelectItem>
+                ))}
+            </SelectContent>
+          </Select>
           {models.isError && (
             <p role="alert">
               {getErrorMessage(models.error)}{" "}

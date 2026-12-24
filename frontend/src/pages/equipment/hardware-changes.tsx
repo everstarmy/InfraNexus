@@ -204,21 +204,21 @@ export function HardwareChanges({ device }: { device: Device }) {
             <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-muted">
               {counts.added > 0 && (
                 <div
-                  className="bg-emerald-500"
+                  className="bg-success"
                   style={{ width: `${(counts.added / totalDiff) * 100}%` }}
                   title={`新增 ${counts.added}`}
                 />
               )}
               {counts.moved > 0 && (
                 <div
-                  className="bg-sky-500"
+                  className="bg-info"
                   style={{ width: `${(counts.moved / totalDiff) * 100}%` }}
                   title={`槽位变更 ${counts.moved}`}
                 />
               )}
               {counts.removed > 0 && (
                 <div
-                  className="bg-amber-500"
+                  className="bg-warning"
                   style={{ width: `${(counts.removed / totalDiff) * 100}%` }}
                   title={`已拆离 ${counts.removed}`}
                 />
@@ -237,9 +237,9 @@ export function HardwareChanges({ device }: { device: Device }) {
         <div className="grid grid-cols-12 gap-3">
           {(
             [
-              ["added", "新增装机", counts.added, "text-emerald-600 dark:text-emerald-400"],
-              ["removed", "已拆离", counts.removed, "text-amber-600 dark:text-amber-400"],
-              ["moved", "槽位变更", counts.moved, "text-sky-600 dark:text-sky-400"],
+              ["added", "新增装机", counts.added, "text-success"],
+              ["removed", "已拆离", counts.removed, "text-warning"],
+              ["moved", "槽位变更", counts.moved, "text-info"],
               ["unchanged", "保持一致", counts.unchanged, "text-muted-foreground"],
             ] as const
           ).map(([kind, label, value, color]) => {
@@ -288,12 +288,12 @@ export function HardwareChanges({ device }: { device: Device }) {
                       </span>
                     </div>
                     {delta > 0 ? (
-                      <span className="inline-flex items-center gap-0.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                      <span className="inline-flex items-center gap-0.5 rounded-full border border-success/30 bg-success-soft px-2 py-0.5 font-mono text-xs font-medium text-success">
                         <Plus size={11} />
                         {delta}
                       </span>
                     ) : delta < 0 ? (
-                      <span className="inline-flex items-center gap-0.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-mono text-xs font-medium text-amber-800 dark:text-amber-300">
+                      <span className="inline-flex items-center gap-0.5 rounded-full border border-warning/30 bg-warning-soft px-2 py-0.5 font-mono text-xs font-medium text-warning">
                         <Minus size={11} />
                         {Math.abs(delta)}
                       </span>

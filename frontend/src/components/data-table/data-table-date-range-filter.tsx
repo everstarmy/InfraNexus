@@ -83,8 +83,8 @@ export function DataTableDateRangeFilter<TData extends RowData, TValue = unknown
     <Popover>
       <PopoverTrigger
         className={cn(
-          "inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-dashed border-input bg-background px-2.5 text-xs font-normal transition-colors outline-none hover:bg-accent hover:text-accent-foreground",
-          hasRange && "border-solid bg-accent font-medium text-accent-foreground",
+"inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border bg-control px-2.5 text-xs font-medium text-subtle-foreground transition-colors outline-none hover:border-border-strong hover:bg-accent hover:text-foreground",
+          hasRange && "border-primary/25 bg-secondary text-secondary-foreground",
         )}
       >
         <CalendarIcon className="size-3.5 text-muted-foreground" />

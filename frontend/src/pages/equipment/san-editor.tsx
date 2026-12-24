@@ -12,7 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { getErrorMessage } from "@/lib/api-error"
 import { notify } from "@/lib/notify"
@@ -182,38 +182,48 @@ function Editor({ device, row, initial, close }: Props & { close: () => void }) 
     return (
       <label key={key} className="col-span-6 min-w-0 space-y-1">
         {label}
-        {choices ? (
-          <NativeSelect
-            className="w-full"
-            value={
-              key === stateField
-                ? (attrs[key]?.toLowerCase().replace(/[- ]+/g, "_") ?? "")
-                : (attrs[key] ?? "")
-            }
-            onChange={(e) => setAttrs({ ...attrs, [key]: e.target.value })}
-          >
-            <NativeSelectOption value="">
-              {key === "port" ? "远端 / 未定位" : "请选择"}
-            </NativeSelectOption>
-            {choices.map((value) => (
-              <NativeSelectOption key={value} value={value}>
-                {(
-                  {
-                    online: "Online · 在线",
-                    offline: "Offline · 离线",
-                    no_module: "No_Module · 未插模块",
-                    no_light: "No_Light · 无光",
-                    disabled: "Disabled · 禁用",
-                    faulty: "Faulty · 故障",
-                    initiator: "主机 Initiator",
-                    target: "存储 Target",
-                    unknown: "待确认",
-                  } as Record<string, string>
-                )[value] ?? value}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        ) : (
+        {choices ? (() => {
+          const choiceLabels: Record<string, string> = {
+            online: "Online · 在线",
+            offline: "Offline · 离线",
+            no_module: "No_Module · 未插模块",
+            no_light: "No_Light · 无光",
+            disabled: "Disabled · 禁用",
+            faulty: "Faulty · 故障",
+            initiator: "主机 Initiator",
+            target: "存储 Target",
+            unknown: "待确认",
+          }
+          const emptyLabel = key === "port" ? "远端 / 未定位" : "请选择"
+          const current =
+            key === stateField
+              ? (attrs[key]?.toLowerCase().replace(/[- ]+/g, "_") ?? "")
+              : (attrs[key] ?? "")
+          const items = [
+            { value: "__empty__", label: emptyLabel },
+            ...choices.map((value) => ({ value, label: choiceLabels[value] ?? value })),
+          ]
+          return (
+            <Select
+              items={items}
+              value={current === "" ? "__empty__" : current}
+              onValueChange={(next) =>
+                setAttrs({ ...attrs, [key]: !next || next === "__empty__" ? "" : next })
+              }
+            >
+              <SelectTrigger className="w-full">
+                <SelectValue placeholder={emptyLabel} />
+              </SelectTrigger>
+              <SelectContent>
+                {items.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )
+        })() : (
           <Input
             value={attrs[key] ?? ""}
             onChange={(e) => setAttrs({ ...attrs, [key]: e.target.value })}
@@ -260,11 +270,14 @@ function Editor({ device, row, initial, close }: Props & { close: () => void }) 
             {!base.kind && (
               <label className="col-span-12 space-y-1">
                 记录类型
-                <NativeSelect
-                  className="w-full"
+                <Select
+                  items={Object.entries(kinds)
+                    .filter(([k]) => k !== "effective_zone" && k !== "fabric")
+                    .map(([k, v]) => ({ value: k, label: v }))}
                   value={kind}
-                  onChange={(e) => {
-                    setKind(e.target.value as Kind)
+                  onValueChange={(next) => {
+                    if (!next) return
+                    setKind(next as Kind)
                     setName("")
                     setMembers("")
                     setMapping([])
@@ -272,14 +285,19 @@ function Editor({ device, row, initial, close }: Props & { close: () => void }) 
                     setError("")
                   }}
                 >
-                  {Object.entries(kinds)
-                    .filter(([k]) => k !== "effective_zone" && k !== "fabric")
-                    .map(([k, v]) => (
-                      <NativeSelectOption key={k} value={k}>
-                        {v}
-                      </NativeSelectOption>
-                    ))}
-                </NativeSelect>
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(kinds)
+                      .filter(([k]) => k !== "effective_zone" && k !== "fabric")
+                      .map(([k, v]) => (
+                        <SelectItem key={k} value={k}>
+                          {v}
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
               </label>
             )}
             <label className="col-span-8 space-y-1">
@@ -374,25 +392,38 @@ function Editor({ device, row, initial, close }: Props & { close: () => void }) 
               ["initiator", "target"].map((role, i) => (
                 <label key={role} className="col-span-12 space-y-1">
                   {i ? "存储" : "主机"} WWPN
-                  <NativeSelect
+                  <Select
                     required
-                    className="w-full"
-                    value={mapping[i] ?? ""}
-                    onChange={(e) => {
+                    items={[
+                      { value: "__empty__", label: "选择已登记对端" },
+                      ...scoped
+                        .filter((r) => r.kind === "endpoint" && r.attributes?.role === role)
+                        .map((r) => ({
+                          value: r.name,
+                          label: `${r.name} · ${r.attributes?.server || r.attributes?.storage}`,
+                        })),
+                    ]}
+                    value={mapping[i] ? mapping[i] : "__empty__"}
+                    onValueChange={(nextVal) => {
                       const next = [...mapping]
-                      next[i] = e.target.value
+                      next[i] = !nextVal || nextVal === "__empty__" ? "" : nextVal
                       setMapping(next)
                     }}
                   >
-                    <NativeSelectOption value="">选择已登记对端</NativeSelectOption>
-                    {scoped
-                      .filter((r) => r.kind === "endpoint" && r.attributes?.role === role)
-                      .map((r) => (
-                        <NativeSelectOption key={r.name} value={r.name}>
-                          {r.name} · {r.attributes?.server || r.attributes?.storage}
-                        </NativeSelectOption>
-                      ))}
-                  </NativeSelect>
+                    <SelectTrigger className="w-full">
+                      <SelectValue placeholder="选择已登记对端" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__empty__">选择已登记对端</SelectItem>
+                      {scoped
+                        .filter((r) => r.kind === "endpoint" && r.attributes?.role === role)
+                        .map((r) => (
+                          <SelectItem key={r.name} value={r.name}>
+                            {r.name} · {r.attributes?.server || r.attributes?.storage}
+                          </SelectItem>
+                        ))}
+                    </SelectContent>
+                  </Select>
                 </label>
               ))}
             {["defined_config", "zone", "alias"].includes(kind) && (
@@ -407,20 +438,29 @@ function Editor({ device, row, initial, close }: Props & { close: () => void }) 
                   <Textarea value={members} onChange={(e) => setMembers(e.target.value)} />
                 </label>
                 {options(memberKind).length > 0 && (
-                  <NativeSelect
-                    className="w-full"
-                    value=""
-                    onChange={(e) =>
-                      setMembers([members, e.target.value].filter(Boolean).join("; "))
-                    }
+                  <Select
+                    items={[
+                      { value: "__empty__", label: "添加已登记成员" },
+                      ...options(memberKind).map((m) => ({ value: m, label: m })),
+                    ]}
+                    value="__empty__"
+                    onValueChange={(nextVal) => {
+                      if (!nextVal || nextVal === "__empty__") return
+                      setMembers([members, nextVal].filter(Boolean).join("; "))
+                    }}
                   >
-                    <NativeSelectOption value="">添加已登记成员</NativeSelectOption>
-                    {options(memberKind).map((m) => (
-                      <NativeSelectOption value={m} key={m}>
-                        {m}
-                      </NativeSelectOption>
-                    ))}
-                  </NativeSelect>
+                    <SelectTrigger className="w-full">
+                      <SelectValue placeholder="添加已登记成员" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__empty__">添加已登记成员</SelectItem>
+                      {options(memberKind).map((m) => (
+                        <SelectItem value={m} key={m}>
+                          {m}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 )}
               </div>
             )}

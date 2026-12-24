@@ -1,7 +1,8 @@
 import { useState } from "react"
 import { Link } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
-import { DataTable, type ColumnDef } from "@/components/data-table"
+import { DataTable, DataTableCard, type ColumnDef } from "@/components/data-table"
+import { StatusDot } from "@/components/common/badges"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useConfirm } from "@/components/common/confirm-dialog"
@@ -92,7 +93,7 @@ export default function Forward() {
     {
       accessorKey: "enabled",
       header: "状态",
-      cell: ({ row }) => (row.original.enabled ? "启用中" : "已停用"),
+      cell: ({ row }) => <StatusDot active={row.original.enabled} />,
     },
     {
       id: "scope",
@@ -177,73 +178,81 @@ export default function Forward() {
     },
   ]
   return (
-    <div className="grid grid-cols-12 gap-4 p-4">
-      <section className="col-span-12 min-w-0 space-y-3">
-        <h1 className="text-lg font-semibold">通知通道</h1>
-        <p className="text-sm text-muted-foreground">
-          站内信及 SSE 按用户权限投递。外部接收端和模板由中心配置，新增通道默认停用。
-        </p>
-        {q.error ? (
-          <p role="alert">{getErrorMessage(q.error)}</p>
-        ) : !routes.length && !q.isLoading ? (
-          <p>尚未配置外部通道</p>
-        ) : (
-          <DataTable
-            columns={columns}
-            data={routes}
-            loading={q.isLoading}
-            onRefresh={() => void q.refetch()}
-          />
-        )}
-      </section>
-      <section className="col-span-12 min-w-0 space-y-3">
-        <h2 className="font-semibold">投递回执</h2>
-        {selected && manage && (
-          <div className="space-y-2 rounded-lg border p-3">
-            <p className="break-all">
-              {name(selected.route_id)} · {selected.id}
-            </p>
-            <Input
-              aria-label="核查依据"
-              placeholder="填写核查依据，不要输入凭据"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-            />
-            <div className="flex flex-wrap gap-2">
-              {["confirmed", "rejected"].map((a) => (
-                <Button
-                  disabled={busy}
-                  key={a}
-                  onClick={() => void change(selected.route_id, a, selected)}
-                >
-                  {labels[a]}
-                </Button>
-              ))}
-              <Button variant="outline" onClick={() => setSelected(undefined)}>
-                取消
-              </Button>
-            </div>
+    <div className="flex min-w-0 flex-col gap-3">
+      <DataTableCard
+        label="通知通道"
+        pageTitle="通知通道"
+        error={q.error}
+        hasData={Boolean(q.data)}
+        onRetry={() => void q.refetch()}
+        retrying={q.isFetching}
+      >
+        <DataTable
+          columns={columns}
+          data={routes}
+          loading={q.isLoading}
+          onRefresh={() => void q.refetch()}
+          emptyTitle="暂无外部通道"
+        />
+      </DataTableCard>
+
+      <DataTableCard
+        label="投递回执"
+        pageTitle="投递回执"
+        pageActions={
+          <div className="flex items-center gap-1.5">
+            <Button size="sm" variant="outline" disabled={!offset} onClick={() => setOffset(offset - 50)}>
+              上一批
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={q.data?.jobs?.length !== 50}
+              onClick={() => setOffset(offset + 50)}
+            >
+              下一批
+            </Button>
           </div>
-        )}
+        }
+        notice={
+          selected && manage ? (
+            <div className="space-y-2 rounded-xl border border-border bg-muted/40 p-3">
+              <p className="font-mono text-xs break-all text-foreground">
+                {name(selected.route_id)} · {selected.id}
+              </p>
+              <Input
+                aria-label="核查依据"
+                placeholder="填写核查依据，不要输入凭据"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+              />
+              <div className="flex flex-wrap gap-2">
+                {["confirmed", "rejected"].map((a) => (
+                  <Button
+                    size="sm"
+                    disabled={busy}
+                    key={a}
+                    onClick={() => void change(selected.route_id, a, selected)}
+                  >
+                    {labels[a]}
+                  </Button>
+                ))}
+                <Button size="sm" variant="outline" onClick={() => setSelected(undefined)}>
+                  取消
+                </Button>
+              </div>
+            </div>
+          ) : undefined
+        }
+      >
         <DataTable
           columns={jobs}
           data={q.data?.jobs ?? []}
           loading={q.isLoading}
           onRefresh={() => void q.refetch()}
+          emptyTitle="暂无投递记录"
         />
-        <div className="flex gap-2">
-          <Button variant="outline" disabled={!offset} onClick={() => setOffset(offset - 50)}>
-            上一批
-          </Button>
-          <Button
-            variant="outline"
-            disabled={q.data?.jobs?.length !== 50}
-            onClick={() => setOffset(offset + 50)}
-          >
-            下一批
-          </Button>
-        </div>
-      </section>
+      </DataTableCard>
     </div>
   )
 }

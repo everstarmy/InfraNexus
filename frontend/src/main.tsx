@@ -6,10 +6,12 @@ import { Toaster } from "@/components/ui/toast"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { ConfirmProvider } from "@/components/common/confirm-dialog"
 import { applyTheme, resolveTheme } from "@/lib/theme"
+import { installScrollActivityTracker } from "@/lib/scroll-activity"
 import { getErrorStatus } from "@/lib/api-error"
 import "./index.css"
 
 applyTheme(resolveTheme())
+installScrollActivityTracker()
 
 const queryClient = new QueryClient({
   defaultOptions: {

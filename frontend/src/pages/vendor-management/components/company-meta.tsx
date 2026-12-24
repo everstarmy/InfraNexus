@@ -158,7 +158,7 @@ export function CompanyTypeBadges({
       {isSup && (
         <Badge
           variant="secondary"
-          className="gap-1 border border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+          className="gap-1 border border-success/25 bg-success-soft text-success"
         >
           <Truck className="size-3" />
           供应商

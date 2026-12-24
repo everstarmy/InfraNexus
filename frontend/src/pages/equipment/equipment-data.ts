@@ -355,15 +355,15 @@ export const healthMeta: Record<
 > = {
   healthy: {
     label: "正常",
-    dotClass: "bg-emerald-500",
+    dotClass: "bg-success",
     badgeClass:
-      "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+"border-success/30 bg-success-soft text-success",
     stroke: "#10b981",
   },
   degraded: {
     label: "降级",
-    dotClass: "bg-amber-500",
-    badgeClass: "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300",
+    dotClass: "bg-warning",
+    badgeClass: "border-warning/30 bg-warning-soft text-warning",
     stroke: "#f59e0b",
   },
   critical: {
@@ -398,14 +398,14 @@ export const alertSeverityMeta: Record<
   },
   warning: {
     label: "警告",
-    stripeClass: "bg-amber-500",
-    badgeClass: "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300",
+    stripeClass: "bg-warning",
+    badgeClass: "border-warning/30 bg-warning-soft text-warning",
     priority: 1,
   },
   info: {
     label: "提示",
-    stripeClass: "bg-sky-500",
-    badgeClass: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300",
+    stripeClass: "bg-info",
+    badgeClass: "border-info/30 bg-info-soft text-info",
     priority: 2,
   },
 }
@@ -420,16 +420,16 @@ export const alertStatusMeta: Record<
   },
   acknowledged: {
     label: "已确认",
-    badgeClass: "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300",
+    badgeClass: "border-warning/30 bg-warning-soft text-warning",
   },
   in_progress: {
     label: "处理中",
-    badgeClass: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300",
+    badgeClass: "border-info/30 bg-info-soft text-info",
   },
   resolved: {
     label: "已解决",
     badgeClass:
-      "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+"border-success/30 bg-success-soft text-success",
   },
   suppressed: {
     label: "已静默",

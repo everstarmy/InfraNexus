@@ -1,7 +1,13 @@
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { AssetLocationPicker } from "@/components/receiving/asset-location-picker"
 import type { AssetLocation } from "@/services/receiving-metadata"
 import type { WorkPartCatalog, WorkPartChange } from "@/services/work-orders"
@@ -49,20 +55,32 @@ export function WarrantyRepairFields({ catalog, otherParts, initial, destination
       </p>
       <label>
         故障件
-        <NativeSelect
-          value={failedId}
-          onChange={(e) => {
-            setFailed(e.target.value)
+        <Select
+          value={failedId || "__empty__"}
+          items={[
+            { value: "__empty__", label: "选择在位组件" },
+            ...installed.map((p) => ({
+              value: p.id,
+              label: `${p.model_name} · ${p.serial_number || p.internal_code} ${p.slot_key ?? ""}`.trim(),
+            })),
+          ]}
+          onValueChange={(next) => {
+            setFailed(!next || next === "__empty__" ? "" : next)
             setStock("")
           }}
         >
-          <NativeSelectOption value="">选择在位组件</NativeSelectOption>
-          {installed.map((p) => (
-            <NativeSelectOption key={p.id} value={p.id}>
-              {p.model_name} · {p.serial_number || p.internal_code} {p.slot_key}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
+          <SelectTrigger className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__empty__">选择在位组件</SelectItem>
+            {installed.map((p) => (
+              <SelectItem key={p.id} value={p.id}>
+                {p.model_name} · {p.serial_number || p.internal_code} {p.slot_key}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </label>
       {failed && ["hba", "nic", "controller", "optical_module"].includes(failed.kind) && (
         <p className="rounded-md border bg-muted/50 p-3 text-xs text-muted-foreground">
@@ -82,13 +100,22 @@ export function WarrantyRepairFields({ catalog, otherParts, initial, destination
       </label>
       <label>
         供件方式
-        <NativeSelect
+        <Select
           value={source}
-          onChange={(e) => setSource(e.target.value === "stock" ? "stock" : "vendor")}
+          items={{
+            vendor: "厂商直接带件更换",
+            stock: "库房先垫件，厂商后补",
+          }}
+          onValueChange={(next) => setSource(next === "stock" ? "stock" : "vendor")}
         >
-          <NativeSelectOption value="vendor">厂商直接带件更换</NativeSelectOption>
-          <NativeSelectOption value="stock">库房先垫件，厂商后补</NativeSelectOption>
-        </NativeSelect>
+          <SelectTrigger className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="vendor">厂商直接带件更换</SelectItem>
+            <SelectItem value="stock">库房先垫件，厂商后补</SelectItem>
+          </SelectContent>
+        </Select>
       </label>
       {source === "vendor" ? (
         <label>
@@ -98,25 +125,49 @@ export function WarrantyRepairFields({ catalog, otherParts, initial, destination
       ) : (
         <label>
           同型号库房备件
-          <NativeSelect value={stockId} onChange={(e) => setStock(e.target.value)}>
-            <NativeSelectOption value="">选择领用件</NativeSelectOption>
-            {stock.map((p) => (
-              <NativeSelectOption key={p.id} value={p.id}>
-                {p.serial_number || p.internal_code} · {p.custody_path}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
+          <Select
+            value={stockId || "__empty__"}
+            items={[
+              { value: "__empty__", label: "选择领用件" },
+              ...stock.map((p) => ({
+                value: p.id,
+                label: `${p.serial_number || p.internal_code} · ${p.custody_path}`,
+              })),
+            ]}
+            onValueChange={(next) => setStock(!next || next === "__empty__" ? "" : next)}
+          >
+            <SelectTrigger className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__empty__">选择领用件</SelectItem>
+              {stock.map((p) => (
+                <SelectItem key={p.id} value={p.id}>
+                  {p.serial_number || p.internal_code} · {p.custody_path}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </label>
       )}
       <label>
         故障件去向
-        <NativeSelect
+        <Select
           value={disposition}
-          onChange={(e) => setDisposition(e.target.value === "vendor" ? "vendor" : "quarantined")}
+          items={{
+            quarantined: "库房隔离留存",
+            vendor: "交给维保厂商",
+          }}
+          onValueChange={(next) => setDisposition(next === "vendor" ? "vendor" : "quarantined")}
         >
-          <NativeSelectOption value="quarantined">库房隔离留存</NativeSelectOption>
-          <NativeSelectOption value="vendor">交给维保厂商</NativeSelectOption>
-        </NativeSelect>
+          <SelectTrigger className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="quarantined">库房隔离留存</SelectItem>
+            <SelectItem value="vendor">交给维保厂商</SelectItem>
+          </SelectContent>
+        </Select>
       </label>
       {disposition === "quarantined" && (
         <AssetLocationPicker

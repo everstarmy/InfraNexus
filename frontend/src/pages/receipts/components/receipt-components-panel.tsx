@@ -11,7 +11,7 @@ import {
 } from "@/components/receiving/receiving-meta"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   Dialog,
   DialogContent,
@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { getErrorMessage, isVersionConflict } from "@/lib/api-error"
 import { notify } from "@/lib/notify"
@@ -118,9 +118,6 @@ export function ReceiptComponentsPanel({
             <CardTitle className="text-sm font-semibold">
               {listQuery.isPending ? "实收组件明细（加载中…）" : `实收组件明细 (${total} 件)`}
             </CardTitle>
-            <CardDescription className="text-xs">
-              按机身标识填写槽位，例如内存 DIMM_A1、光模块 FC-01。每台设备的槽位不可重复，序列号可入库后补录。
-            </CardDescription>
           </div>
           {canEdit && (
             <Button size="sm" variant="outline" disabled={Boolean(editingId) || componentRevOptions.length === 0} onClick={() => setAddOpen(true)}>
@@ -131,50 +128,79 @@ export function ReceiptComponentsPanel({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 pt-2">
-          <NativeSelect
+          <Select
+            items={[
+              { value: "__all__", label: "全部组件类别" },
+              ...(metadataQuery.data?.data.component_kinds ?? []).map((k) => ({
+                value: k,
+                label: labelComponentKind(k),
+              })),
+            ]}
             disabled={Boolean(editingId)}
-            aria-label="按组件类别筛选"
-            value={kindFilter}
-            onChange={(e) => {
-              setKindFilter(e.target.value)
+            value={kindFilter === "" ? "__all__" : kindFilter}
+            onValueChange={(next) => {
+              setKindFilter(!next || next === "__all__" ? "" : next)
               setPage(1)
             }}
           >
-            <NativeSelectOption value="">全部组件类别</NativeSelectOption>
-            {(metadataQuery.data?.data.component_kinds ?? []).map((k) => (
-              <NativeSelectOption key={k} value={k}>
-                {labelComponentKind(k)}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
+            <SelectTrigger aria-label="按组件类别筛选" className="min-w-28">
+              <SelectValue placeholder="全部组件类别" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__all__">全部组件类别</SelectItem>
+              {(metadataQuery.data?.data.component_kinds ?? []).map((k) => (
+                <SelectItem key={k} value={k}>
+                  {labelComponentKind(k)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
 
-          <NativeSelect
+          <Select
+            items={{
+              __all__: "全部序列号状态",
+              missing: "待补序列号",
+              present: "已录入序列号",
+            }}
             disabled={Boolean(editingId)}
-            aria-label="按序列号状态筛选"
-            value={serialStatusFilter}
-            onChange={(e) => {
-              setSerialStatusFilter(e.target.value as "" | "present" | "missing")
+            value={serialStatusFilter === "" ? "__all__" : serialStatusFilter}
+            onValueChange={(next) => {
+              setSerialStatusFilter((!next || next === "__all__" ? "" : next) as "" | "present" | "missing")
               setPage(1)
             }}
           >
-            <NativeSelectOption value="">全部序列号状态</NativeSelectOption>
-            <NativeSelectOption value="missing">待补序列号</NativeSelectOption>
-            <NativeSelectOption value="present">已录入序列号</NativeSelectOption>
-          </NativeSelect>
+            <SelectTrigger aria-label="按序列号状态筛选" className="min-w-32">
+              <SelectValue placeholder="全部序列号状态" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__all__">全部序列号状态</SelectItem>
+              <SelectItem value="missing">待补序列号</SelectItem>
+              <SelectItem value="present">已录入序列号</SelectItem>
+            </SelectContent>
+          </Select>
 
-          <NativeSelect
+          <Select
+            items={{
+              __all__: "全部放置方式",
+              installed: "已安装到设备",
+              stored: "暂存库房/库位",
+            }}
             disabled={Boolean(editingId)}
-            aria-label="按初始放置方式筛选"
-            value={placementFilter}
-            onChange={(e) => {
-              setPlacementFilter(e.target.value as "" | PlacementKind)
+            value={placementFilter === "" ? "__all__" : placementFilter}
+            onValueChange={(next) => {
+              setPlacementFilter((!next || next === "__all__" ? "" : next) as "" | PlacementKind)
               setPage(1)
             }}
           >
-            <NativeSelectOption value="">全部放置方式</NativeSelectOption>
-            <NativeSelectOption value="installed">已安装到设备</NativeSelectOption>
-            <NativeSelectOption value="stored">暂存库房/库位</NativeSelectOption>
-          </NativeSelect>
+            <SelectTrigger aria-label="按初始放置方式筛选" className="min-w-28">
+              <SelectValue placeholder="全部放置方式" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__all__">全部放置方式</SelectItem>
+              <SelectItem value="installed">已安装到设备</SelectItem>
+              <SelectItem value="stored">暂存库房/库位</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
       </CardHeader>
 
@@ -330,7 +356,7 @@ function ReceiptComponentRow({
     <div
       id={`component-row-${component.id}`}
       className={`rounded-lg border p-3 space-y-2.5 ${
-        isHighlighted ? "border-amber-500 bg-amber-500/5 ring-1 ring-amber-500/40" : ""
+        isHighlighted ? "border-warning/30 bg-warning-soft ring-1 ring-warning/40": ""
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -341,7 +367,7 @@ function ReceiptComponentRow({
           <span className="font-medium truncate">{label}</span>
           <AssetStatusBadge state={component.initial_placement} />
           {!component.serial_number && (
-            <Badge variant="outline" className="text-[11px] text-amber-600 border-amber-500/40">
+            <Badge variant="outline" className="text-[11px] text-warning border-warning/40">
               待补 SN
             </Badge>
           )}
@@ -389,7 +415,7 @@ function ReceiptComponentRow({
           <SerialScanInput
             disabled={!canEdit || updateMutation.isPending}
             value={serialNumber}
-            className={isHighlighted && highlightedField === "serial_number" ? "border-amber-500" : undefined}
+            className={isHighlighted && highlightedField === "serial_number" ? "border-warning/30": undefined}
             placeholder="留空则入库后补录"
             onValueChange={(value) => {
               setSerialNumber(value)
@@ -400,20 +426,29 @@ function ReceiptComponentRow({
 
         <div className="col-span-6 sm:col-span-4 space-y-1">
           <Label className="text-[11px]">放置方式</Label>
-          <NativeSelect
-            className="w-full"
+          <Select
+            items={{
+              installed: "安装在本机内 (installed)",
+              stored: "暂存库房备件区 (stored)",
+            }}
             disabled={!canEdit || updateMutation.isPending}
             value={placement}
-            onChange={(e) => {
-              const next = e.target.value as PlacementKind
+            onValueChange={(nextVal) => {
+              if (!nextVal) return
+              const next = nextVal as PlacementKind
               setPlacement(next)
               if (next === "installed") setLocation(null)
               onEditingChange(component.id)
             }}
           >
-            <NativeSelectOption value="installed">安装在本机内 (installed)</NativeSelectOption>
-            <NativeSelectOption value="stored">暂存库房备件区 (stored)</NativeSelectOption>
-          </NativeSelect>
+            <SelectTrigger aria-label="放置方式" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="installed">安装在本机内 (installed)</SelectItem>
+              <SelectItem value="stored">暂存库房备件区 (stored)</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
 
         {placement === "installed" && (
@@ -576,18 +611,27 @@ function BatchAddComponentsDialog({
 
             <div className="col-span-6 space-y-1.5">
               <Label className="text-xs">初始放置方式 *</Label>
-              <NativeSelect
-                className="w-full"
+              <Select
+                items={{
+                  installed: "安装在本机 (installed)",
+                  stored: "暂存库房 (stored)",
+                }}
                 value={placement}
-                onChange={(e) => {
-                  const next = e.target.value as PlacementKind
+                onValueChange={(nextVal) => {
+                  if (!nextVal) return
+                  const next = nextVal as PlacementKind
                   setPlacement(next)
                   if (next === "installed") setLocation(null)
                 }}
               >
-                <NativeSelectOption value="installed">安装在本机 (installed)</NativeSelectOption>
-                <NativeSelectOption value="stored">暂存库房 (stored)</NativeSelectOption>
-              </NativeSelect>
+                <SelectTrigger aria-label="初始放置方式" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="installed">安装在本机 (installed)</SelectItem>
+                  <SelectItem value="stored">暂存库房 (stored)</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
 
             {placement === "stored" && (

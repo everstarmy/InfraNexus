@@ -376,11 +376,11 @@ export function InventorySummary({
                   件在位组件
                 </p>
                 {summary.missing.length > 0 ? (
-                  <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-800 dark:text-amber-300">
+                  <p className="rounded-md border border-warning/30 bg-warning-soft px-2.5 py-1.5 text-[11px] text-warning">
                     待补齐：{summary.missing.join("、")}
                   </p>
                 ) : (
-                  <p className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] text-emerald-700 dark:text-emerald-300">
+                  <p className="rounded-md border border-success/30 bg-success-soft px-2.5 py-1.5 text-[11px] text-success">
                     核心硬件规格参数已完整登记
                   </p>
                 )}
@@ -398,7 +398,7 @@ export function InventorySummary({
                 className={cn(
                   "rounded-full border px-2 py-0.5 text-[11px] font-medium",
                   device.observation
-                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                    ? "border-success/30 bg-success-soft text-success"
                     : "border-border bg-muted text-muted-foreground",
                 )}
               >

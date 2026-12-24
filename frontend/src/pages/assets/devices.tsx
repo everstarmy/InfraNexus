@@ -35,7 +35,6 @@ import {
   DataTable,
   DataTableCard,
   DataTableDateRangeFilter,
-  DataTableTitle,
   copyTableText,
   createActionsColumn,
   createSelectColumn,
@@ -46,13 +45,11 @@ import {
 } from "@/components/data-table"
 import { ManufacturerPicker, SupplierPicker } from "@/components/common/company-picker"
 import { StorageLocationCascader } from "@/components/common/location-cascader"
-import { PageHeader } from "@/components/common/page-header"
 import { ReceivingHistorySheet } from "@/components/receiving/receiving-history-sheet"
 import { AssetStatusBadge, STATE_BADGE_MAP } from "@/components/receiving/receiving-meta"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
 import { useIsMobile } from "@/hooks/use-mobile"
@@ -113,10 +110,10 @@ const VALID_LIFECYCLE_STATES = new Set(["receiving", "in_stock", "pre_mount", "i
 
 const LIFECYCLE_FILTER_OPTIONS = [
   { value: "all", label: "全部" },
-  { value: "receiving", label: "入库/待上架", dotClass: "bg-amber-500" },
-  { value: "in_stock", label: "在库", dotClass: "bg-sky-500" },
-  { value: "pre_mount", label: "预上架", dotClass: "bg-violet-500" },
-  { value: "in_service", label: "服役中", dotClass: "bg-emerald-500" },
+  { value: "receiving", label: "入库/待上架", dotClass: "bg-warning"},
+  { value: "in_stock", label: "在库", dotClass: "bg-info"},
+  { value: "pre_mount", label: "预上架", dotClass: "bg-primary"},
+  { value: "in_service", label: "服役中", dotClass: "bg-success"},
 ] as const
 
 const LIFECYCLE_BADGE_STYLES: Record<
@@ -126,22 +123,22 @@ const LIFECYCLE_BADGE_STYLES: Record<
   receiving: {
     label: "入库/待上架",
     icon: Clock,
-    className: "border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+    className: "border-warning/35 bg-warning-soft text-warning",
   },
   in_stock: {
     label: "在库",
     icon: PackageCheck,
-    className: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300",
+    className: "border-info/30 bg-info-soft text-info",
   },
   pre_mount: {
     label: "预上架",
     icon: Clock,
-    className: "border-violet-500/35 bg-violet-500/10 text-violet-700 dark:text-violet-300",
+    className: "border-primary/25 bg-secondary text-secondary-foreground",
   },
   in_service: {
     label: "服役中",
     icon: Activity,
-    className: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+    className: "border-success/30 bg-success-soft text-success",
   },
 }
 
@@ -318,7 +315,7 @@ function DeviceLedgerExportControl({
           <Button
             type="button"
             variant="outline"
-            size="icon"
+            size="icon-sm"
             title="导出当前页"
             aria-label="导出当前页"
             disabled={pending || rowCount === 0}
@@ -685,8 +682,8 @@ export default function DeviceAssetsPage() {
       {
         accessorKey: "asset_code",
         header: "资产编码 / 序列号",
-        size: isServer ? 190 : isCategoryView ? 240 : 300,
-        minSize: isServer ? 160 : isCategoryView ? 185 : 190,
+        size: isServer ? 190 : isCategoryView ? 204 : 216,
+        minSize: isServer ? 160 : 176,
         meta: {
           export: {
             enabled: true,
@@ -742,8 +739,8 @@ export default function DeviceAssetsPage() {
       ...(canMonitor ? [{
         id: "collection",
         header: "采集配置",
-        size: 194,
-        minSize: 148,
+        size: 150,
+        minSize: 130,
         enableSorting: false,
         cell: ({row}) => {
           const config = monitoring.data?.[row.original.id]
@@ -762,8 +759,8 @@ export default function DeviceAssetsPage() {
       {
         accessorKey: "model_name",
         header: "设备型号",
-        size: isServer ? 155 : isCategoryView ? 185 : 200,
-        minSize: isServer ? 130 : 145,
+        size: isServer ? 155 : isCategoryView ? 160 : 164,
+        minSize: 130,
         meta: {
           export: {
             enabled: true,
@@ -834,8 +831,8 @@ export default function DeviceAssetsPage() {
               id: "hardware",
               accessorFn: (row: AssetDeviceDTO) => hardwareSummary(row.hardware),
               header: "当前装机配置",
-              size: 265,
-              minSize: 180,
+              size: 220,
+              minSize: 170,
               meta: {
                 export: {
                   enabled: true,
@@ -849,7 +846,7 @@ export default function DeviceAssetsPage() {
       {
         accessorKey: "lifecycle_state",
         header: "状态 / 当前位置",
-        size: isServer ? 155 : 165,
+        size: isServer ? 155 : 152,
         minSize: isServer ? 125 : 135,
         meta: {
           export: {
@@ -902,8 +899,8 @@ export default function DeviceAssetsPage() {
         id: "warranty",
         accessorFn: (row) => row.warranty?.end_date ?? "",
         header: "维保状态",
-        size: isServer ? 140 : 160,
-        minSize: isServer ? 120 : 130,
+        size: isServer ? 140 : 128,
+        minSize: isServer ? 120 : 112,
         meta: {
           export: {
             enabled: true,
@@ -916,8 +913,8 @@ export default function DeviceAssetsPage() {
       {
         accessorKey: "receipt_number",
         header: "来源验收单 / 入库日期",
-        size: isServer ? 248 : 300,
-        minSize: 185,
+        size: isServer ? 248 : 196,
+        minSize: isServer ? 185 : 160,
         meta: {
           export: {
             enabled: true,
@@ -1131,13 +1128,6 @@ export default function DeviceAssetsPage() {
 
   return (
     <div className="table-workspace flex min-w-0 flex-col gap-2">
-      <PageHeader
-        title={view.category ? view.title + "资产台账" : "设备资产台账"}
-        description={view.description}
-        icon={view.icon}
-        actions={onboardingActions}
-      />
-
       {credentialOpen && canManageCredentials && <CollectionCredentials close={() => setCredentialOpen(false)} />}
       {canConfigure && collectionIDs.length > 0 && <CollectionConfig ids={collectionIDs}
         orderFor={(id) => {
@@ -1154,21 +1144,18 @@ export default function DeviceAssetsPage() {
       {canLink && contractDevices.length > 0 && <BulkContractLink devices={contractDevices} close={()=>setContractDevices([])} onLinked={()=>setSelectedDevices([])} />}
       <DataTableCard
         className="table-workspace-body"
-        title={
-          <DataTableTitle
-            title={view.tableTitle}
-            count={listQuery.data?.data.total}
-            trailing={
-              selectedDevices.length === 0 && canSelect
-                ? canPlan && canLink
-                  ? "勾选设备后可批量发起工单或关联合同" + (canConfigure ? "、配置采集" : "")
-                  : canConfigure ? "勾选设备后可批量配置采集" : canLink
-                    ? "勾选设备后可批量关联合同"
-                    : "勾选设备后可批量发起工单"
-                : undefined
-            }
-          />
+        label={view.tableTitle}
+        pageTitle={view.category ? view.title + "资产台账": "设备资产台账"}
+        pageMeta={
+          selectedDevices.length === 0 && canSelect
+            ? canPlan && canLink
+              ? "勾选设备后可批量发起工单或关联合同" + (canConfigure ? "、配置采集": "")
+              : canConfigure ? "勾选设备后可批量配置采集": canLink
+                ? "勾选设备后可批量关联合同"
+                :"勾选设备后可批量发起工单"
+            : undefined
         }
+        pageActions={onboardingActions}
         isPlaceholderData={listQuery.isPlaceholderData}
         error={listQuery.error}
         hasData={Boolean(listQuery.data)}
@@ -1177,7 +1164,7 @@ export default function DeviceAssetsPage() {
       >
         <DataTable
           preset="standard"
-          fillWidth={isServer ? "proportional" : true}
+          fillWidth="proportional"
           enableColumnPinning={pinColumns}
           enableColumnResizing={isServer}
           stickyActionColumn={pinColumns}
@@ -1187,7 +1174,7 @@ export default function DeviceAssetsPage() {
           }}
           tablePreference={
             user?.id
-              ? { userId: user.id, tableId: view.tableId, schemaVersion: isServer ? 5 : 2 }
+              ? { userId: user.id, tableId: view.tableId, schemaVersion: isServer ? 5 : 3 }
               : undefined
           }
           viewport={{
@@ -1206,7 +1193,8 @@ export default function DeviceAssetsPage() {
             order_number: false,
             contract_number: false,
             purchase_price_cents: false,
-            ...(isServer ? { server_hba: false, server_raid: false, receipt_number: false } : {}),
+            ...(isCategoryView ? { receipt_number: false } : {}),
+            ...(isServer ? { server_hba: false, server_raid: false } : {}),
           }}
           columns={columns}
           data={pageDevices}
@@ -1288,7 +1276,7 @@ export default function DeviceAssetsPage() {
               <div
                 role="group"
                 aria-label="按生命周期状态筛选"
-                className="inline-flex h-8 max-w-full items-center overflow-x-auto rounded-lg border border-border/80 bg-muted/40 p-0.5"
+                className="inline-flex h-8 max-w-full items-center overflow-x-auto overflow-y-hidden rounded-lg border border-border/80 bg-muted/40 p-0.5"
               >
                 {LIFECYCLE_FILTER_OPTIONS.map((opt) => {
                   const active = stateFilter === opt.value

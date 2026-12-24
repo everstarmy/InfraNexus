@@ -4,7 +4,7 @@ import { Link } from "react-router-dom"
 import { ScanBarcode } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { NativeSelect } from "@/components/ui/native-select"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { AssetLocationPicker } from "@/components/receiving/asset-location-picker"
 import { ReasonPromptDialog } from "@/components/receiving/reason-dialog"
 import { useConfirm } from "@/components/common/confirm-dialog"
@@ -336,7 +336,7 @@ export function QuickStation({
     return matchesLine && failure.serials.some(matchesSerial) ? [failure] : []
   })
   return (
-    <section className="grid min-w-0 grid-cols-12 gap-3 rounded-lg border p-3 sm:gap-4 sm:p-4 max-sm:[&_button]:min-h-11 max-sm:[&_select]:min-h-11 max-sm:[&_input:not([type=checkbox])]:min-h-11 max-sm:[&_input]:text-base max-sm:[&_select]:text-base">
+    <section className="grid min-w-0 grid-cols-12 gap-3 rounded-lg border p-3 sm:gap-4 sm:p-4 max-sm:[&_button]:min-h-11 max-sm:[&_input:not([type=checkbox])]:min-h-11 max-sm:[&_input]:text-base">
       <div className="col-span-12 flex flex-wrap justify-between gap-2">
         <h2 className="font-semibold">快捷收货</h2>
         <span className="text-sm text-muted-foreground">
@@ -344,22 +344,32 @@ export function QuickStation({
         </span>
       </div>
       <div className="col-span-12 md:col-span-6">
-        <NativeSelect
-          className="w-full"
-          aria-label="收货订单明细"
-          value={lineId}
-          onChange={(e) => {
-            setLine(e.target.value)
+        <Select
+          items={[
+            { value: "__empty__", label: "选择订单明细" },
+            ...lines.map((l) => ({
+              value: l.id,
+              label: `#${l.line_no} ${names.get(l.device_model_revision_id) ?? l.device_model_revision_id}`,
+            })),
+          ]}
+          value={lineId === "" ? "__empty__" : lineId}
+          onValueChange={(next) => {
+            setLine(!next || next === "__empty__" ? "" : next)
             setActive(null)
           }}
         >
-          <option value="">选择订单明细</option>
-          {lines.map((l) => (
-            <option key={l.id} value={l.id}>
-              #{l.line_no} {names.get(l.device_model_revision_id) ?? l.device_model_revision_id}
-            </option>
-          ))}
-        </NativeSelect>
+          <SelectTrigger aria-label="收货订单明细" className="w-full">
+            <SelectValue placeholder="选择订单明细" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__empty__">选择订单明细</SelectItem>
+            {lines.map((l) => (
+              <SelectItem key={l.id} value={l.id}>
+                #{l.line_no} {names.get(l.device_model_revision_id) ?? l.device_model_revision_id}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
       <div className="col-span-12">
         <AssetLocationPicker value={location} onChange={setLocation} />
@@ -554,62 +564,96 @@ export function QuickStation({
         ref={deviceFilters}
         className="col-span-12 grid min-w-0 gap-2 sm:grid-cols-2 lg:grid-cols-4"
       >
-        <NativeSelect
-          className="w-full"
-          aria-label="筛选订单明细"
-          value={filterLine}
-          onChange={(e) => {
-            setFilterLine(e.target.value)
+        <Select
+          items={[
+            { value: "__all__", label: "全部订单明细" },
+            ...lines.map((line) => ({
+              value: line.id,
+              label: `#${line.line_no} ${names.get(line.device_model_revision_id) ?? line.device_model_revision_id}`,
+            })),
+          ]}
+          value={filterLine === "" ? "__all__" : filterLine}
+          onValueChange={(next) => {
+            setFilterLine(!next || next === "__all__" ? "" : next)
             setPage(1)
           }}
         >
-          <option value="">全部订单明细</option>
-          {lines.map((line) => (
-            <option key={line.id} value={line.id}>
-              #{line.line_no}{" "}
-              {names.get(line.device_model_revision_id) ?? line.device_model_revision_id}
-            </option>
-          ))}
-        </NativeSelect>
-        <NativeSelect
-          className="w-full"
-          aria-label="筛选收货状态"
-          value={view}
-          onChange={(e) => {
-            setView(e.target.value as QuickView)
+          <SelectTrigger aria-label="筛选订单明细" className="w-full">
+            <SelectValue placeholder="全部订单明细" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all__">全部订单明细</SelectItem>
+            {lines.map((line) => (
+              <SelectItem key={line.id} value={line.id}>
+                #{line.line_no}{" "}
+                {names.get(line.device_model_revision_id) ?? line.device_model_revision_id}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select
+          items={{
+            __all__: "全部登记",
+            missing_photo: "缺照片",
+            ready: "待核验入库",
+            review: "普通验收中",
+            accepted: "已入库",
+            failed: `本机待处理（${failures.length}）`,
+          }}
+          value={view === "" ? "__all__" : view}
+          onValueChange={(next) => {
+            setView((!next || next === "__all__" ? "" : next) as QuickView)
             setPage(1)
           }}
         >
-          <option value="">全部登记</option>
-          <option value="missing_photo">缺照片</option>
-          <option value="ready">待核验入库</option>
-          <option value="review">普通验收中</option>
-          <option value="accepted">已入库</option>
-          <option value="failed">本机待处理（{failures.length}）</option>
-        </NativeSelect>
+          <SelectTrigger aria-label="筛选收货状态" className="w-full">
+            <SelectValue placeholder="全部登记" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all__">全部登记</SelectItem>
+            <SelectItem value="missing_photo">缺照片</SelectItem>
+            <SelectItem value="ready">待核验入库</SelectItem>
+            <SelectItem value="review">普通验收中</SelectItem>
+            <SelectItem value="accepted">已入库</SelectItem>
+            <SelectItem value="failed">本机待处理（{failures.length}）</SelectItem>
+          </SelectContent>
+        </Select>
         {view !== "failed" && (
-          <NativeSelect
-            aria-label="筛选登记人"
-            className="w-full"
-            value={filterOperator}
-            onChange={(e) => {
-              setFilterOperator(e.target.value)
+          <Select
+            items={[
+              { value: "__all__", label: "全部登记人" },
+              { value: operator, label: "我的登记" },
+              ...(filterOperator && !operatorNames.has(filterOperator)
+                ? [{ value: filterOperator, label: "所选登记人" }]
+                : []),
+              ...operators
+                .filter(({ id }) => id !== operator)
+                .map(({ id, name }) => ({ value: id, label: name })),
+            ]}
+            value={filterOperator === "" ? "__all__" : filterOperator}
+            onValueChange={(next) => {
+              setFilterOperator(!next || next === "__all__" ? "" : next)
               setPage(1)
             }}
           >
-            <option value="">全部登记人</option>
-            <option value={operator}>我的登记</option>
-            {filterOperator && !operatorNames.has(filterOperator) && (
-              <option value={filterOperator}>所选登记人</option>
-            )}
-            {operators
-              .filter(({ id }) => id !== operator)
-              .map(({ id, name }) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-          </NativeSelect>
+            <SelectTrigger aria-label="筛选登记人" className="w-full">
+              <SelectValue placeholder="全部登记人" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__all__">全部登记人</SelectItem>
+              <SelectItem value={operator}>我的登记</SelectItem>
+              {filterOperator && !operatorNames.has(filterOperator) && (
+                <SelectItem value={filterOperator}>所选登记人</SelectItem>
+              )}
+              {operators
+                .filter(({ id }) => id !== operator)
+                .map(({ id, name }) => (
+                  <SelectItem key={id} value={id}>
+                    {name}
+                  </SelectItem>
+                ))}
+            </SelectContent>
+          </Select>
         )}
         <Input
           aria-label="筛选序列号"

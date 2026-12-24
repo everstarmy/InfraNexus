@@ -1,6 +1,12 @@
 import { useState } from "react"
 import { DataTable, type ColumnDef } from "@/components/data-table"
-import { NativeSelect } from "@/components/ui/native-select"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { formatDateTime, formatNumber as num } from "@/lib/format"
 import type { Runtime, Durations, Overview, Satellite } from "@/services/collection-overview"
 import type { Drill } from "./overview-summary"
@@ -97,7 +103,15 @@ function nodeRows(data: Overview): Row[] {
     })),
   ]
 }
-export function RuntimeStrip({ data, open }: { data: Overview; open: Drill }) {
+export function RuntimeStrip({
+  data,
+  open,
+  embedded = false,
+}: {
+  data: Overview
+  open: Drill
+  embedded?: boolean
+}) {
   const active = nodeRows(data).filter(
     (n) => n.enabled && n.runtime && (n.status === "在线" || n.status === "直采已启用"),
   )
@@ -105,20 +119,26 @@ export function RuntimeStrip({ data, open }: { data: Overview; open: Drill }) {
   const measured = data.nodes.filter((n) => n.online && n.per_minute != null)
   const growing = measured.filter((n) => n.per_minute! > 0).length
   return (
-    <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
+    <div
+      className={
+        embedded
+          ? "flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-border bg-muted/35 px-3.5 py-2 text-xs text-muted-foreground"
+          :"flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground"
+      }
+    >
       <button className="hover:underline" onClick={() => open("runtime")}>
         采集耗时 P95{" "}
-        <b className="text-foreground">
+        <b className="font-mono text-foreground">
           {elapsed(data.durations?.count ? data.durations.p95_ms : null)}
         </b>
       </button>
       <button className="hover:underline" onClick={() => open("runtime")}>
-        近 1 分钟最大调度滞后 <b className="text-foreground">{elapsed(peak)}</b>
+        近 1 分钟最大调度滞后 <b className="font-mono text-foreground">{elapsed(peak)}</b>
       </button>
       <button className="hover:underline" onClick={() => open("nodes")}>
         积压增长{" "}
-        <b className={growing ? "text-destructive" : "text-foreground"}>
-          {measured.length ? growing + " / " + measured.length + " 个卫星" : "暂无样本"}
+        <b className={growing ? "font-mono text-destructive": "font-mono text-foreground"}>
+          {measured.length ? growing + "/" + measured.length + "个卫星": "—"}
         </b>
       </button>
     </div>
@@ -255,33 +275,36 @@ export function RuntimePanel({ data, open }: { data: Overview; open: Drill }) {
     },
   ]
   return (
-    <div className="space-y-3">
-      <section className="space-y-4 rounded-xl border bg-card p-4 text-card-foreground">
+    <div className="space-y-2.5">
+      <section className="space-y-2.5 rounded-xl border border-border bg-card p-3.5 text-card-foreground shadow-[var(--shadow-card)]">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="font-semibold">采集耗时分布</h2>
+          <h2 className="text-[13px] font-semibold">采集耗时分布</h2>
           <span className="text-xs text-muted-foreground">
-            {num(stats?.count ?? 0)} 个样本 · 不含排队与补传
+            {num(stats?.count ?? 0)} 个样本
           </span>
-          <NativeSelect
-            aria-label="耗时统计节点"
-            className="ml-auto max-w-48"
-            value={selected?.id ?? ""}
-            onChange={(e) => setId(e.target.value)}
+          <Select
+            value={selected?.id || "__all__"}
+            items={[
+              { value: "__all__", label: "全部节点" },
+              ...rows.map((n) => ({ value: n.id, label: n.name })),
+            ]}
+            onValueChange={(next) => setId(!next || next === "__all__" ? "" : next)}
           >
-            <option value="">全部节点</option>
-            {rows.map((n) => (
-              <option key={n.id} value={n.id}>
-                {n.name}
-              </option>
-            ))}
-          </NativeSelect>
+            <SelectTrigger aria-label="耗时统计节点" className="ml-auto min-w-32 max-w-48">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__all__">全部节点</SelectItem>
+              {rows.map((n) => (
+                <SelectItem key={n.id} value={n.id}>
+                  {n.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
         <Distribution stats={stats} />
       </section>
-      <p className="text-xs leading-5 text-muted-foreground">
-        单核满载为
-        100%。滞后取最近一分钟峰值，跳过和合并按本次调度会话累计。离线节点显示上次采样。点击节点名称查看耗时分布。
-      </p>
       <DataTable
         data={rows}
         columns={columns}
@@ -324,7 +347,7 @@ export function CapacityPanel({ data }: { data: Overview }) {
     ["其中任务索引", bytes(c.index_bytes)],
   ]
   return (
-    <section aria-label="数据库容量" className="space-y-3 rounded-xl border bg-card p-4 text-sm">
+    <section aria-label="数据库容量" className="space-y-2.5 rounded-xl border border-border bg-card p-3.5 text-sm shadow-[var(--shadow-card)]">
       <header className="flex flex-wrap items-center gap-2">
         <h2 className="font-semibold">数据库容量</h2>
         <span className={warning || stale ? "text-destructive" : "text-muted-foreground"}>
@@ -400,7 +423,7 @@ export function MetricStoragePanel({ data }: { data: Overview }) {
   const m = data.metric_storage
   if (!m || m.unavailable)
     return (
-      <section aria-label="时序存储" className="rounded-xl border bg-card p-4 text-sm">
+      <section aria-label="时序存储" className="rounded-xl border border-border bg-card p-3.5 text-sm shadow-[var(--shadow-card)]">
         <h2 className="font-semibold">时序存储</h2>
         <p className="mt-2 text-muted-foreground">
           {m ? "暂时无法读取时序库监控数据" : "未启用 TimescaleDB 性能历史"}

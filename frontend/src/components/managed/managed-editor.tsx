@@ -22,8 +22,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { useConfirm } from "@/components/common/confirm-dialog"
@@ -504,21 +504,40 @@ export function ManagedEditor<T extends ManagedBase>({
                         )
                       }
                       if (field.type === "select") {
+                        const val = String(formField.state.value ?? "")
                         return (
-                          <NativeSelect
-                            {...props}
-                            value={String(formField.state.value ?? "")}
-                            onChange={(e) => formField.handleChange(e.target.value as any)}
-                            onBlur={formField.handleBlur}
+                          <Select
+                            items={[
+                              { value: "__empty__", label: "请选择" },
+                              ...field.options.map((opt) => ({
+                                value: String(opt.value),
+                                label: opt.label,
+                              })),
+                            ]}
+                            value={val === "" ? "__empty__" : val}
+                            onValueChange={(next) => {
+                              formField.handleChange((!next || next === "__empty__" ? "" : next) as any)
+                              formField.handleBlur()
+                            }}
                             disabled={disabled}
                           >
-                            <NativeSelectOption value="">请选择</NativeSelectOption>
-                            {field.options.map((opt) => (
-                              <NativeSelectOption key={opt.value} value={opt.value}>
-                                {opt.label}
-                              </NativeSelectOption>
-                            ))}
-                          </NativeSelect>
+                            <SelectTrigger
+                              id={props.id}
+                              aria-invalid={props["aria-invalid"]}
+                              aria-describedby={props["aria-describedby"]}
+                              className="w-full"
+                            >
+                              <SelectValue placeholder="请选择" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="__empty__">请选择</SelectItem>
+                              {field.options.map((opt) => (
+                                <SelectItem key={opt.value} value={String(opt.value)}>
+                                  {opt.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
                         )
                       }
                       return (

@@ -193,7 +193,7 @@ export function ModelRevisionShell({
         {modelContent}
 
         {(hasSharedTab || supplyContent) && (
-          <div className="min-w-0 overflow-x-auto">
+          <div className="min-w-0 overflow-x-auto overflow-y-hidden">
             <Tabs
               value={activeTab}
               onValueChange={(next) => onWorkspaceTabChange?.(next as ModelWorkspaceTab)}
@@ -389,7 +389,7 @@ export function ModelRevisionShell({
                     </div>
                   </div>
                   {selectedRevision.state === "draft" && model?.status !== 1 && (
-                    <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">
+                    <p className="mt-2 text-xs text-warning">
                       {isConfig
                         ? "当前型号处于停用状态，需在型号列表启用后才能发布配置。"
                         : "当前型号处于停用状态，需在型号列表启用后才能发布版本。"}

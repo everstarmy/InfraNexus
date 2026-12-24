@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { NativeSelect } from "@/components/ui/native-select"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import {
   Dialog,
   DialogContent,
@@ -128,18 +128,23 @@ export function CollectionCredentials({ close }: { close: () => void }) {
           </label>
           <label className="col-span-12 grid gap-1 text-sm sm:col-span-5">
             认证方式
-            <NativeSelect
-              className="w-full"
+            <Select
+              items={labels}
               value={kind}
               disabled={!!draft}
-              onChange={(e) => setKind(e.target.value)}
+              onValueChange={(value) => value && setKind(value)}
             >
-              {Object.entries(labels).map(([value, title]) => (
-                <option key={value} value={value}>
-                  {title}
-                </option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {Object.entries(labels).map(([value, title]) => (
+                  <SelectItem key={value} value={value}>
+                    {title}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
           {(kind === "password" || kind === "snmp_usm") && (
             <label className="col-span-12 space-y-1 text-sm sm:col-span-6">

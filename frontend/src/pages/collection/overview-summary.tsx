@@ -1,5 +1,6 @@
 import { ArrowUpRight } from "lucide-react"
 import { formatDateTime, formatNumber as num } from "@/lib/format"
+import { cn } from "@/lib/utils"
 import type { Overview, Task } from "@/services/collection-overview"
 
 export const states: Record<Task["state"], string> = {
@@ -27,9 +28,9 @@ function Timeline({ data }: { data: Overview }) {
   const seconds = (Date.parse(data.at) - Date.parse(data.from)) / 12000
   const peak = Math.max(1, ...data.trend.map((b) => b.succeeded + b.failed))
   return (
-    <div className="col-span-12 min-w-0 p-4 md:col-span-7">
+    <div className="col-span-12 min-w-0 p-3.5 md:col-span-7">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-semibold">任务完成趋势</h2>
+        <h2 className="text-sm font-semibold text-foreground">任务完成趋势</h2>
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <span className="size-2 rounded-sm bg-chart-2" />
           成功
@@ -37,7 +38,7 @@ function Timeline({ data }: { data: Overview }) {
           失败及过期
         </div>
       </div>
-      <div className="mt-3 grid h-24 grid-cols-12 items-end gap-1 border-b bg-[linear-gradient(to_top,var(--border)_1px,transparent_1px)] bg-size-[100%_50%] sm:gap-3">
+      <div className="mt-2.5 grid h-20 grid-cols-12 items-end gap-1 border-b bg-[linear-gradient(to_top,var(--border)_1px,transparent_1px)] bg-size-[100%_50%] sm:gap-2.5">
         {data.trend.map((b, i) => {
           const count = b.succeeded + b.failed
           const text =
@@ -88,7 +89,15 @@ function Timeline({ data }: { data: Overview }) {
   )
 }
 
-export function OverviewSummary({ data, open }: { data: Overview; open: Drill }) {
+export function OverviewSummary({
+  data,
+  open,
+  embedded = false,
+}: {
+  data: Overview
+  open: Drill
+  embedded?: boolean
+}) {
   const { enabled, eligible, states: counts, fresh, expected, abnormal, nodes } = data
   const ok = counts.succeeded ?? 0,
     errors = (counts.failed ?? 0) + (counts.expired ?? 0)
@@ -98,6 +107,7 @@ export function OverviewSummary({ data, open }: { data: Overview; open: Drill })
     {
       title: "采集覆盖率",
       value: rate(enabled, eligible),
+      muted: eligible === 0,
       hint: num(enabled) + " / " + num(eligible) + " 台已启用",
       click: () => open("devices", "disabled"),
       action: "查看未启用设备",
@@ -105,6 +115,7 @@ export function OverviewSummary({ data, open }: { data: Overview; open: Drill })
     {
       title: "任务成功率",
       value: rate(ok, ok + errors),
+      muted: ok + errors === 0,
       hint: "失败及过期 " + num(errors),
       click: () => open("tasks", "errors"),
       action: "查看失败及过期任务",
@@ -112,6 +123,7 @@ export function OverviewSummary({ data, open }: { data: Overview; open: Drill })
     {
       title: "数据新鲜度",
       value: rate(fresh, expected),
+      muted: expected === 0,
       hint: num(fresh) + " / " + num(expected) + " 项有效",
       click: () => open("devices", "stale"),
       action: "查看陈旧样本",
@@ -119,6 +131,7 @@ export function OverviewSummary({ data, open }: { data: Overview; open: Drill })
     {
       title: "异常设备",
       value: num(abnormal),
+      muted: abnormal === 0,
       hint: "已启用设备中需排查",
       warn: abnormal > 0,
       click: () => open("devices", "abnormal"),
@@ -127,6 +140,7 @@ export function OverviewSummary({ data, open }: { data: Overview; open: Drill })
     {
       title: "卫星积压",
       value: reported.length ? num(depth) : "—",
+      muted: !reported.length || depth === 0,
       hint: nodes.length
         ? reported.filter((n) => !n.online).length +
           " 离线 · " +
@@ -139,86 +153,105 @@ export function OverviewSummary({ data, open }: { data: Overview; open: Drill })
     },
   ]
   return (
-    <section className="overflow-hidden rounded-xl border bg-card text-card-foreground shadow-sm">
-      <div className="grid grid-cols-12 border-b">
+    <section
+      className={
+        embedded
+          ? "text-card-foreground"
+          :"overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-[var(--shadow-card)]"
+      }
+    >
+      <div className="grid grid-cols-12 border-b border-border">
         {tiles.map((t, i) => (
           <button
             key={t.title}
             type="button"
             title={t.action}
             onClick={t.click}
-            className={
-              "group flex flex-col items-stretch justify-start border-r p-2.5 sm:p-4 text-left transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-inset " +
-              (i < 3
+            className={cn(
+              "group flex flex-col items-stretch justify-start border-r border-border px-3.5 py-2.5 text-left transition-colors last:border-r-0 hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-inset",
+              i < 3
                 ? "col-span-4 border-b lg:col-span-2 lg:border-b-0"
-                : "col-span-6 lg:col-span-3")
-            }
+                : "col-span-6 lg:col-span-3",
+            )}
           >
-            <span className="flex items-center justify-between text-xs text-muted-foreground">
+            <span className="flex items-center justify-between text-xs text-subtle-foreground">
               {t.title}
-              <ArrowUpRight className="hidden size-4 group-hover:text-primary sm:block" />
+              <ArrowUpRight className="hidden size-3.5 text-muted-foreground/60 group-hover:text-primary sm:block" />
             </span>
             <strong
-              className={
-                "my-1 block text-xl font-semibold tracking-tight sm:text-2xl xl:text-3xl " +
-                (t.warn ? "text-destructive" : "")
-              }
+              className={cn(
+                "my-0.5 block font-mono text-xl tracking-tight tabular-nums",
+                t.warn
+                  ? "font-semibold text-destructive"
+                  : t.muted
+                    ? "font-medium text-muted-foreground"
+                    : "font-semibold text-foreground",
+              )}
             >
               {t.value}
             </strong>
-            <span className="text-xs text-muted-foreground">{t.hint}</span>
+            <span className="text-[11px] text-muted-foreground">{t.hint}</span>
           </button>
         ))}
       </div>
       <div className="grid grid-cols-12">
         <Timeline data={data} />
-        <div className="col-span-12 border-t p-4 md:col-span-5 md:border-t-0 md:border-l">
-          <h2 className="font-semibold">任务状态</h2>
-          <div className="mt-2 grid grid-cols-12 gap-x-3">
-            {(Object.keys(states) as Task["state"][]).map((k) => (
-              <button
-                key={k}
-                onClick={() => open("tasks", k)}
-                className="col-span-6 flex items-center justify-between gap-1 rounded-md px-1 py-2 text-sm hover:bg-muted"
-              >
-                <span className="flex items-center gap-2">
-                  <span
-                    className={
-                      "size-2 rounded-full " +
-                      {
-                        queued: "bg-warning",
-                        running: "bg-chart-2",
-                        succeeded: "bg-success",
-                        failed: "bg-destructive",
-                        expired: "bg-destructive",
-                        canceled: "bg-muted-foreground",
-                      }[k]
-                    }
-                  />
-                  {states[k]}
-                </span>
-                <b>{num(counts[k] ?? 0)}</b>
-              </button>
-            ))}
+        <div className="col-span-12 border-t border-border p-3.5 md:col-span-5 md:border-t-0 md:border-l">
+          <h2 className="text-[13px] font-semibold text-foreground">任务状态</h2>
+          <div className="mt-2 grid grid-cols-12 gap-x-2">
+            {(Object.keys(states) as Task["state"][]).map((k) => {
+              const count = counts[k] ?? 0
+              return (
+                <button
+                  key={k}
+                  onClick={() => open("tasks", k)}
+                  className="col-span-6 flex items-center justify-between gap-1 rounded-lg px-1.5 py-1 text-xs transition-colors hover:bg-accent"
+                >
+                  <span className="flex items-center gap-1.5 text-subtle-foreground">
+                    <span
+                      className={cn(
+                        "size-1.5 shrink-0 rounded-full",
+                        {
+                          queued: "bg-warning",
+                          running: "bg-chart-2",
+                          succeeded: "bg-success",
+                          failed: "bg-destructive",
+                          expired: "bg-destructive",
+                          canceled: "bg-muted-foreground",
+                        }[k],
+                      )}
+                    />
+                    {states[k]}
+                  </span>
+                  <b className={cn("font-mono tabular-nums", count > 0 ? "font-semibold text-foreground" : "font-normal text-muted-foreground")}>
+                    {num(count)}
+                  </b>
+                </button>
+              )
+            })}
           </div>
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t bg-muted/30 px-4 py-2 text-xs text-muted-foreground">
-        <span>样本有效期为两个采集周期</span>
-        <button
-          className="font-medium text-foreground hover:underline"
-          onClick={() => open("devices", "stale")}
-        >
-          陈旧 {num(data.stale)} 项
-        </button>
-        <button
-          className="font-medium text-foreground hover:underline"
-          onClick={() => open("devices", "missing")}
-        >
-          无样本 {num(data.missing)} 项
-        </button>
-        <span className="lg:ml-auto">时间范围仅影响已结束任务，成功率排除取消任务</span>
-      </div>
+      {(data.stale > 0 || data.missing > 0) && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border bg-muted/35 px-3.5 py-1.5 text-xs text-muted-foreground">
+          {data.stale > 0 && (
+            <button
+              className="font-medium text-foreground hover:underline"
+              onClick={() => open("devices", "stale")}
+            >
+              陈旧样本 {num(data.stale)} 项
+            </button>
+          )}
+          {data.missing > 0 && (
+            <button
+              className="font-medium text-foreground hover:underline"
+              onClick={() => open("devices", "missing")}
+            >
+              无样本 {num(data.missing)} 项
+            </button>
+          )}
+        </div>
+      )}
     </section>
   )
 }

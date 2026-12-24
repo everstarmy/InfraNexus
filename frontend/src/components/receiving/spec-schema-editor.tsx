@@ -2,7 +2,7 @@ import { useEffect, useState } from "react"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import {
   BYTES_PER_GB,
@@ -81,15 +81,25 @@ function ByteSizeSelect({
   const isPreset =
     numericBytes !== null && CAPACITY_GB_PRESETS.some((gb) => gb * BYTES_PER_GB === numericBytes)
 
+  const emptyLabel = field.required ? "请选择" : "未指定"
+  const options = [
+    { value: "__empty__", label: emptyLabel },
+    ...(numericBytes !== null && !isPreset
+      ? [{ value: String(numericBytes), label: `${formatBytesAsGBInput(numericBytes)} GB` }]
+      : []),
+    ...CAPACITY_GB_PRESETS.map((gb) => ({
+      value: String(gb * BYTES_PER_GB),
+      label: `${gb} GB`,
+    })),
+  ]
+
   return (
-    <NativeSelect
-      id={id}
-      className="w-full"
+    <Select
+      items={options}
       disabled={disabled}
-      value={numericBytes !== null ? String(numericBytes) : ""}
-      onChange={(e) => {
-        const raw = e.target.value
-        if (!raw) {
+      value={numericBytes !== null ? String(numericBytes) : "__empty__"}
+      onValueChange={(raw) => {
+        if (!raw || raw === "__empty__") {
           onChange(null)
           return
         }
@@ -97,21 +107,17 @@ function ByteSizeSelect({
         onChange(Number.isFinite(n) ? n : null)
       }}
     >
-      <NativeSelectOption value="">{field.required ? "请选择" : "未指定"}</NativeSelectOption>
-      {numericBytes !== null && !isPreset && (
-        <NativeSelectOption value={String(numericBytes)}>
-          {formatBytesAsGBInput(numericBytes)} GB
-        </NativeSelectOption>
-      )}
-      {CAPACITY_GB_PRESETS.map((gb) => {
-        const presetBytes = gb * BYTES_PER_GB
-        return (
-          <NativeSelectOption key={gb} value={String(presetBytes)}>
-            {gb} GB
-          </NativeSelectOption>
-        )
-      })}
-    </NativeSelect>
+      <SelectTrigger id={id} className="w-full">
+        <SelectValue placeholder={emptyLabel} />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((opt) => (
+          <SelectItem key={opt.value} value={opt.value}>
+            {opt.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   )
 }
 
@@ -247,22 +253,32 @@ export function SpecSchemaEditor({
                   {current === true ? "是" : current === false ? "否" : "未设置 / 否"}
                 </label>
               </div>
-            ) : field.enum && field.enum.length > 0 ? (
-              <NativeSelect
-                id={fieldId}
-                className="w-full"
-                value={typeof current === "string" ? current : ""}
-                disabled={disabled}
-                onChange={(e) => setField(field.name, e.target.value || null)}
-              >
-                <NativeSelectOption value="">{field.required ? "请选择" : "未指定"}</NativeSelectOption>
-                {field.enum.map((opt) => (
-                  <NativeSelectOption key={opt} value={opt}>
-                    {opt}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-            ) : isTextarea ? (
+            ) : field.enum && field.enum.length > 0 ? (() => {
+              const emptyLabel = field.required ? "请选择" : "未指定"
+              const items = [
+                { value: "__empty__", label: emptyLabel },
+                ...field.enum.map((opt) => ({ value: opt, label: opt })),
+              ]
+              return (
+                <Select
+                  items={items}
+                  value={typeof current === "string" && current !== "" ? current : "__empty__"}
+                  disabled={disabled}
+                  onValueChange={(next) => setField(field.name, !next || next === "__empty__" ? null : next)}
+                >
+                  <SelectTrigger id={fieldId} className="w-full">
+                    <SelectValue placeholder={emptyLabel} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {items.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )
+            })() : isTextarea ? (
               <Textarea
                 id={fieldId}
                 rows={2}

@@ -9,7 +9,7 @@ import { getSpecHighlightTokens } from "@/components/receiving/receiving-meta"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { Input } from "@/components/ui/input"
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/stores/auth-context"
 import { type BrocadeModel, panelSummary } from "@/lib/brocade-models"
@@ -456,22 +456,35 @@ export function BrocadePanel({
             locate()
           }}
         >
-          <NativeSelect
-            aria-label="定位方式"
+          <Select
+            items={[
+              { value: "port", label: fixed ? "端口" : "Slot/Port" },
+              { value: "index", label: "Index" },
+              ...(observations.some(
+                (o) => o.kind === "port" && o.attributes?.["default-index"] != null,
+              )
+                ? [{ value: "default", label: "Default Index" }]
+                : []),
+            ]}
             value={mode}
-            onChange={(e) => {
-              setMode(e.target.value)
+            onValueChange={(next) => {
+              if (!next) return
+              setMode(next)
               setValue("")
               setError("")
             }}
-            className="shrink-0"
           >
-            <NativeSelectOption value="port">{fixed ? "端口" : "Slot/Port"}</NativeSelectOption>
-            <NativeSelectOption value="index">Index</NativeSelectOption>
-            {observations.some(
-              (o) => o.kind === "port" && o.attributes?.["default-index"] != null,
-            ) && <NativeSelectOption value="default">Default Index</NativeSelectOption>}
-          </NativeSelect>
+            <SelectTrigger aria-label="定位方式" className="shrink-0">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="port">{fixed ? "端口" : "Slot/Port"}</SelectItem>
+              <SelectItem value="index">Index</SelectItem>
+              {observations.some(
+                (o) => o.kind === "port" && o.attributes?.["default-index"] != null,
+              ) && <SelectItem value="default">Default Index</SelectItem>}
+            </SelectContent>
+          </Select>
           <Input
             aria-label="端口定位值"
             className="h-8 min-w-0 sm:max-w-32"
@@ -534,15 +547,19 @@ export function BrocadePanel({
       {!!face.rows.length && (
         <>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
-            <NativeSelect
-              size="sm"
-              aria-label="面板着色"
+            <Select
+              items={{ modules: "光模块登记", links: "端口状态" }}
               value={view}
-              onChange={(e) => setView(e.target.value)}
+              onValueChange={(next) => next && setView(next)}
             >
-              <NativeSelectOption value="modules">光模块登记</NativeSelectOption>
-              <NativeSelectOption value="links">端口状态</NativeSelectOption>
-            </NativeSelect>
+              <SelectTrigger size="sm" aria-label="面板着色" className="min-w-28">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="modules">光模块登记</SelectItem>
+                <SelectItem value="links">端口状态</SelectItem>
+              </SelectContent>
+            </Select>
             {view === "links" ? (
               <>
                 <span>

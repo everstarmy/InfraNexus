@@ -84,12 +84,12 @@ export function DataTableFacetedFilter<
     <Popover>
       <PopoverTrigger
         className={cn(
-          "inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-dashed border-input bg-background px-2.5 text-xs font-normal transition-colors outline-none hover:bg-accent hover:text-accent-foreground",
+"inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border bg-control px-2.5 text-xs font-medium text-subtle-foreground transition-colors outline-none hover:border-border-strong hover:bg-accent hover:text-foreground",
           selectedSet.size > 0 &&
-            "border-solid bg-accent font-medium text-accent-foreground"
+"border-primary/25 bg-secondary text-secondary-foreground"
         )}
       >
-        <PlusCircle className="size-3.5 text-muted-foreground" />
+        <PlusCircle className="size-3.5"/>
         <span>{title}</span>
         {selectedSet.size > 0 && (
           <>
@@ -136,7 +136,7 @@ export function DataTableFacetedFilter<
           />
         </div>
 
-        <div className="max-h-60 overflow-y-auto p-1">
+        <div className="max-h-60 overflow-x-hidden overflow-y-auto p-1">
           {filteredOptions.length === 0 ? (
             <div className="py-6 text-center text-xs text-muted-foreground">
               未找到选项

@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ClipboardCheck, Eye, History, Plus } from "lucide-react"
+import { format } from "date-fns"
+import type { DateRange } from "react-day-picker"
+import { Eye, History, Plus } from "lucide-react"
+import { CopyableCode, formatCompactCode } from "@/components/common/copyable-code"
 import {
   DataTable,
   DataTableCard,
-  DataTableTitle,
   createActionsColumn,
   type ColumnDef,
 } from "@/components/data-table"
-import { PageHeader } from "@/components/common/page-header"
 import { AssetStatusBadge } from "@/components/receiving/receiving-meta"
 import { ReceivingHistorySheet } from "@/components/receiving/receiving-history-sheet"
 import { Button } from "@/components/ui/button"
@@ -21,9 +22,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
 import { getErrorMessage } from "@/lib/api-error"
@@ -51,8 +51,7 @@ export default function ReceiptsPage() {
   const state = params.get("state")
   const stateFilter = state === "draft" || state === "completed" || state === "canceled" ? state : "all"
   const [orderFilter, setOrderFilter] = useState("all")
-  const [createdFromDate, setCreatedFromDate] = useState("")
-  const [createdToDate, setCreatedToDate] = useState("")
+  const [dateRange, setDateRange] = useState<DateRange | undefined>(undefined)
 
   const [createOpen, setCreateOpen] = useState(false)
   const [historyTarget, setHistoryTarget] = useState<ReceiptDTO | null>(null)
@@ -79,6 +78,9 @@ export default function ReceiptsPage() {
     [ordersQuery.data],
   )
 
+  const createdFromDate = dateRange?.from ? format(dateRange.from, "yyyy-MM-dd") :""
+  const createdToDate = dateRange?.to ? format(dateRange.to, "yyyy-MM-dd") :""
+
   const queryParams = useMemo(
     () => ({
       search: debouncedSearch || undefined,
@@ -103,18 +105,12 @@ export default function ReceiptsPage() {
       {
         accessorKey: "number",
         header: "验收单号",
-        cell: ({ row }) => {
-          const item = row.original
-          return (
-            <button
-              type="button"
-              className="font-mono text-xs font-semibold text-primary hover:underline"
-              onClick={() => navigate(`/receipts/${item.id}`)}
-            >
-              {item.number}
-            </button>
-          )
-        },
+        cell: ({ row }) => (
+          <CopyableCode
+            value={row.original.number}
+            to={`/receipts/${row.original.id}`}
+          />
+        ),
       },
       {
         id: "arrival_order",
@@ -122,16 +118,16 @@ export default function ReceiptsPage() {
         cell: ({ row }) => {
           const ord = orderMap.get(row.original.purchase_batch_id)
           return ord ? (
-            <button
-              type="button"
-              className="text-left hover:underline"
-              onClick={() => navigate(`/arrival-orders/${row.original.purchase_batch_id}`)}
-            >
-              <div className="font-mono text-xs font-medium">{ord.number}</div>
-              <div className="text-[11px] text-muted-foreground truncate max-w-48">{ord.name}</div>
-            </button>
+            <div className="min-w-0">
+              <CopyableCode
+                value={ord.number}
+                to={`/arrival-orders/${row.original.purchase_batch_id}`}
+                accent={false}
+              />
+              <div className="max-w-48 truncate text-[11px] text-muted-foreground">{ord.name}</div>
+            </div>
           ) : (
-            <span className="font-mono text-xs text-muted-foreground">{row.original.purchase_batch_id}</span>
+            <CopyableCode value={row.original.purchase_batch_id} accent={false} />
           )
         },
       },
@@ -154,7 +150,7 @@ export default function ReceiptsPage() {
         accessorKey: "note",
         header: "备注",
         cell: ({ row }) => (
-          <span className="text-xs text-muted-foreground truncate block max-w-48">{row.original.note || "—"}</span>
+          <span className="block max-w-36 truncate text-xs text-muted-foreground">{row.original.note || "—"}</span>
         ),
       },
       {
@@ -166,7 +162,7 @@ export default function ReceiptsPage() {
         accessorKey: "updated_at",
         header: "更新时间",
         cell: ({ row }) => (
-          <span className="text-xs text-muted-foreground">{formatDateTime(row.original.updated_at)}</span>
+          <span className="font-mono text-xs whitespace-nowrap text-muted-foreground tabular-nums">{formatDateTime(row.original.updated_at)}</span>
         ),
       },
       createActionsColumn<ReceiptDTO>({
@@ -192,11 +188,11 @@ export default function ReceiptsPage() {
 
   return (
     <div className="table-workspace flex min-w-0 flex-col gap-2">
-      <PageHeader
-        title="验收工作台"
-        description="基于开放收货的采购订单逐台录入设备序列号、核对实际组件配置、上传图片凭证并执行预检提交。"
-        icon={ClipboardCheck}
-        actions={
+      <DataTableCard
+        className="table-workspace-body"
+        label="验收工作台"
+        pageTitle="验收工作台"
+        pageActions={
           canCreate && (
             <Button size="sm" onClick={() => setCreateOpen(true)}>
               <Plus className="mr-1.5 size-4" />
@@ -204,11 +200,6 @@ export default function ReceiptsPage() {
             </Button>
           )
         }
-      />
-
-      <DataTableCard
-        className="table-workspace-body"
-        title={<DataTableTitle title="分批验收单列表" count={listQuery.data?.data.total} />}
         isPlaceholderData={listQuery.isPlaceholderData}
         error={listQuery.error}
         hasData={Boolean(listQuery.data)}
@@ -241,15 +232,45 @@ export default function ReceiptsPage() {
             onChange: setPagination,
           }}
           searchPlaceholder="搜索验收单号或备注..."
+          externalDateRange={{
+            title: "创建日期",
+            value: dateRange,
+            onChange: (next) => {
+              setDateRange(next)
+              setPagination((p) => ({ ...p, pageIndex: 0 }))
+            },
+          }}
+          isFiltered={Boolean(
+            search.trim() ||
+              stateFilter !== "all" ||
+              orderFilter !== "all" ||
+              dateRange?.from ||
+              dateRange?.to,
+          )}
+          onResetFilters={() => {
+            setSearch("")
+            setOrderFilter("all")
+            setDateRange(undefined)
+            setParams((prev) => {
+              prev.delete("state")
+              return prev
+            })
+            setPagination((p) => ({ ...p, pageIndex: 0 }))
+          }}
           onRefresh={() => void listQuery.refetch()}
           isRefreshing={listQuery.isFetching}
           searchTrailing={
-            <div className="flex flex-wrap items-center gap-2">
-              <NativeSelect
-                aria-label="按验收单状态筛选"
+            <>
+              <Select
+                items={[
+                  { value: "all", label: "全部状态" },
+                  { value: "draft", label: "草稿" },
+                  { value: "completed", label: "已完成" },
+                  { value: "canceled", label: "已取消" },
+                ]}
                 value={stateFilter}
-                onChange={(e) => {
-                  const next = e.target.value
+                onValueChange={(next) => {
+                  if (!next) return
                   setParams((prev) => {
                     if (next === "all") prev.delete("state")
                     else prev.set("state", next)
@@ -258,51 +279,47 @@ export default function ReceiptsPage() {
                   setPagination((p) => ({ ...p, pageIndex: 0 }))
                 }}
               >
-                <NativeSelectOption value="all">全部状态</NativeSelectOption>
-                <NativeSelectOption value="draft">草稿 (draft)</NativeSelectOption>
-                <NativeSelectOption value="completed">已完成 (completed)</NativeSelectOption>
-                <NativeSelectOption value="canceled">已取消 (canceled)</NativeSelectOption>
-              </NativeSelect>
+                <SelectTrigger aria-label="按验收单状态筛选" className="min-w-24">
+                  <SelectValue placeholder="全部状态" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">全部状态</SelectItem>
+                  <SelectItem value="draft">草稿</SelectItem>
+                  <SelectItem value="completed">已完成</SelectItem>
+                  <SelectItem value="canceled">已取消</SelectItem>
+                </SelectContent>
+              </Select>
 
               {canReadOrders && (
-                <NativeSelect
-                  aria-label="按关联采购订单筛选"
+                <Select
+                  items={[
+                    { value: "all", label: "全部采购订单" },
+                    ...(ordersQuery.data?.data.items ?? []).map((o) => ({
+                      value: o.id,
+                      label: `${formatCompactCode(o.number)} · ${o.name}`,
+                    })),
+                  ]}
                   value={orderFilter}
-                  onChange={(e) => {
-                    setOrderFilter(e.target.value)
+                  onValueChange={(next) => {
+                    if (!next) return
+                    setOrderFilter(next)
                     setPagination((p) => ({ ...p, pageIndex: 0 }))
                   }}
                 >
-                  <NativeSelectOption value="all">全部采购订单</NativeSelectOption>
-                  {(ordersQuery.data?.data.items ?? []).map((o) => (
-                    <NativeSelectOption key={o.id} value={o.id}>
-                      {o.number} · {o.name}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
+                  <SelectTrigger aria-label="按关联采购订单筛选" className="max-w-52">
+                    <SelectValue placeholder="全部采购订单" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">全部采购订单</SelectItem>
+                    {(ordersQuery.data?.data.items ?? []).map((o) => (
+                      <SelectItem key={o.id} value={o.id}>
+                        {formatCompactCode(o.number)} · {o.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               )}
-
-              <Input
-                type="date"
-                aria-label="创建开始日期"
-                className="w-36"
-                value={createdFromDate}
-                onChange={(e) => {
-                  setCreatedFromDate(e.target.value)
-                  setPagination((p) => ({ ...p, pageIndex: 0 }))
-                }}
-              />
-              <Input
-                type="date"
-                aria-label="创建结束日期"
-                className="w-36"
-                value={createdToDate}
-                onChange={(e) => {
-                  setCreatedToDate(e.target.value)
-                  setPagination((p) => ({ ...p, pageIndex: 0 }))
-                }}
-              />
-            </div>
+            </>
           }
         />
       </DataTableCard>
@@ -367,12 +384,14 @@ function ReceiptCreateDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>发起分批验收</DialogTitle>
-          <DialogDescription className="text-xs">
-            仅可从状态为「收货中 (open)」的采购订单发起分批验收。
-          </DialogDescription>
+          {openOrders.length === 0 && (
+            <DialogDescription className="text-xs">
+              当前没有处于收货中的采购订单
+            </DialogDescription>
+          )}
         </DialogHeader>
         <form
-          className="space-y-4"
+          className="space-y-3"
           onSubmit={(e) => {
             e.preventDefault()
             if (!orderId) {
@@ -383,15 +402,30 @@ function ReceiptCreateDialog({
           }}
         >
           <div className="space-y-1.5">
-            <Label className="text-xs">开放收货中的采购订单 *</Label>
-            <NativeSelect className="w-full" value={orderId} onChange={(e) => setOrderId(e.target.value)}>
-              <NativeSelectOption value="">请选择采购订单</NativeSelectOption>
-              {openOrders.map((o) => (
-                <NativeSelectOption key={o.id} value={o.id}>
-                  {o.number} · {o.name} (待收 {o.remaining_quantity} 台)
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+            <Label className="text-xs">收货中的采购订单 *</Label>
+            <Select
+              items={[
+                { value: "__empty__", label: "请选择采购订单" },
+                ...openOrders.map((o) => ({
+                  value: o.id,
+                  label: `${formatCompactCode(o.number)} · ${o.name}（待收 ${o.remaining_quantity} 台）`,
+                })),
+              ]}
+              value={orderId === "" ? "__empty__" : orderId}
+              onValueChange={(next) => setOrderId(!next || next === "__empty__" ? "" : next)}
+            >
+              <SelectTrigger aria-label="收货中的采购订单" className="w-full">
+                <SelectValue placeholder="请选择采购订单" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__empty__">请选择采购订单</SelectItem>
+                {openOrders.map((o) => (
+                  <SelectItem key={o.id} value={o.id}>
+                    {formatCompactCode(o.number)} · {o.name}（待收 {o.remaining_quantity} 台）
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">本批验收备注</Label>

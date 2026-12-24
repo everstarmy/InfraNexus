@@ -54,9 +54,9 @@ export function DataTableSelectionControls<TData>({
           >
             <Popover.Popup
               hidden={!open}
-              className="flex max-h-[min(70svh,var(--available-height))] w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 overflow-y-auto rounded-xl border bg-popover p-3 text-sm text-popover-foreground shadow-lg outline-none"
+              className="flex max-h-[min(70svh,var(--available-height))] w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 overflow-x-hidden overflow-y-auto rounded-2xl border border-border bg-popover p-3.5 text-sm text-popover-foreground shadow-[var(--shadow-popover)] outline-none"
             >
-              <Popover.Title className="font-medium">{label}</Popover.Title>
+              <Popover.Title className="font-semibold">{label}</Popover.Title>
               <p role="status">
                 {summary} · 当前页 {currentCount} {unit}
               </p>
@@ -104,6 +104,62 @@ export function DataTableSelectionControls<TData>({
       >
         <X />
       </Button>
+    </div>
+  )
+}
+
+/**
+ * INDS · D2 Floating Selection Dock.
+ * Floats centered above the pagination bar with zero layout shift when rows are checked.
+ */
+export function DataTableSelectionDock({
+  selectionArea,
+}: {
+  selectionArea: DataTableSelectionArea
+}) {
+  const count = selectionArea.count
+  if (count <= 0) return null
+  const unit = selectionArea.unit ?? "条"
+  const label = selectionArea.actionLabel ?? "批量操作"
+  return (
+    <div
+      role="region"
+      aria-label={label}
+      data-slot="data-table-selection-dock"
+      className="pointer-events-none absolute inset-x-0 bottom-16 z-30 flex justify-center px-3"
+    >
+      <div className="pointer-events-auto flex max-w-full items-center gap-2.5 rounded-2xl bg-[var(--dock-bg)] px-3.5 py-2 text-[13px] text-[var(--dock-ink)] shadow-[var(--shadow-dock)] motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 duration-150">
+        <div className="flex shrink-0 items-center gap-2 font-medium tabular-nums">
+          <span>
+            已选 {selectionArea.estimated ? "约": ""}
+            {count} {unit}
+          </span>
+          {selectionArea.selectAll && (
+            <button
+              type="button"
+              disabled={selectionArea.disabled}
+              onClick={selectionArea.selectAll.onSelect}
+              className="text-xs font-normal text-[var(--dock-muted)] underline underline-offset-2 hover:text-[var(--dock-ink)] disabled:opacity-50"
+            >
+              全选全部 {selectionArea.selectAll.count} {unit}
+            </button>
+          )}
+        </div>
+        <span aria-hidden className="h-4 w-px shrink-0 bg-[var(--dock-divider)]"/>
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5 [&_button]:h-7 [&_button]:rounded-lg [&_button]:border-transparent [&_button]:bg-[var(--dock-btn)] [&_button]:px-2.5 [&_button]:text-xs [&_button]:font-medium [&_button]:text-[var(--dock-ink)] [&_button]:shadow-none [&_button:hover:not(:disabled)]:bg-[var(--dock-btn-hover)]">
+          {selectionArea.actions}
+        </div>
+        <button
+          type="button"
+          aria-label="取消选择"
+          title="取消选择"
+          disabled={selectionArea.disabled}
+          onClick={selectionArea.onClear}
+          className="ml-0.5 flex size-6 shrink-0 items-center justify-center rounded-md text-[var(--dock-muted)] transition-colors hover:bg-[var(--dock-btn-hover)] hover:text-[var(--dock-ink)] disabled:opacity-50"
+        >
+          <X className="size-3.5"/>
+        </button>
+      </div>
     </div>
   )
 }

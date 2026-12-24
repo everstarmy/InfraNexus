@@ -6,18 +6,17 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 export default function ForbiddenPage({ description }: { description?: string }) {
   const navigate = useNavigate()
   return (
-    <Empty className="min-h-[60vh] border border-dashed bg-card/40">
+    <Empty className="min-h-[60vh] rounded-2xl border border-border bg-card shadow-[var(--shadow-card)]">
       <EmptyHeader>
         <EmptyMedia>
-          <div className="relative flex size-16 items-center justify-center">
-            <span className="absolute inset-0 rounded-2xl bg-destructive/10 motion-safe:animate-soft-ping" />
-            <div className="relative flex size-14 items-center justify-center rounded-2xl border bg-background text-destructive shadow-sm">
-              <ShieldOff className="size-7" />
-            </div>
+          <div className="flex size-14 items-center justify-center rounded-2xl border border-destructive/20 bg-destructive/10 text-destructive">
+            <ShieldOff className="size-6"/>
           </div>
         </EmptyMedia>
-        <EmptyTitle className="text-base">没有访问权限</EmptyTitle>
-        <EmptyDescription>{description ?? "当前账号的角色未授予该页面的访问权限，如需开通请联系系统管理员。"}</EmptyDescription>
+        <EmptyTitle className="text-base font-semibold text-foreground">没有访问权限</EmptyTitle>
+        <EmptyDescription>
+          {description ?? "当前账号的角色未授予该页面的访问权限，如需开通请联系系统管理员。"}
+        </EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
         <Button variant="outline" onClick={() => navigate("/", { replace: true })}>

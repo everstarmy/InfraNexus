@@ -61,6 +61,22 @@ async function waitFor(ready: () => boolean) {
   expect(ready()).toBe(true)
 }
 
+async function selectOption(trigger: HTMLElement | null | undefined, labelSnippet: string) {
+  expect(trigger).toBeTruthy()
+  await click(trigger)
+  const findOpt = () => {
+    const openPopup =
+      document.querySelector<HTMLElement>('[data-slot="select-content"][data-open]') ??
+      document.querySelector<HTMLElement>('[data-slot="select-content"]:not([hidden])') ??
+      document
+    return [...openPopup.querySelectorAll<HTMLElement>('[role="option"]')].find((el) =>
+      el.textContent?.includes(labelSnippet),
+    )
+  }
+  await waitFor(() => Boolean(findOpt()))
+  await click(findOpt())
+}
+
 let container: HTMLDivElement | null = null
 let root: ReturnType<typeof createRoot> | null = null
 
@@ -135,8 +151,8 @@ it("设计两级会签审批流、启用自动流转并添加预设任务蓝图�
   act(() => {
     setValue(container!.querySelector<HTMLInputElement>("#wf-code")!, "two-step-cosign")
     setValue(container!.querySelector<HTMLInputElement>("#wf-name")!, "两级会签自动化流")
-    setValue(container!.querySelector<HTMLSelectElement>("#wf-mode")!, "all")
   })
+  await selectOption(container!.querySelector<HTMLElement>("#wf-mode"), "多角色会签")
 
   // auto_execute defaults to true; ensure enabled and configure acceptor_roles before auto_accept hides it
   const switches = [...container!.querySelectorAll<HTMLElement>('[role="switch"]')]
@@ -154,11 +170,11 @@ it("设计两级会签审批流、启用自动流转并添加预设任务蓝图�
       container!.querySelector<HTMLInputElement>('input[aria-label="审批步骤 1 名称"]')!,
       "资源初审",
     )
-    setValue(
-      container!.querySelector<HTMLSelectElement>('select[aria-label="审批步骤 1 模式"]')!,
-      "single",
-    )
   })
+  await selectOption(
+    container!.querySelector<HTMLElement>('[aria-label="审批步骤 1 模式"]'),
+    "单签",
+  )
   await click(buttonByText("添加审批节点", container!))
   await waitFor(() =>
     Boolean(container!.querySelector('input[aria-label="审批步骤 2 名称"]')),
@@ -168,11 +184,11 @@ it("设计两级会签审批流、启用自动流转并添加预设任务蓝图�
       container!.querySelector<HTMLInputElement>('input[aria-label="审批步骤 2 名称"]')!,
       "运维网络会签",
     )
-    setValue(
-      container!.querySelector<HTMLSelectElement>('select[aria-label="审批步骤 2 模式"]')!,
-      "all",
-    )
   })
+  await selectOption(
+    container!.querySelector<HTMLElement>('[aria-label="审批步骤 2 模式"]'),
+    "会签",
+  )
   await click(
     container!.querySelector<HTMLElement>('[aria-label="步骤 2 角色 运维主管"]'),
   )

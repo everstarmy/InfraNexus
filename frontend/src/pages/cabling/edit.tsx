@@ -10,7 +10,13 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { useConfirm } from "@/components/common/confirm-dialog"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
 import { getErrorMessage } from "@/lib/api-error"
@@ -60,21 +66,26 @@ function Field({
 }
 function Options({ values }: { values: readonly string[] }) {
   return values.map((value) => (
-    <NativeSelectOption value={value} key={value}>
+    <SelectItem value={value} key={value}>
       {value}
-    </NativeSelectOption>
+    </SelectItem>
   ))
 }
 function PolarityInput({ value = "unknown" }: { value?: Polarity }) {
   return (
     <Field label="通道极性" full>
-      <NativeSelect name="polarity" className="w-full" defaultValue={value}>
-        {Object.entries(polarities).map(([key, name]) => (
-          <NativeSelectOption key={key} value={key}>
-            {name}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
+      <Select name="polarity" defaultValue={value} items={polarities}>
+        <SelectTrigger className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {Object.entries(polarities).map(([key, name]) => (
+            <SelectItem key={key} value={key}>
+              {name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </Field>
   )
 }
@@ -95,24 +106,31 @@ function LocationInput() {
         />
       </Field>
       <Field label="安装位置" full>
-        <NativeSelect
-          className="w-full"
+        <Select
           name="location"
           required
-          defaultValue=""
+          defaultValue={null}
           key={term}
           disabled={query.isFetching || term !== search}
+          items={(query.data?.items ?? []).map((l) => ({
+            value: (l.room_id || l.id) + "/" + (l.room_id ? l.id : ""),
+            label: `${l.room_id ? "机柜" : "机房"} · ${l.label}`,
+          }))}
         >
-          <NativeSelectOption value="">请选择机房或机柜</NativeSelectOption>
-          {query.data?.items.map((l) => (
-            <NativeSelectOption
-              key={l.id}
-              value={(l.room_id || l.id) + "/" + (l.room_id ? l.id : "")}
-            >
-              {l.room_id ? "机柜" : "机房"} · {l.label}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
+          <SelectTrigger className="w-full">
+            <SelectValue placeholder="请选择机房或机柜" />
+          </SelectTrigger>
+          <SelectContent>
+            {query.data?.items.map((l) => (
+              <SelectItem
+                key={l.id}
+                value={(l.room_id || l.id) + "/" + (l.room_id ? l.id : "")}
+              >
+                {l.room_id ? "机柜" : "机房"} · {l.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </Field>
       <QueryNote total={query.data?.total} error={query.error} />
     </>
@@ -145,11 +163,26 @@ function SocketInput({ end }: { end: End }) {
   return (
     <>
       <Field label="端面类型">
-        <NativeSelect className="w-full" value={side} onChange={(e) => setSide(e.target.value)}>
-          <NativeSelectOption value="front">配线架前侧</NativeSelectOption>
-          <NativeSelectOption value="rear">配线架后侧</NativeSelectOption>
-          {end.kind === "patch" && <NativeSelectOption value="device">设备端口</NativeSelectOption>}
-        </NativeSelect>
+        <Select
+          value={side}
+          items={{
+            front: "配线架前侧",
+            rear: "配线架后侧",
+            ...(end.kind === "patch" ? { device: "设备端口" } : {}),
+          }}
+          onValueChange={(next) => {
+            if (next) setSide(next)
+          }}
+        >
+          <SelectTrigger className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="front">配线架前侧</SelectItem>
+            <SelectItem value="rear">配线架后侧</SelectItem>
+            {end.kind === "patch" && <SelectItem value="device">设备端口</SelectItem>}
+          </SelectContent>
+        </Select>
       </Field>
       <Field label="搜索端面">
         <Input
@@ -159,21 +192,25 @@ function SocketInput({ end }: { end: End }) {
         />
       </Field>
       <Field label={"空闲插口 · " + end.connector} full>
-        <NativeSelect
-          className="w-full"
+        <Select
           name="termination"
           required
-          defaultValue=""
+          defaultValue={null}
           key={side + term}
           disabled={query.isFetching || term !== search}
+          items={(query.data?.items ?? []).map((f) => ({ value: f.id, label: f.label }))}
         >
-          <NativeSelectOption value="">选择匹配的端面</NativeSelectOption>
-          {query.data?.items.map((f) => (
-            <NativeSelectOption key={f.id} value={f.id}>
-              {f.label}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
+          <SelectTrigger className="w-full">
+            <SelectValue placeholder="选择匹配的端面" />
+          </SelectTrigger>
+          <SelectContent>
+            {query.data?.items.map((f) => (
+              <SelectItem key={f.id} value={f.id}>
+                {f.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </Field>
       <QueryNote total={query.data?.total} error={query.error} />
     </>
@@ -190,20 +227,43 @@ function FrameInput() {
         <Input name="name" required maxLength={64} />
       </Field>
       <Field label="架体类型">
-        <NativeSelect
+        <Select
           name="kind"
-          className="w-full"
           value={kind}
-          onChange={(e) => setKind(e.target.value)}
+          items={{
+            odf: "ODF 光纤配线架",
+            panel: "配线架",
+          }}
+          onValueChange={(next) => {
+            if (next) setKind(next)
+          }}
         >
-          <NativeSelectOption value="odf">ODF 光纤配线架</NativeSelectOption>
-          <NativeSelectOption value="panel">配线架</NativeSelectOption>
-        </NativeSelect>
+          <SelectTrigger className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="odf">ODF 光纤配线架</SelectItem>
+            <SelectItem value="panel">配线架</SelectItem>
+          </SelectContent>
+        </Select>
       </Field>
       <Field label="端口接口">
-        <NativeSelect name="connector" className="w-full" key={kind}>
-          <Options values={kind === "odf" ? optical : [...optical, "RJ45"]} />
-        </NativeSelect>
+        <Select
+          name="connector"
+          key={kind}
+          defaultValue={optical[0]}
+          items={(kind === "odf" ? optical : [...optical, "RJ45"]).map((v) => ({
+            value: v,
+            label: v,
+          }))}
+        >
+          <SelectTrigger className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <Options values={kind === "odf" ? optical : [...optical, "RJ45"]} />
+          </SelectContent>
+        </Select>
       </Field>
       <Field label="盘数">
         <Input name="trays" type="number" min={1} max={48} defaultValue={1} required />
@@ -224,20 +284,40 @@ function CableInput() {
         <Input name="code" required maxLength={64} />
       </Field>
       <Field label="线缆类型">
-        <NativeSelect name="kind" className="w-full" key={String(copper)}>
-          <NativeSelectOption value="patch">跳线</NativeSelectOption>
-          {!copper && <NativeSelectOption value="trunk">主干</NativeSelectOption>}
-        </NativeSelect>
+        <Select
+          name="kind"
+          key={String(copper)}
+          defaultValue="patch"
+          items={{
+            patch: "跳线",
+            ...(!copper ? { trunk: "主干" } : {}),
+          }}
+        >
+          <SelectTrigger className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="patch">跳线</SelectItem>
+            {!copper && <SelectItem value="trunk">主干</SelectItem>}
+          </SelectContent>
+        </Select>
       </Field>
       <Field label="介质">
-        <NativeSelect
+        <Select
           name="media"
-          className="w-full"
           value={media}
-          onChange={(e) => setMedia(e.target.value)}
+          items={["OS2", "OM3", "OM4", "OM5", "CAT6", "CAT6A"].map((v) => ({ value: v, label: v }))}
+          onValueChange={(next) => {
+            if (next) setMedia(next)
+          }}
         >
-          <Options values={["OS2", "OM3", "OM4", "OM5", "CAT6", "CAT6A"]} />
-        </NativeSelect>
+          <SelectTrigger className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <Options values={["OS2", "OM3", "OM4", "OM5", "CAT6", "CAT6A"]} />
+          </SelectContent>
+        </Select>
       </Field>
       <Field label="长度（米）">
         <Input type="number" name="length" min={0.01} max={1000000} step={0.01} required />
@@ -256,14 +336,19 @@ function CableInput() {
       </Field>
       {["A", "B"].map((side) => (
         <Field key={side} label={side + " 端接口"}>
-          <NativeSelect
-            className="w-full"
+          <Select
             name={side}
             key={String(copper)}
             defaultValue={copper ? "RJ45" : "LC-DUPLEX"}
+            items={(copper ? ["RJ45"] : optical).map((v) => ({ value: v, label: v }))}
           >
-            <Options values={copper ? ["RJ45"] : optical} />
-          </NativeSelect>
+            <SelectTrigger className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <Options values={copper ? ["RJ45"] : optical} />
+            </SelectContent>
+          </Select>
         </Field>
       ))}
       {!copper && (

@@ -612,16 +612,16 @@ export function MountDraftEditor({
         e.preventDefault()
         triggerSubmit("save")
       }}
-      className="grid grid-cols-12 items-start gap-4 md:gap-6"
+      className="grid grid-cols-12 items-start gap-2.5"
     >
       {/* 左侧主画布：添加作业类型 + 逐波次需求编排卡片 */}
-      <div className="col-span-12 flex flex-col gap-4 xl:col-span-8">
+      <div className="col-span-12 flex flex-col gap-2.5 xl:col-span-8">
         <Card size="sm">
           <CardHeader>
             <CardTitle>按任务类型编排作业</CardTitle>
-            <CardDescription>
-              {stocktakeLinked ? "检查项来自已复核的盘点差异。可调整任务波次并分配执行人。" : "同波次任务并行施工，跨波次按序推进；可先添加设备再批量排 U 位与管理 IP。"}
-            </CardDescription>
+            {stocktakeLinked && (
+              <CardDescription>检查项来自已复核的盘点差异</CardDescription>
+            )}
           </CardHeader>
           <CardContent>
             <div className="flex flex-wrap items-center gap-2">
@@ -1326,11 +1326,10 @@ export function MountDraftEditor({
       </div>
 
       {/* 右侧固定栏：工单基础配置表单（TanStack Form + Zod）与提交操作 */}
-      <div className="col-span-12 flex flex-col gap-4 xl:sticky xl:top-0 xl:col-span-4 xl:self-start">
+      <div className="col-span-12 flex flex-col gap-2.5 xl:sticky xl:top-0 xl:col-span-4 xl:self-start">
         <Card>
           <CardHeader className="border-b">
             <CardTitle>工单基础信息</CardTitle>
-            <CardDescription>配置审批策略、作业窗口及默认执行人。</CardDescription>
           </CardHeader>
           <CardContent>
             <FieldGroup>

@@ -2,13 +2,16 @@ import { useRef } from "react"
 import { Outlet, useNavigate } from "react-router-dom"
 import { useQueryClient } from "@tanstack/react-query"
 import { MotionConfig } from "motion/react"
-import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
+import { SidebarProvider } from "@/components/ui/sidebar"
 import { notify } from "@/lib/notify"
 import { useAuth } from "@/stores/auth-context"
-import { AppSidebar } from "./app-sidebar"
 import { useMainScroll } from "@/routing/use-main-scroll"
-import { Header } from "./header"
 import { UnsavedChangesProvider } from "@/hooks/use-unsaved-changes"
+import { AppSidebar } from "./app-sidebar"
+import { Header } from "./header"
+import { PrimaryRail } from "./primary-rail"
+import { SecondaryPanel } from "./secondary-panel"
+import { SecondarySidebarProvider } from "./secondary-sidebar-context"
 
 export function AdminLayout() {
   const navigate = useNavigate()
@@ -32,15 +35,35 @@ export function AdminLayout() {
     <UnsavedChangesProvider>
       <MotionConfig reducedMotion="user">
         <SidebarProvider className="h-svh w-full overflow-hidden">
-          <AppSidebar onLogout={handleLogout} />
-          <SidebarInset className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background ring-1 ring-border/75 dark:bg-background dark:ring-border">
-            <Header onLogout={handleLogout} />
-            <main ref={mainRef} className="w-full flex-1 overflow-x-hidden overflow-y-auto">
-              <div className="admin-page-content flex w-full flex-col gap-2 p-2.5 sm:p-3">
-                <Outlet />
+          <SecondarySidebarProvider>
+            <div className="flex h-svh w-full overflow-hidden bg-background">
+              {/* Layer 1: Deep Navy Primary Domain Rail */}
+              <PrimaryRail />
+
+              {/* Mobile Navigation Drawer */}
+              <AppSidebar onLogout={handleLogout} />
+
+              {/* Right Column: Fixed Topbar + Misty Canvas with Inset Panels */}
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+                <Header onLogout={handleLogout} />
+
+                <div className="flex min-h-0 flex-1 gap-2.5 overflow-hidden bg-background py-2.5 pl-2.5">
+                  {/* Layer 2: Inset Secondary Context Panel */}
+                  <SecondaryPanel />
+
+                  {/* Main Scrollable Workspace (scrollbar sits flush at viewport edge) */}
+                  <main
+                    ref={mainRef}
+                    className="inds-scroll flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto pr-2.5"
+                  >
+                    <div className="admin-page-content flex w-full min-w-0 flex-col gap-2.5">
+                      <Outlet />
+                    </div>
+                  </main>
+                </div>
               </div>
-            </main>
-          </SidebarInset>
+            </div>
+          </SecondarySidebarProvider>
         </SidebarProvider>
       </MotionConfig>
     </UnsavedChangesProvider>

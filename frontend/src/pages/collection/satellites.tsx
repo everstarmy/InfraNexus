@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { DataTable, type ColumnDef } from "@/components/data-table"
+import { DataTable, DataTableCard, type ColumnDef } from "@/components/data-table"
+import { StatusDot } from "@/components/common/badges"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -105,13 +106,16 @@ export default function Satellites() {
       accessorKey: "state",
       header: "状态",
       cell: ({ row: { original: r } }) =>
-        r.state === "pending"
-          ? "待审批"
-          : r.state === "expired"
-            ? "申请已过期"
-            : r.online
-              ? "在线"
-              : "离线",
+        r.state === "pending" ? (
+          <span className="inline-flex items-center gap-1.5 text-xs text-warning">
+            <span className="size-1.5 rounded-full bg-warning"/>
+            待审批
+          </span>
+        ) : r.state === "expired" ? (
+          <span className="text-xs text-muted-foreground">申请已过期</span>
+        ) : (
+          <StatusDot active={r.online} activeText="在线" inactiveText="离线"/>
+        ),
     },
     {
       accessorKey: "group_name",
@@ -222,20 +226,26 @@ export default function Satellites() {
     },
   ]
   return (
-    <div className="grid grid-cols-12 gap-4">
-      <section className="col-span-12 min-w-0 space-y-3">
-        <h1 className="text-xl font-semibold">卫星节点</h1>
-        <p className="text-sm text-muted-foreground">
-          节点主动连接中心后在这里审批。超过 30 秒未收到心跳显示离线，设备状态保持不变。
-        </p>
-        {list.error && <p role="alert">{getErrorMessage(list.error)}</p>}
+    <div className="table-workspace flex min-w-0 flex-col gap-3">
+      <DataTableCard
+        className="table-workspace-body"
+        label="卫星节点"
+        pageTitle="卫星节点"
+        pageHelp="节点主动连接中心后在此审批，超过 30 秒无心跳显示离线。"
+        error={list.error}
+        hasData={Boolean(list.data)}
+        onRetry={() => void list.refetch()}
+        retrying={list.isFetching}
+      >
         <DataTable
+          viewport={{ mode: "fill", mobileContent: true }}
           columns={columns}
           data={list.data ?? []}
           loading={list.isLoading}
           onRefresh={() => void list.refetch()}
+          emptyTitle="暂无卫星节点"
         />
-      </section>
+      </DataTableCard>
       <Dialog
         open={!!selected}
         onOpenChange={(v) => {

@@ -34,8 +34,12 @@ export function DataTableViewOptions<TData extends RowData>({ hideColumns = fals
   }
   return (
     <Popover>
-      <PopoverTrigger aria-label="表格设置" title="表格设置" render={<Button variant="outline" size="icon" />}>
-        <SlidersHorizontal className="size-3.5" />
+      <PopoverTrigger
+        aria-label="表格设置"
+        title="表格设置"
+        render={<Button variant="outline" size="icon-sm" className="rounded-lg"/>}
+      >
+        <SlidersHorizontal className="size-3.5 text-subtle-foreground"/>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 max-w-[min(calc(100vw-2rem),var(--available-width))] gap-0 overflow-hidden p-0">
         {hideColumns && <PopoverTitle className="sr-only">表格设置</PopoverTitle>}
@@ -48,7 +52,7 @@ export function DataTableViewOptions<TData extends RowData>({ hideColumns = fals
           </div>
           <Input aria-label="搜索列" placeholder="搜索列名称…" value={search} onChange={event => setSearch(event.target.value)} />
         </div>
-        <div className="data-table-scrollbar max-h-[min(50svh,24rem)] overflow-y-auto p-2">
+        <div className="data-table-scrollbar max-h-[min(50svh,24rem)] overflow-x-hidden overflow-y-auto p-2">
           {columns.filter(column => (columnLabels[column.id] ?? column.id).toLowerCase().includes(search.trim().toLowerCase())).map(column => {
             const label = columnLabels[column.id] ?? column.id
             return (
@@ -88,9 +92,9 @@ export function DataTableViewOptions<TData extends RowData>({ hideColumns = fals
           })}
           {!columns.some(column => (columnLabels[column.id] ?? column.id).toLowerCase().includes(search.trim().toLowerCase())) && <p className="p-4 text-center text-xs text-muted-foreground">没有匹配的列</p>}
         </div>
-        <div className="flex items-center justify-between border-t p-2">
-          <span className="text-xs text-muted-foreground">{enhanced ? "适配仅测量已加载前 100 行" : "调整立即生效"}</span>
-          <Button variant="ghost" size="sm" onClick={() => { onResetLayout?.(); setSearch("") }}>恢复默认</Button>
+        <div className="flex items-center justify-between border-t px-2 py-1.5">
+          <span className="text-[11px] text-muted-foreground">{enhanced ? "列宽适配采样前 100 行": ""}</span>
+          <Button variant="ghost" size="xs" onClick={() => { onResetLayout?.(); setSearch("") }}>恢复默认</Button>
         </div>
         </>}
       </PopoverContent>

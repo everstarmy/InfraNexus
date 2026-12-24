@@ -7,7 +7,6 @@ import {
   Cpu,
   FolderTree,
   Link2,
-  MapPin,
   MoreHorizontal,
   PanelLeftClose,
   PanelLeftOpen,
@@ -185,9 +184,8 @@ export default function LocationsPage() {
   return (
     <div className="table-workspace flex min-w-0 flex-col gap-2">
       <PageHeader
+        variant="card"
         title="位置管理"
-        description="数据中心 → 楼栋 → 机房 → 机柜 4 层拓扑管理与机柜立面图"
-        icon={MapPin}
       />
 
       <div className="table-workspace-body grid grid-cols-12 gap-2 flex-1 min-h-0">
@@ -285,7 +283,7 @@ export default function LocationsPage() {
 
               <nav
                 aria-label="位置层级面包屑"
-                className="flex items-center gap-1 min-w-0 overflow-x-auto no-scrollbar py-0.5"
+                className="flex items-center gap-1 min-w-0 overflow-x-auto overflow-y-hidden no-scrollbar py-0.5"
               >
                 {breadcrumbs.map((crumb, idx) => {
                   const isLast = idx === breadcrumbs.length - 1
@@ -329,7 +327,7 @@ export default function LocationsPage() {
                     className={cn(
                       "text-[10px] shrink-0 font-normal",
                       selectedNode.status === 1
-                        ? "border-emerald-500/40 text-emerald-600 bg-emerald-500/10"
+                        ? "border-success/40 text-success bg-success-soft"
                         : "text-muted-foreground",
                     )}
                   >
@@ -393,7 +391,7 @@ export default function LocationsPage() {
                         </>
                       ) : (
                         <>
-                          <ToggleRight className="size-3 text-emerald-600" />
+                          <ToggleRight className="size-3 text-success"/>
                           <span>启用</span>
                         </>
                       )}
@@ -477,7 +475,7 @@ export default function LocationsPage() {
                               </>
                             ) : (
                               <>
-                                <ToggleRight className="size-3.5 mr-2 text-emerald-600" />
+                                <ToggleRight className="size-3.5 mr-2 text-success"/>
                                 <span>启用该位置</span>
                               </>
                             )}

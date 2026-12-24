@@ -205,9 +205,8 @@ export function InlineUserNickname({
   return (
     <div
       className="group/nickname flex min-w-0 items-center gap-1.5"
-      onClick={(event) => event.stopPropagation()}
     >
-      <span className="truncate text-sm font-medium text-foreground">
+      <span className="truncate text-sm font-semibold text-foreground group-hover/row:text-primary">
         {user.nickname || user.username}
       </span>
       {editable && user.auth_type === "local" && !user.built_in && (

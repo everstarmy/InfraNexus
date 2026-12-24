@@ -79,24 +79,27 @@ export default function SetupPage() {
 
   return (
     <div className="grid min-h-svh grid-cols-12 bg-background">
-      <aside className="col-span-5 hidden flex-col justify-between border-r bg-muted/40 p-10 lg:flex">
-        <div className="flex items-center gap-3 text-lg font-semibold">
-          <Layers className="size-6 text-primary" />
+      <aside className="relative col-span-5 hidden flex-col justify-between overflow-hidden bg-[#101633] p-10 text-[#F1F5FC] lg:flex">
+        <div aria-hidden className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,rgb(255_255_255/0.035)_1px,transparent_1px),linear-gradient(to_bottom,rgb(255_255_255/0.035)_1px,transparent_1px)] bg-[size:48px_48px] [mask-image:radial-gradient(ellipse_at_center,black_38%,transparent_76%)]"/>
+        <div className="relative flex items-center gap-3 text-lg font-semibold">
+          <div className="inds-btn-primary flex size-9 items-center justify-center rounded-xl text-white">
+            <Layers className="size-5"/>
+          </div>
           InfraNexus
         </div>
-        <div className="flex max-w-md flex-col gap-5">
-          <ShieldCheck className="size-12 text-primary" />
+        <div className="relative flex max-w-md flex-col gap-5">
+          <ShieldCheck className="size-12 text-[#8A91FF]"/>
           <h2 className="text-4xl leading-tight font-semibold tracking-tight">
             从第一个管理员开始
           </h2>
-          <p className="text-sm leading-relaxed text-muted-foreground">
+          <p className="text-sm leading-relaxed text-[#A5B5D4]">
             设置管理员密码，开启统一的身份与权限管理工作台。
           </p>
         </div>
-        <p className="text-xs text-muted-foreground">InfraNexus · 企业身份管理控制台</p>
+        <p className="relative text-xs text-[#7281A6]">InfraNexus · 企业基础设施管理控制台</p>
       </aside>
       <main className="col-span-12 flex items-center justify-center p-6 sm:p-10 lg:col-span-7">
-        <div className="flex w-full max-w-sm flex-col gap-7">
+        <div className="flex w-full max-w-[400px] flex-col gap-6 rounded-2xl border border-border bg-card p-7 shadow-[var(--shadow-card)] sm:p-8">
           <div className="flex flex-col gap-2">
             <div className="mb-4 flex items-center gap-2 font-semibold lg:hidden">
               <Layers className="size-5 text-primary" />

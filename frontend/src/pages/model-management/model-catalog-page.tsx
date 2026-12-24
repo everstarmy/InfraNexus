@@ -2,17 +2,16 @@ import { brocadeModel, brocadeModels, panelSummary, type BrocadeOverride } from 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Cpu, Eye, History, Pencil, Plus, Server, Trash2 } from "lucide-react"
+import { Eye, History, Pencil, Plus, Power, PowerOff, Trash2 } from "lucide-react"
+import { StatusDot } from "@/components/common/badges"
 import {
   DataTable,
   DataTableCard,
-  DataTableTitle,
   createActionsColumn,
   type ColumnDef,
 } from "@/components/data-table"
 import { useConfirm } from "@/components/common/confirm-dialog"
 import { ManufacturerPicker } from "@/components/common/company-picker"
-import { PageHeader } from "@/components/common/page-header"
 import {
   AssetStatusBadge,
   CompanyNameCell,
@@ -35,8 +34,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
-import { Switch } from "@/components/ui/switch"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
 import { getErrorMessage, isVersionConflict } from "@/lib/api-error"
@@ -148,6 +146,25 @@ export function ModelCatalogPage({ mode }: { mode: CatalogMode }) {
       )
     },
   })
+
+  const handleToggleStatus = useCallback(
+    async (record: CatalogModelDTO) => {
+      const nextStatus = record.status === 1 ? 2 : 1
+      const ok = await confirm({
+        title: `${nextStatus === 2 ? "停用": "启用"}${isComponent ? "组件": "设备"}型号「${record.name}」`,
+        description:
+          nextStatus === 2
+            ? "停用后新建配置或单据将无法选择该型号，已建账资产不受影响。"
+            :"启用后可重新在配置和采购流程中选择该型号。",
+        confirmText: nextStatus === 2 ? "确认停用": "确认启用",
+        tone: nextStatus === 2 ? "destructive" : "default",
+      })
+      if (ok) {
+        statusMutation.mutate({ record, nextStatus })
+      }
+    },
+    [confirm, isComponent, statusMutation],
+  )
 
   const handleDelete = useCallback(
     async (record: CatalogModelDTO) => {
@@ -285,25 +302,13 @@ export function ModelCatalogPage({ mode }: { mode: CatalogMode }) {
       {
         accessorKey: "status",
         header: "状态",
-        cell: ({ row }) => {
-          const item = row.original
-          return (
-            <div className="flex items-center gap-2">
-              {canToggleStatus ? (
-                <Switch
-                  checked={item.status === 1}
-                  disabled={statusMutation.isPending}
-                  aria-label={`切换 ${item.name} 启停状态`}
-                  onCheckedChange={(checked) =>
-                    statusMutation.mutate({ record: item, nextStatus: checked ? 1 : 2 })
-                  }
-                />
-              ) : (
-                <AssetStatusBadge state={item.status} />
-              )}
-            </div>
-          )
-        },
+        cell: ({ row }) => (
+          <StatusDot
+            active={row.original.status === 1}
+            activeText="启用"
+            inactiveText="停用"
+          />
+        ),
       },
       {
         accessorKey: "updated_at",
@@ -335,6 +340,14 @@ export function ModelCatalogPage({ mode }: { mode: CatalogMode }) {
             onSelect: () => setHistoryTarget(item),
           },
           {
+            key: "toggleStatus",
+            label: item.status === 1 ? "停用型号": "启用型号",
+            icon: item.status === 1 ? <PowerOff /> : <Power />,
+            hidden: !canToggleStatus,
+            disabled: statusMutation.isPending,
+            onSelect: () => void handleToggleStatus(item),
+          },
+          {
             key: "delete",
             label: "删除型号",
             icon: <Trash2 />,
@@ -352,10 +365,11 @@ export function ModelCatalogPage({ mode }: { mode: CatalogMode }) {
       canToggleStatus,
       canUpdate,
       handleDelete,
+      handleToggleStatus,
       isComponent,
       manufacturerDirectory,
       navigate,
-      statusMutation,
+      statusMutation.isPending,
     ],
   )
 
@@ -364,15 +378,11 @@ export function ModelCatalogPage({ mode }: { mode: CatalogMode }) {
 
   return (
     <div className="table-workspace flex min-w-0 flex-col gap-2">
-      <PageHeader
-        title={isComponent ? "组件型号管理" : "设备型号管理"}
-        description={
-          isComponent
-            ? "维护组件型号与当前配置参数；已发布参数供设备配置与采购到货引用。"
-            : "维护设备型号、机架形态、标配与兼容清单。"
-        }
-        icon={isComponent ? Cpu : Server}
-        actions={
+      <DataTableCard
+        className="table-workspace-body"
+        label={isComponent ? "组件型号列表": "设备型号列表"}
+        pageTitle={isComponent ? "组件型号管理": "设备型号管理"}
+        pageActions={
           canCreate && (
             <Button size="sm" onClick={() => setFormTarget("new")}>
               <Plus className="mr-1.5 size-4" />
@@ -380,12 +390,6 @@ export function ModelCatalogPage({ mode }: { mode: CatalogMode }) {
             </Button>
           )
         }
-      />
-
-      <DataTableCard
-        className="table-workspace-body"
-        label={isComponent ? "组件型号列表" : "设备型号列表"}
-        title={<DataTableTitle title={isComponent ? "组件型号目录" : "设备型号目录"} count={listQuery.data?.data.total} />}
         isPlaceholderData={listQuery.isPlaceholderData}
         error={listQuery.error}
         hasData={Boolean(listQuery.data)}
@@ -423,7 +427,7 @@ export function ModelCatalogPage({ mode }: { mode: CatalogMode }) {
           onRefresh={() => void listQuery.refetch()}
           isRefreshing={listQuery.isFetching}
           searchTrailing={
-            <div className="flex flex-wrap items-center gap-2">
+            <>
               <ManufacturerPicker
                 aria-label="按制造商筛选"
                 emptyOptionLabel="全部制造商"
@@ -435,35 +439,57 @@ export function ModelCatalogPage({ mode }: { mode: CatalogMode }) {
                 }}
               />
 
-              <NativeSelect
-                aria-label={isComponent ? "按组件类别筛选" : "按设备类别筛选"}
+              <Select
+                items={[
+                  { value: "all", label: isComponent ? "全部组件类别" : "全部设备类别" },
+                  ...typeOptions.map((opt) => ({
+                    value: opt,
+                    label: isComponent ? labelComponentKind(opt) : labelDeviceCategory(opt),
+                  })),
+                ]}
                 value={typeFilter}
-                onChange={(e) => {
-                  setTypeFilter(e.target.value)
+                onValueChange={(next) => {
+                  if (!next) return
+                  setTypeFilter(next)
                   setPagination((p) => ({ ...p, pageIndex: 0 }))
                 }}
               >
-                <NativeSelectOption value="all">{isComponent ? "全部组件类别" : "全部设备类别"}</NativeSelectOption>
-                {typeOptions.map((opt) => (
-                  <NativeSelectOption key={opt} value={opt}>
-                    {isComponent ? labelComponentKind(opt) : labelDeviceCategory(opt)}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+                <SelectTrigger aria-label={isComponent ? "按组件类别筛选" : "按设备类别筛选"} className="min-w-28">
+                  <SelectValue placeholder={isComponent ? "全部组件类别" : "全部设备类别"} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{isComponent ? "全部组件类别" : "全部设备类别"}</SelectItem>
+                  {typeOptions.map((opt) => (
+                    <SelectItem key={opt} value={opt}>
+                      {isComponent ? labelComponentKind(opt) : labelDeviceCategory(opt)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
 
-              <NativeSelect
-                aria-label="按启停状态筛选"
+              <Select
+                items={[
+                  { value: "all", label: "全部状态" },
+                  { value: "1", label: "启用" },
+                  { value: "2", label: "停用" },
+                ]}
                 value={statusFilter}
-                onChange={(e) => {
-                  setStatusFilter(e.target.value as "all" | "1" | "2")
+                onValueChange={(next) => {
+                  if (!next) return
+                  setStatusFilter(next as "all" | "1" | "2")
                   setPagination((p) => ({ ...p, pageIndex: 0 }))
                 }}
               >
-                <NativeSelectOption value="all">全部状态</NativeSelectOption>
-                <NativeSelectOption value="1">启用</NativeSelectOption>
-                <NativeSelectOption value="2">停用</NativeSelectOption>
-              </NativeSelect>
-            </div>
+                <SelectTrigger aria-label="按启停状态筛选" className="min-w-24">
+                  <SelectValue placeholder="全部状态" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">全部状态</SelectItem>
+                  <SelectItem value="1">启用</SelectItem>
+                  <SelectItem value="2">停用</SelectItem>
+                </SelectContent>
+              </Select>
+            </>
           }
         />
       </DataTableCard>
@@ -650,20 +676,30 @@ function ModelFormDialog({
               <Label htmlFor="model-type" className="text-xs">
                 {isComponent ? "组件类别 *" : "设备类别 *"}
               </Label>
-              <NativeSelect
-                id="model-type"
-                className="w-full"
+              <Select
+                items={[
+                  { value: "__empty__", label: "请选择类别" },
+                  ...typeOptions.map((opt) => ({
+                    value: opt,
+                    label: isComponent ? labelComponentKind(opt) : labelDeviceCategory(opt),
+                  })),
+                ]}
                 disabled={!isNew || mutation.isPending}
-                value={kindOrCategory}
-                onChange={(e) => setKindOrCategory(e.target.value)}
+                value={kindOrCategory === "" ? "__empty__" : kindOrCategory}
+                onValueChange={(next) => setKindOrCategory(!next || next === "__empty__" ? "" : next)}
               >
-                <NativeSelectOption value="">请选择类别</NativeSelectOption>
-                {typeOptions.map((opt) => (
-                  <NativeSelectOption key={opt} value={opt}>
-                    {isComponent ? labelComponentKind(opt) : labelDeviceCategory(opt)}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+                <SelectTrigger id="model-type" className="w-full">
+                  <SelectValue placeholder="请选择类别" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__empty__">请选择类别</SelectItem>
+                  {typeOptions.map((opt) => (
+                    <SelectItem key={opt} value={opt}>
+                      {isComponent ? labelComponentKind(opt) : labelDeviceCategory(opt)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="col-span-12 sm:col-span-6 space-y-1.5">
@@ -695,21 +731,34 @@ function ModelFormDialog({
             {isFC && (
               <div className="col-span-12 space-y-2 rounded-lg border bg-muted/25 p-3">
                 <Label htmlFor="brocade-model" className="text-xs">Brocade 对应型号</Label>
-                <NativeSelect
-                  id="brocade-model"
-                  className="w-full bg-background"
-                  value={panelOverride}
+                <Select
+                  items={[
+                    { value: "__auto__", label: "按型号代码自动匹配" },
+                    ...brocadeModels.map((model) => ({
+                      value: model,
+                      label: `${model} · ${panelSummary(model)}`,
+                    })),
+                    { value: "GENERIC", label: "使用通用槽位视图" },
+                  ]}
+                  value={panelOverride === "" ? "__auto__" : panelOverride}
                   disabled={mutation.isPending}
-                  onChange={(e) => setPanelOverride(e.target.value as BrocadeOverride)}
+                  onValueChange={(next) =>
+                    setPanelOverride((!next || next === "__auto__" ? "" : next) as BrocadeOverride)
+                  }
                 >
-                  <NativeSelectOption value="">按型号代码自动匹配</NativeSelectOption>
-                  {brocadeModels.map((model) => (
-                    <NativeSelectOption key={model} value={model}>
-                      {model} · {panelSummary(model)}
-                    </NativeSelectOption>
-                  ))}
-                  <NativeSelectOption value="GENERIC">使用通用槽位视图</NativeSelectOption>
-                </NativeSelect>
+                  <SelectTrigger id="brocade-model" className="w-full bg-background">
+                    <SelectValue placeholder="按型号代码自动匹配" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__auto__">按型号代码自动匹配</SelectItem>
+                    {brocadeModels.map((model) => (
+                      <SelectItem key={model} value={model}>
+                        {model} · {panelSummary(model)}
+                      </SelectItem>
+                    ))}
+                    <SelectItem value="GENERIC">使用通用槽位视图</SelectItem>
+                  </SelectContent>
+                </Select>
                 <div aria-live="polite" className="text-xs leading-5 text-muted-foreground">
                   {panel ? (
                     <>

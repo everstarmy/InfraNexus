@@ -10,27 +10,27 @@ import { procurement } from "@/services/procurement"
 import { useMemo, useState } from "react"
 import { useLocation, useNavigate, useParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
-import { ArrowLeft, ArrowRight, Eye, History, Info, Lock, Server } from "lucide-react"
+import { ArrowLeft, ArrowRight, Eye, History, Lock, Server } from "lucide-react"
+import { CopyableCode, formatCompactCode } from "@/components/common/copyable-code"
 import { PageHeader } from "@/components/common/page-header"
+import { PropertyStrip } from "@/components/common/property-strip"
 import { deviceAssetViews, equipmentDetailPath } from "@/routing/device-asset-views"
 import {
   AssetStatusBadge,
   formatSpecSummary,
   labelComponentKind,
-  useReceivingMetadata,
 } from "@/components/receiving/receiving-meta"
 import { ReceivingHistorySheet } from "@/components/receiving/receiving-history-sheet"
 import {
   VersionConflictAlert,
   type VersionConflictState,
 } from "@/components/receiving/version-conflict-alert"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { getErrorMessage, getReceivingError, isVersionConflict } from "@/lib/api-error"
@@ -80,8 +80,6 @@ function DeviceDetail({ id }: { id: string }) {
   const [conflict, setConflict] = useState<VersionConflictState | null>(null)
   const [previewPhoto, setPreviewPhoto] = useState<AssetAttachmentDTO | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
-
-  const metadataQuery = useReceivingMetadata(canRead)
 
   const deviceQuery = useQuery({
     queryKey: queryKeys.assetDevice(id),
@@ -255,7 +253,6 @@ function DeviceDetail({ id }: { id: string }) {
   }, [device?.hardware, original?.hardware, originalItems, currentItemsQuery.data])
 
   const diffItems = diffQuery.data ?? []
-  const canMoveComponents = Boolean(metadataQuery.data?.data.capabilities.component_movement)
 
   if (deviceQuery.isLoading) {
     return (
@@ -268,55 +265,186 @@ function DeviceDetail({ id }: { id: string }) {
   const equipPath = device ? equipmentDetailPath(device.category, device.id) : null
 
   return (
-    <div className="space-y-4">
-      <PageHeader
-        title={device ? `${device.asset_code} · SN ${device.serial_number}` : "设备资产详情"}
-        description={
-          device
-            ? `${[device.manufacturer_name, device.model_name].filter(Boolean).join(" ") || "型号未记录"} · 供应商：${device.supplier_name || "未记录"}`
-            : ""
-        }
-        badge={device ? <AssetStatusBadge state={device.lifecycle_state} /> : undefined}
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="outline" onClick={() => navigate(returnTo)}>
-              <ArrowLeft className="mr-1.5 size-4" />
-              返回列表
-            </Button>
-            {equipPath && (
-              <Button size="sm" variant="outline" onClick={() => navigate(equipPath)}>
-                <Server className="mr-1.5 size-4" />
-                设备工作台
-              </Button>
-            )}
-            {device && can("work-orders:plan") && can("work-orders:change") &&
-              ["in_stock", "in_service"].includes(device.lifecycle_state) && (
-                <Button size="sm" onClick={() => navigate("/work-orders/new?task_type=device.configuration", {
-                  state: {
-                    ...buildInitialWorkOrderTasks([device], "device.configuration"),
-                    repairDevice: id,
-                    returnTo: `/assets/devices/${id}`,
-                  },
-                })}>发起维修换件</Button>
-              )}
-            {canReadComponents && device && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => navigate(`/assets/components?current_device_id=${device.id}`)}
-              >
-                查看当前机内组件台账
-              </Button>
-            )}
-            {canHistory && device && (
-              <Button size="sm" variant="outline" onClick={() => setHistoryOpen(true)}>
-                <History className="mr-1.5 size-4" />
-                操作历史
-              </Button>
-            )}
-          </div>
-        }
-      />
+    <div className="space-y-2.5">
+      <div className="overflow-hidden rounded-xl border border-border bg-card shadow-[var(--shadow-card)]">
+        <div className="border-b border-border px-3.5 py-2.5">
+          <PageHeader
+            variant="card"
+            title={
+              device
+                ? `${formatCompactCode(device.asset_code)} · ${device.serial_number}`
+                : "设备资产详情"
+            }
+            badge={device ? <AssetStatusBadge state={device.lifecycle_state} /> : undefined}
+            meta={
+              device ? (
+                <>
+                  <span>{[device.manufacturer_name, device.model_name].filter(Boolean).join(" ") || "型号未记录"}</span>
+                  {device.supplier_name && <span>· {device.supplier_name}</span>}
+                </>
+              ) : undefined
+            }
+            actions={
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Button size="sm" variant="outline" onClick={() => navigate(returnTo)}>
+                  <ArrowLeft className="size-3.5" />
+                  返回
+                </Button>
+                {equipPath && (
+                  <Button size="sm" variant="outline" onClick={() => navigate(equipPath)}>
+                    <Server className="size-3.5" />
+                    设备工作台
+                  </Button>
+                )}
+                {device && can("work-orders:plan") && can("work-orders:change") &&
+                  ["in_stock", "in_service"].includes(device.lifecycle_state) && (
+                    <Button size="sm" onClick={() => navigate("/work-orders/new?task_type=device.configuration", {
+                      state: {
+                        ...buildInitialWorkOrderTasks([device], "device.configuration"),
+                        repairDevice: id,
+                        returnTo: `/assets/devices/${id}`,
+                      },
+                    })}>发起维修换件</Button>
+                  )}
+                {canReadComponents && device && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => navigate(`/assets/components?current_device_id=${device.id}`)}
+                  >
+                    机内组件
+                  </Button>
+                )}
+                {canHistory && device && (
+                  <Button size="sm" variant="outline" onClick={() => setHistoryOpen(true)}>
+                    <History className="size-3.5" />
+                    历史
+                  </Button>
+                )}
+              </div>
+            }
+          />
+        </div>
+        {device && (
+          <PropertyStrip
+            columns={3}
+            className="rounded-none border-0 shadow-none"
+            items={[
+              {
+                key: "location",
+                label: "当前位置",
+                value:
+                  device.location_path ||
+                  device.location?.path ||
+                  [device.location?.warehouse_name, device.location?.bin_name]
+                    .filter(Boolean)
+                    .join(" / ") ||
+                  device.current_custody_location_id ||
+                  "位置未登记",
+                meta: (
+                  <>
+                    <div className="flex flex-wrap items-center gap-x-2">
+                      <span>资产号 <CopyableCode value={device.asset_code} accent={false} /></span>
+                      <span>· 入库 {formatDateTime(device.created_at, "yyyy-MM-dd HH:mm")}</span>
+                    </div>
+                    {device.management_ips && device.management_ips.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                        <span>管理 IP：</span>
+                        {device.management_ips.map((ip) => (
+                          <Badge
+                            key={ip.role + ip.address}
+                            variant="outline"
+                            className="h-4.5 gap-1 px-1.5 font-mono text-[11px] font-normal text-foreground"
+                          >
+                            <span className="font-sans text-[10px] text-muted-foreground">
+                              {ip.role === "primary_management" ? "主" : "备"}
+                            </span>
+                            <span>{ip.address}</span>
+                          </Badge>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                ),
+              },
+              {
+                key: "procurement",
+                label: "采购与验收",
+                value:
+                  device.receipt_number ? (
+                    <CopyableCode
+                      value={device.receipt_number}
+                      to={can("receipts:read") && device.receipt_id ? `/receipts/${device.receipt_id}` : undefined}
+                    />
+                  ) : (
+                    "未记录"
+                  ),
+                meta: (
+                  <>
+                    {(() => {
+                      const warrantyMeta = getWarrantyMeta(device.warranty)
+                      const hasCurrentContract = Boolean(device.contracts?.some((c) => c.current))
+                      return (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span>{hasCurrentContract ? "维保：" : `维保：${warrantyLabel(device.warranty)}`}</span>
+                          <Badge
+                            variant={warrantyMeta.variant}
+                            className={cn("h-4 px-1.5 text-[10px] font-normal", warrantyMeta.className)}
+                          >
+                            {warrantyMeta.label}
+                          </Badge>
+                          {hasCurrentContract && device.warranty?.end_date && (
+                            <span>到期 {device.warranty.end_date}</span>
+                          )}
+                        </div>
+                      )
+                    })()}
+                    {showCost && (
+                      <div>
+                        采购单价：
+                        {cost.isError ? (
+                          <Button variant="link" size="xs" className="h-auto p-0" onClick={() => cost.refetch()}>
+                            加载失败，重试
+                          </Button>
+                        ) : cost.isPending ? (
+                          "读取中…"
+                        ) : (
+                          formatYuan(cost.data.data.acquisition_cents)
+                        )}
+                      </div>
+                    )}
+                    <div className="flex flex-wrap items-center gap-x-2">
+                      <span>配置：{device.configuration_name || "未记录"}</span>
+                      {device.order_number && (
+                        <span>
+                          · 订单{" "}
+                          <CopyableCode
+                            value={device.order_number}
+                            to={device.purchase_batch_id && can("arrival-orders:read") ? `/arrival-orders/${device.purchase_batch_id}` : undefined}
+                          />
+                        </span>
+                      )}
+                    </div>
+                    <div>验收时间：{formatDateTime(original?.accepted_at, "yyyy-MM-dd HH:mm")}</div>
+                  </>
+                ),
+              },
+              {
+                key: "components",
+                label: "当前实装组件",
+                value: (
+                  <span className="font-mono text-lg font-semibold tabular-nums">
+                    {currentSummary?.component_count ?? "—"} 件
+                  </span>
+                ),
+                meta: (
+                  <div>未分配槽位：{currentSummary?.unknown_slot_count ?? 0} 件</div>
+                ),
+              },
+            ]}
+          />
+        )}
+      </div>
 
       {device && canRead && <DeviceContracts contracts={device.contracts} />}
       {device && canRead && <DeviceRepairs device={id} />}
@@ -332,142 +460,13 @@ function DeviceDetail({ id }: { id: string }) {
         }}
       />
 
-      {device && (
-        <div className="grid grid-cols-12 gap-4">
-          <div className="col-span-12 md:col-span-4">
-            <Card className="h-full">
-              <CardHeader className="pb-2">
-                <CardDescription className="text-xs">当前位置</CardDescription>
-                <CardTitle className="text-sm font-medium">
-                  {device.location_path || device.location?.path ||
-                    [device.location?.warehouse_name, device.location?.bin_name]
-                      .filter(Boolean)
-                      .join(" / ") ||
-                    device.current_custody_location_id || "位置未登记"}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-1.5 text-xs text-muted-foreground">
-                <div>入库时间：{formatDateTime(device.created_at, "yyyy-MM-dd HH:mm")}</div>
-                {device.management_ips && device.management_ips.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span>管理 IP：</span>
-                    {device.management_ips.map((ip) => (
-                      <Badge
-                        key={ip.role + ip.address}
-                        variant="outline"
-                        className="h-4.5 gap-1 px-1.5 font-mono text-[11px] font-normal text-foreground"
-                      >
-                        <span className="font-sans text-[10px] text-muted-foreground">
-                          {ip.role === "primary_management" ? "主" : "备"}
-                        </span>
-                        <span>{ip.address}</span>
-                      </Badge>
-                    ))}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </div>
-
-          <div className="col-span-12 md:col-span-4">
-            <Card className="h-full">
-              <CardHeader className="pb-2">
-                <CardDescription className="text-xs">采购与验收</CardDescription>
-                <CardTitle className="text-xs font-mono">
-                  验收单：
-                  {can("receipts:read") && device.receipt_id ? (
-                    <button
-                      className="text-primary hover:underline"
-                      onClick={() => navigate(`/receipts/${device.receipt_id}`)}
-                    >
-                      {device.receipt_number}
-                    </button>
-                  ) : (
-                    device.receipt_number || "未记录"
-                  )}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="text-xs text-muted-foreground space-y-1">
-                {(() => {
-                  const warrantyMeta = getWarrantyMeta(device.warranty)
-                  const hasCurrentContract = Boolean(device.contracts?.some((c) => c.current))
-                  return (
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {hasCurrentContract ? (
-                        <>
-                          <span>维保状态：</span>
-                          <Badge
-                            variant={warrantyMeta.variant}
-                            className={cn("h-4 px-1.5 text-[10px] font-normal", warrantyMeta.className)}
-                          >
-                            {warrantyMeta.label}
-                          </Badge>
-                          {device.warranty?.end_date && (
-                            <span>到期 {device.warranty.end_date}</span>
-                          )}
-                        </>
-                      ) : (
-                        <>
-                          <span>维保：{warrantyLabel(device.warranty)}</span>
-                          <Badge
-                            variant={warrantyMeta.variant}
-                            className={cn("h-4 px-1.5 text-[10px] font-normal", warrantyMeta.className)}
-                          >
-                            {warrantyMeta.label}
-                          </Badge>
-                        </>
-                      )}
-                    </div>
-                  )
-                })()}
-                {showCost && (
-                  <div>
-                    采购单价：
-                    {cost.isError ? (
-                      <Button variant="link" onClick={() => cost.refetch()}>
-                        加载失败，重试
-                      </Button>
-                    ) : cost.isPending ? (
-                      "读取中…"
-                    ) : (
-                      formatYuan(cost.data.data.acquisition_cents)
-                    )}
-                  </div>
-                )}
-                <div>订购配置：{device.configuration_name || "未记录"}</div>
-                <div>采购订单：{device.purchase_batch_id && can("arrival-orders:read") ? (
-                  <button className="text-primary wrap-anywhere hover:underline" onClick={() => navigate(`/arrival-orders/${device.purchase_batch_id}`)}>
-                    {device.order_number || "查看采购订单"}
-                  </button>
-                ) : device.order_number || "未记录"}</div>
-                <div>入库验收时间：{formatDateTime(original?.accepted_at, "yyyy-MM-dd HH:mm")}</div>
-              </CardContent>
-            </Card>
-          </div>
-
-          <div className="col-span-12 md:col-span-4">
-            <Card className="h-full">
-              <CardHeader className="pb-2">
-                <CardDescription className="text-xs">当前实装组件汇总</CardDescription>
-                <CardTitle className="text-2xl font-semibold">
-                  {currentSummary?.component_count ?? "—"} 件
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="text-xs text-muted-foreground">
-                未分配槽位：{currentSummary?.unknown_slot_count ?? 0} 件
-              </CardContent>
-            </Card>
-          </div>
-        </div>
-      )}
-
       <Tabs
         value={activeTab}
         onValueChange={(value) => setActiveTab(value as "original" | "current" | "diff" | "ports" | "mount-history")}
         className="w-full"
       >
         <TabsList className="flex-wrap h-auto">
-          <TabsTrigger value="original">到货原始配置（验收基线 · 只读）</TabsTrigger>
+          <TabsTrigger value="original">到货原始配置</TabsTrigger>
           <TabsTrigger value="current">
             当前配置（v{currentSummary?.configuration_version ?? device?.configuration_version ?? 1}
             ）
@@ -477,22 +476,20 @@ function DeviceDetail({ id }: { id: string }) {
           {canReadMountHistory && <TabsTrigger value="mount-history">机位与 IP 履历</TabsTrigger>}
         </TabsList>
 
-        <TabsContent value="original" className="mt-4 space-y-4">
-          <Alert>
-            <Lock className="size-4" />
-            <AlertTitle className="text-xs font-medium">到货原始配置不可修改</AlertTitle>
-            <AlertDescription className="text-xs text-muted-foreground">
-              此处忠实保留设备在「到货验收通过瞬间」确认的配置快照与验收照片；后续组件补录序列号或变更安装位置，均不会修改此原始基线。
-            </AlertDescription>
-          </Alert>
-
+        <TabsContent value="original" className="mt-2.5 space-y-2.5">
           <Card>
-            <CardHeader className="pb-3">
+            <CardHeader className="pb-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <CardTitle className="text-base">
-                    到货原始组件基线 ({original?.component_count ?? originalItems.length} 件)
-                  </CardTitle>
+                  <div className="flex items-center gap-2">
+                    <CardTitle className="text-sm font-semibold">
+                      到货原始组件基线 ({original?.component_count ?? originalItems.length} 件)
+                    </CardTitle>
+                    <Badge variant="secondary" className="gap-1 text-[11px] font-normal">
+                      <Lock className="size-3" />
+                      只读基线
+                    </Badge>
+                  </div>
                   <CardDescription className="text-xs">
                     {original?.snapshot.manufacturer_name} · {original?.snapshot.name} · 基线动作{" "}
                     {original?.action_id}
@@ -571,11 +568,10 @@ function DeviceDetail({ id }: { id: string }) {
           </Card>
 
           <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm font-semibold">
                 验收照片凭证 ({original?.photos.length ?? 0})
               </CardTitle>
-              <CardDescription className="text-xs">验收归档后的原始照片附件</CardDescription>
             </CardHeader>
             <CardContent>
               {!original?.photos || original.photos.length === 0 ? (
@@ -609,22 +605,10 @@ function DeviceDetail({ id }: { id: string }) {
           </Card>
         </TabsContent>
 
-        <TabsContent value="current" className="mt-4 space-y-4">
-          {!canMoveComponents && (
-            <Alert>
-              <Info className="size-4" />
-              <AlertTitle className="text-xs font-medium">组件安装变更状态说明</AlertTitle>
-              <AlertDescription className="text-xs text-muted-foreground">
-                {device?.category === "server"
-                  ? "当前配置来自实物在位记录。组件拆装可通过上方「发起维修换件」或在服务器台账创建配置调整工单。"
-                  : "当前配置来自实物在位记录，后续组件变动将同步更新配置版本。"}
-              </AlertDescription>
-            </Alert>
-          )}
-
+        <TabsContent value="current" className="mt-2.5 space-y-2.5">
           <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm font-semibold">
                 当前装机配置（{currentSummary?.component_count ?? "—"} 件）
               </CardTitle>
               <CardDescription className="text-xs">
@@ -641,17 +625,17 @@ function DeviceDetail({ id }: { id: string }) {
                 <p>暂无在位组件记录</p>
               ) : (
                 Array.from(hardwareByKind, ([kind, groups]) => (
-                  <section key={kind} className="space-y-2">
-                    <h3 className="text-sm font-medium">{labelComponentKind(kind)}</h3>
+                  <section key={kind} className="space-y-1">
+                    <h3 className="text-xs font-medium text-muted-foreground">{labelComponentKind(kind)}</h3>
                     {groups.map((group) => (
                       <details
                         key={group.revision_id}
-                        className="rounded-lg border p-3"
+                        className="rounded-lg border border-border px-3 py-1.5"
                         onToggle={(e) => {
                           if (e.currentTarget.open) setShowUnitDetails(true)
                         }}
                       >
-                        <summary className="cursor-pointer text-sm">
+                        <summary className="cursor-pointer text-[13px]">
                           {group.name} × {group.quantity} · {formatSpecSummary(group.spec)}
                         </summary>
                         {currentItemsQuery.isError ? (
@@ -689,7 +673,7 @@ function DeviceDetail({ id }: { id: string }) {
                                         {alloc.part.serial_number}
                                       </span>
                                     ) : (
-                                      <span className="text-amber-600 font-medium">待补录</span>
+                                      <span className="text-warning font-medium">待补录</span>
                                     )}
                                   </span>
                                   <span>
@@ -723,31 +707,37 @@ function DeviceDetail({ id }: { id: string }) {
           </Card>
         </TabsContent>
 
-        <TabsContent value="ports" className="mt-4 min-w-0">
+        <TabsContent value="ports" className="mt-2.5 min-w-0">
           {activeTab === "ports" && canRead && <DevicePorts id={id} />}
         </TabsContent>
 
-        <TabsContent value="diff" className="mt-4 space-y-4">
+        <TabsContent value="diff" className="mt-2.5 space-y-2.5">
           <Card>
-            <CardHeader className="pb-3">
+            <CardHeader className="pb-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <CardTitle className="text-base">到货原始配置 vs 当前配置差异</CardTitle>
-                  <CardDescription className="text-xs">
-                    比对组件去向与槽位变化（不包含组件序列号补录本身，补录属于同一组件身份完善）
-                  </CardDescription>
-                </div>
-                <NativeSelect
-                  aria-label="筛选配置差异类型"
+                <CardTitle className="text-sm font-semibold">到货原始配置 vs 当前配置差异</CardTitle>
+                <Select
+                  items={[
+                    { value: "all", label: "全部差异条目" },
+                    { value: "added", label: "新增" },
+                    { value: "removed", label: "移除" },
+                    { value: "moved", label: "槽位变更" },
+                    { value: "unchanged", label: "一致" },
+                  ]}
                   value={diffFilter}
-                  onChange={(e) => setDiffFilter(e.target.value as "all" | ConfigurationDiffKind)}
+                  onValueChange={(value) => value && setDiffFilter(value as "all" | ConfigurationDiffKind)}
                 >
-                  <NativeSelectOption value="all">全部差异条目</NativeSelectOption>
-                  <NativeSelectOption value="added">新增 (added)</NativeSelectOption>
-                  <NativeSelectOption value="removed">移除 (removed)</NativeSelectOption>
-                  <NativeSelectOption value="moved">槽位变更 (moved)</NativeSelectOption>
-                  <NativeSelectOption value="unchanged">一致 (unchanged)</NativeSelectOption>
-                </NativeSelect>
+                  <SelectTrigger aria-label="筛选配置差异类型" className="min-w-32">
+                    <SelectValue placeholder="全部差异条目" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">全部差异条目</SelectItem>
+                    <SelectItem value="added">新增</SelectItem>
+                    <SelectItem value="removed">移除</SelectItem>
+                    <SelectItem value="moved">槽位变更</SelectItem>
+                    <SelectItem value="unchanged">一致</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             </CardHeader>
 

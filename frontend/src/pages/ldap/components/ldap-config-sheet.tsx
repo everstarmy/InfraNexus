@@ -729,23 +729,23 @@ export function LdapConfigDialog({
       <Alert
         className={cn(
           testStale
-            ? "border-amber-500/30 bg-amber-500/5"
+            ? "border-warning/30 bg-warning-soft"
             : testResult.success
-              ? "border-emerald-500/30 bg-emerald-500/5"
+              ? "border-success/30 bg-success-soft"
               : "border-destructive/30 bg-destructive/5",
         )}
       >
         {testStale ? (
-          <Info className="text-amber-600" />
+          <Info className="text-warning"/>
         ) : testResult.success ? (
-          <CheckCircle2 className="text-emerald-600" />
+          <CheckCircle2 className="text-success"/>
         ) : (
           <CircleX className="text-destructive" />
         )}
         <AlertTitle className="flex flex-wrap items-center gap-2">
           {testResult.success ? "连接成功" : "连接失败"}
           {testStale && (
-            <Badge variant="outline" className="border-amber-500/40 text-xs/4.5 text-amber-700 dark:text-amber-300">
+            <Badge variant="outline" className="border-warning/40 text-xs/4.5 text-warning">
               连接参数已修改，建议重新测试
             </Badge>
           )}
@@ -787,7 +787,7 @@ export function LdapConfigDialog({
                   className={cn(
                     "flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs/4.5",
                     passed &&
-                      "border-emerald-500/30 bg-background text-emerald-700 dark:text-emerald-300",
+"border-success/30 bg-background text-success",
                     failed &&
                       "border-destructive/40 bg-background font-medium text-destructive",
                     !passed &&
@@ -890,7 +890,7 @@ export function LdapConfigDialog({
                         : isActive
                           ? "border-primary bg-background shadow-2xs ring-1 ring-primary/20"
                           : isVerified
-                            ? "border-emerald-500/30 bg-emerald-500/5 hover:bg-emerald-500/10"
+                            ? "border-success/30 bg-success-soft hover:bg-success-soft"
                             : "border-border/70 bg-background/60 hover:bg-background",
                     )}
                   >
@@ -902,7 +902,7 @@ export function LdapConfigDialog({
                           : isActive
                             ? "bg-primary text-primary-foreground"
                             : isVerified
-                              ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
+                              ? "bg-success-soft text-success"
                               : "bg-muted text-muted-foreground",
                       )}
                     >
@@ -1119,8 +1119,8 @@ export function LdapConfigDialog({
                               />
                             </Field>
                             {insecure && (
-                              <Alert className="border-amber-500/30 bg-amber-500/5">
-                                <ShieldAlert className="text-amber-600" />
+                              <Alert className="border-warning/30 bg-warning-soft">
+                                <ShieldAlert className="text-warning"/>
                                 <AlertDescription>
                                   已关闭 TLS 证书校验，连接可能遭受中间人攻击，请勿在生产环境使用。
                                 </AlertDescription>
@@ -1280,7 +1280,7 @@ export function LdapConfigDialog({
                         <div className="flex items-center gap-2">
                           <h3 className="text-sm font-medium">3. 目录连通性测试</h3>
                           {testResult?.success && !testStale && (
-                            <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/10 text-xs text-emerald-700 dark:text-emerald-300">
+                            <Badge variant="outline" className="border-success/40 bg-success-soft text-xs text-success">
                               已验证连通
                             </Badge>
                           )}
@@ -1694,7 +1694,7 @@ export function LdapConfigDialog({
                     <div className="flex items-center justify-between gap-2">
                       <h4 className="text-sm font-medium">配置摘要</h4>
                       {testResult?.success && !testStale ? (
-                        <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/10 text-xs text-emerald-700 dark:text-emerald-300">
+                        <Badge variant="outline" className="border-success/40 bg-success-soft text-xs text-success">
                           连通测试已通过（{testResult.latency_ms} ms）
                         </Badge>
                       ) : (

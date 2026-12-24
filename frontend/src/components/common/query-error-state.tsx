@@ -9,8 +9,8 @@ export function isForbiddenQueryError(error: unknown) {
 
 export function QueryPlaceholderNotice({ label = "数据" }: { label?: string }) {
   return (
-    <Alert role="status" aria-live="polite" className="border-sky-500/25 bg-sky-500/5 text-foreground">
-      <RefreshCw className="text-sky-600 dark:text-sky-300" />
+    <Alert role="status" aria-live="polite" className="border-info/25 bg-info-soft text-foreground">
+      <RefreshCw className="text-info"/>
       <AlertTitle>正在加载当前{label}</AlertTitle>
       <AlertDescription>暂时显示上次读取的结果；当前筛选加载完成前，依赖这组数据的操作已暂停。</AlertDescription>
     </Alert>

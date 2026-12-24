@@ -1,5 +1,5 @@
 import { Input } from "@/components/ui/input"
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import type { Warranty } from "@/services/procurement"
 
 export function validWarranty(w: Warranty) {
@@ -29,23 +29,29 @@ export function WarrantyFields({
       <legend className="px-1 text-sm font-medium">设备维保</legend>
       <label className={mode === "dates" ? "grid gap-1 text-xs sm:col-span-2" : "grid gap-1 text-xs"}>
         期限类型
-        <NativeSelect
-          className="w-full"
+        <Select
+          items={{ none: "未约定", months: monthsLabel, dates: datesLabel }}
           value={mode}
-          onChange={(e) =>
+          onValueChange={(next) => {
+            if (!next) return
             onChange(
-              e.target.value === "months"
+              next === "months"
                 ? { provider: w.provider, contract_no: w.contract_no, sla: w.sla, months: 12 }
-                : e.target.value === "dates"
+                : next === "dates"
                   ? { provider: w.provider, contract_no: w.contract_no, sla: w.sla, start_date: "", end_date: "" }
                   : {},
             )
-          }
+          }}
         >
-          <NativeSelectOption value="none">未约定</NativeSelectOption>
-          <NativeSelectOption value="months">{monthsLabel}</NativeSelectOption>
-          <NativeSelectOption value="dates">{datesLabel}</NativeSelectOption>
-        </NativeSelect>
+          <SelectTrigger className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="none">未约定</SelectItem>
+            <SelectItem value="months">{monthsLabel}</SelectItem>
+            <SelectItem value="dates">{datesLabel}</SelectItem>
+          </SelectContent>
+        </Select>
       </label>
       {mode === "months" && (
         <label className="grid gap-1 text-xs">

@@ -1,11 +1,11 @@
 import { useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "react-router-dom"
-import { Download, Network, Upload } from "lucide-react"
+import { Download, FileText, Upload } from "lucide-react"
 import { useConfirm } from "@/components/common/confirm-dialog"
-import { PageHeader } from "@/components/common/page-header"
-import { DataTable, type ColumnDef } from "@/components/data-table"
+import { DataTable, DataTableCard, type ColumnDef } from "@/components/data-table"
 import { Button } from "@/components/ui/button"
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
 import { getErrorMessage } from "@/lib/api-error"
 import { formatDateTime } from "@/lib/format"
@@ -162,11 +162,12 @@ export default function PortLedger() {
   }
   return (
     <div className="table-workspace flex min-w-0 flex-col gap-3">
-      <PageHeader
-        title="端口台账"
-        icon={Network}
-        description="每行对应一条通道。状态来自最近的人工核对，点击物理端口查看全部通道。"
-        actions={
+      <DataTableCard
+        className="table-workspace-body"
+        label="有效端口通道"
+        pageTitle="端口台账"
+        pageHelp="每行对应一条通道。状态来自最近的人工核对，点击物理端口查看全部通道。"
+        pageActions={
           <>
             {can("assets:devices:history") && (
               <Link className="text-sm text-primary hover:underline" to="/assets/ports/history">
@@ -191,6 +192,21 @@ export default function PortLedger() {
             )}
             {can("assets:devices:import-ports") && (
               <>
+                <Popover>
+                  <PopoverTrigger
+                    render={
+                      <Button size="sm" variant="ghost" className="text-muted-foreground">
+                        <FileText />
+                        导入格式
+                      </Button>
+                    }
+                  />
+                  <PopoverContent align="end" className="w-80 space-y-1.5 p-3 text-xs leading-relaxed text-muted-foreground">
+                    <PopoverTitle className="text-xs font-semibold text-foreground">核对 JSON 规范（每批 ≤ 100 条）</PopoverTitle>
+                    <p>基于导出文件保留需更新的 items，UUID、编号与版本不变；填写 source 与 observed_at。</p>
+                    <p>wwpn 16 位、mac 12 位十六进制，未知留空。状态枚举：up/down、licensed/unlicensed、occupied/free、reserved/unreserved、unknown。</p>
+                  </PopoverContent>
+                </Popover>
                 <input
                   hidden
                   aria-label="端口核对文件"
@@ -215,50 +231,39 @@ export default function PortLedger() {
             )}
           </>
         }
-      />
-      {can("assets:devices:import-ports") && (
-        <details className="rounded-lg border bg-card px-3 py-2 text-xs text-muted-foreground">
-          <summary className="cursor-pointer font-medium text-foreground">如何填写核对文件</summary>
-          <div className="mt-2 space-y-1 break-words leading-relaxed">
-            <p>
-              使用当前页导出的 JSON。reference 仅供核对，保留 items 中需要更新的行，保持
-              UUID、编号及版本不变。每批最多 100 条。
-            </p>
-            <p>
-              填写来源 source 与核对时间 observed_at（如 2026-12-01T09:00:00+08:00）。wwpn 为 16
-              位、mac 为 12 位十六进制。标识和模块序列号 module_sn 未知时填空字符串。
-            </p>
-            <p>
-              运行 link_state 用 up / down，授权 license_state 用 licensed / unlicensed，占用
-              occupancy 用 occupied / free，预占 reservation 用 reserved / unreserved。未核对填
-              unknown。导入不会建立线路或发起预占。
-            </p>
-          </div>
-        </details>
-      )}
-      <DataTable
-        columns={columns}
-        data={query.data?.items ?? []}
-        getRowId={(r) => r.termination_id}
-        toolbarTitle="有效端口通道"
-        externalSearch={{
-          value: search,
-          onChange: (v) => {
-            setSearch(v)
-            setPagination((p) => ({ ...p, pageIndex: 0 }))
-          },
-        }}
-        serverPagination={{ ...pagination, total: query.data?.total ?? 0, onChange: setPagination }}
-        defaultPageSize={20}
-        searchPlaceholder="搜索设备、端口、WWPN、MAC 或模块 SN"
-        loading={query.isPending}
         error={query.error}
-        onRefresh={() => query.refetch()}
-        onRetry={() => query.refetch()}
-        isRefreshing={query.isFetching}
-        emptyTitle="未找到有效通道"
-        emptyDescription="检查搜索条件，或在设备档案的端口实例中预览补建。"
-      />
+        hasData={Boolean(query.data)}
+        onRetry={() => void query.refetch()}
+        retrying={query.isFetching}
+      >
+        <DataTable
+          viewport={{
+            mode: "fill",
+            mobileContent: true,
+            pending: query.isFetching,
+            queryKey: JSON.stringify(params),
+          }}
+          columns={columns}
+          data={query.data?.items ?? []}
+          getRowId={(r) => r.termination_id}
+          externalSearch={{
+            value: search,
+            onChange: (v) => {
+              setSearch(v)
+              setPagination((p) => ({ ...p, pageIndex: 0 }))
+            },
+          }}
+          serverPagination={{ ...pagination, total: query.data?.total ?? 0, onChange: setPagination }}
+          defaultPageSize={20}
+          searchPlaceholder="搜索设备、端口、WWPN / SN"
+          loading={query.isPending}
+          error={query.error}
+          onRefresh={() => query.refetch()}
+          onRetry={() => query.refetch()}
+          isRefreshing={query.isFetching}
+          emptyTitle="未找到有效通道"
+        />
+      </DataTableCard>
     </div>
   )
 }

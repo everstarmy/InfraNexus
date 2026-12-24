@@ -2,9 +2,8 @@ import { TraceButton } from "./trace"
 import { lazy, Suspense, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
-import { Cable, Plus, ArrowLeft } from "lucide-react"
-import { PageHeader } from "@/components/common/page-header"
-import { DataTable, type ColumnDef } from "@/components/data-table"
+import { Plus, ArrowLeft } from "lucide-react"
+import { DataTable, DataTableCard, type ColumnDef } from "@/components/data-table"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -39,12 +38,16 @@ function Table<K extends View>({
   filters,
   initial,
   placeholder,
+  pageActions,
+  headerSlot,
 }: {
   kind: K
   columns: ColumnDef<CabRows[K]>[]
   filters: CabParams
   initial: string
   placeholder: string
+  pageActions?: React.ReactNode
+  headerSlot?: React.ReactNode
 }) {
   const [search, setSearch] = useState(initial)
   const term = useDebouncedValue(search.trim(), 250)
@@ -60,35 +63,54 @@ function Table<K extends View>({
     queryFn: ({ signal }) => cabList(kind, params, signal),
   })
   return (
-    <DataTable
-      columns={columns}
-      data={query.data?.items ?? []}
-      getRowId={(r) => r.id}
-      toolbarTitle={headings[kind]}
-      loading={query.isPending}
+    <DataTableCard
+      className="table-workspace-body"
+      label={headings[kind]}
+      pageTitle="配线资源"
+      pageHelp="按端面登记物理连接。前后侧独立占用，内部映射需现场核对。"
+      pageMeta={kind !== "frames" && kind !== "cables" && kind !== "connections" ? headings[kind] : undefined}
+      pageActions={pageActions}
+      notice={headerSlot}
       error={query.error}
-      onRefresh={() => query.refetch()}
-      onRetry={() => query.refetch()}
-      isRefreshing={query.isFetching}
-      externalSearch={{
-        value: search,
-        onChange: (value) => {
-          setSearch(value)
-          setPagination((p) => ({ ...p, pageIndex: 0 }))
-        },
-      }}
-      serverPagination={{ ...pagination, total: query.data?.total ?? 0, onChange: setPagination }}
-      defaultPageSize={20}
-      searchPlaceholder={placeholder}
-      emptyTitle={"暂无" + headings[kind]}
-      emptyDescription={
-        kind === "frames"
-          ? "登记配线架后可以逐口核对前后端面。"
-          : kind === "cables"
-            ? "登记线缆后可以分别连接 A 端和 B 端。"
-            : "没有符合当前条件的记录。"
-      }
-    />
+      hasData={Boolean(query.data)}
+      onRetry={() => void query.refetch()}
+      retrying={query.isFetching}
+    >
+      <DataTable
+        viewport={{
+          mode: "fill",
+          mobileContent: true,
+          pending: query.isFetching,
+          queryKey: JSON.stringify(params),
+        }}
+        columns={columns}
+        data={query.data?.items ?? []}
+        getRowId={(r) => r.id}
+        loading={query.isPending}
+        error={query.error}
+        onRefresh={() => query.refetch()}
+        onRetry={() => query.refetch()}
+        isRefreshing={query.isFetching}
+        externalSearch={{
+          value: search,
+          onChange: (value) => {
+            setSearch(value)
+            setPagination((p) => ({ ...p, pageIndex: 0 }))
+          },
+        }}
+        serverPagination={{ ...pagination, total: query.data?.total ?? 0, onChange: setPagination }}
+        defaultPageSize={20}
+        searchPlaceholder={placeholder}
+        emptyTitle={"暂无" + headings[kind]}
+        emptyDescription={
+          kind === "frames"
+            ? "登记配线架后可以逐口核对前后端面。"
+            : kind === "cables"
+              ? "登记线缆后可以分别连接 A 端和 B 端。"
+              :"没有符合当前条件的记录。"
+        }
+      />
+    </DataTableCard>
   )
 }
 function Meter({ count, total }: { count: number; total: number }) {
@@ -467,32 +489,27 @@ function CablingLedger() {
     },
     { id: "note", header: "拔出依据", accessorFn: (r) => r.removal_note || "—" },
   ]
-  return (
-    <div className="table-workspace flex min-w-0 flex-col gap-3">
-      <PageHeader
-        icon={Cable}
-        title="配线资源"
-        description="按端面登记物理连接。前后侧独立占用，内部映射需现场核对。"
-        actions={
-          <>
-            <Button size="sm" variant="outline" onClick={() => setURL({ view: "bulk" })}>
-              批量作业
-            </Button>
-            {manage && (
-              <>
-                <Button size="sm" variant="outline" onClick={() => setEditor({ kind: "frame" })}>
-                  <Plus />
-                  新增配线架
-                </Button>
-                <Button size="sm" onClick={() => setEditor({ kind: "cable" })}>
-                  <Plus />
-                  登记线缆
-                </Button>
-              </>
-            )}
-          </>
-        }
-      />
+  const pageActions = (
+    <>
+      <Button size="sm" variant="outline" onClick={() => setURL({ view: "bulk"})}>
+        批量作业
+      </Button>
+      {manage && (
+        <>
+          <Button size="sm" variant="outline" onClick={() => setEditor({ kind: "frame"})}>
+            <Plus />
+            新增配线架
+          </Button>
+          <Button size="sm" onClick={() => setEditor({ kind: "cable"})}>
+            <Plus />
+            登记线缆
+          </Button>
+        </>
+      )}
+    </>
+  )
+  const headerSlot = (
+    <div className="flex flex-wrap items-center gap-2">
       <Tabs value={tab} onValueChange={(next) => setURL({ view: String(next) })}>
         <TabsList className="max-w-full">
           <TabsTrigger value="frames">配线架与 ODF</TabsTrigger>
@@ -501,7 +518,7 @@ function CablingLedger() {
         </TabsList>
       </Tabs>
       {(frame || cable) && (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-2 text-sm">
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 px-2 py-1 text-sm">
           <Button
             variant="ghost"
             size="sm"
@@ -526,10 +543,16 @@ function CablingLedger() {
           )}
         </div>
       )}
+    </div>
+  )
+  return (
+    <div className="table-workspace flex min-w-0 flex-col gap-3">
       {view === "frames" && (
         <Table
           key="frames"
           {...options}
+          pageActions={pageActions}
+          headerSlot={headerSlot}
           kind="frames"
           columns={frames}
           placeholder="搜索架号、名称、机房或机柜"
@@ -539,6 +562,8 @@ function CablingLedger() {
         <Table
           key={view + frame}
           {...options}
+          pageActions={pageActions}
+          headerSlot={headerSlot}
           kind="faces"
           columns={faces}
           placeholder="搜索盘号、端面或线缆"
@@ -548,6 +573,8 @@ function CablingLedger() {
         <Table
           key="cables"
           {...options}
+          pageActions={pageActions}
+          headerSlot={headerSlot}
           kind="cables"
           columns={cables}
           placeholder="搜索线缆编号、介质或接口"
@@ -557,6 +584,8 @@ function CablingLedger() {
         <Table
           key={view + cable}
           {...options}
+          pageActions={pageActions}
+          headerSlot={headerSlot}
           kind="ends"
           columns={ends}
           placeholder="搜索插头或端面位置"
@@ -566,6 +595,8 @@ function CablingLedger() {
         <Table
           key={view + cable}
           {...options}
+          pageActions={pageActions}
+          headerSlot={headerSlot}
           kind="cores"
           columns={cores}
           placeholder="搜索线缆或芯号"
@@ -575,6 +606,8 @@ function CablingLedger() {
         <Table
           key={url.toString()}
           {...options}
+          pageActions={pageActions}
+          headerSlot={headerSlot}
           kind="connections"
           columns={history}
           placeholder="搜索线缆、端面或依据"

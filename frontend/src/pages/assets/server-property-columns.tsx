@@ -121,7 +121,7 @@ export const serverPropertyColumns: ColumnDef<AssetDeviceDTO>[] = [
                   className={cn(
                     "inline-flex max-w-full items-stretch overflow-hidden rounded-md border",
                     isPrimary
-                      ? "border-sky-500/25 bg-sky-500/[0.04] dark:border-sky-400/25 dark:bg-sky-400/[0.06]"
+                      ? "border-info/25 bg-info/[0.04]/[0.06]"
                       : "border-border/65 bg-muted/25 dark:bg-muted/20",
                   )}
                 >
@@ -129,7 +129,7 @@ export const serverPropertyColumns: ColumnDef<AssetDeviceDTO>[] = [
                     className={cn(
                       "inline-flex shrink-0 items-center justify-center border-r px-1.5 py-0.5 font-sans text-[10px] leading-4 font-semibold",
                       isPrimary
-                        ? "border-sky-500/20 bg-sky-500/12 text-sky-700 dark:border-sky-400/20 dark:bg-sky-400/15 dark:text-sky-300"
+                        ? "border-info/20 bg-info/12 text-info"
                         : "border-border/65 bg-muted/75 text-muted-foreground",
                     )}
                   >

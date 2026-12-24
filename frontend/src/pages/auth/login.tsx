@@ -140,19 +140,18 @@ export default function LoginPage() {
 
   return (
     <div className="grid min-h-svh w-full bg-background lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
-      <aside className="relative hidden overflow-hidden bg-zinc-950 p-10 text-zinc-50 lg:flex lg:flex-col lg:justify-between">
+      <aside className="relative hidden overflow-hidden bg-[#101633] p-10 text-[#F1F5FC] lg:flex lg:flex-col lg:justify-between">
         <div aria-hidden className="pointer-events-none absolute inset-0">
-          <div className="absolute -top-40 -left-32 size-[34rem] rounded-full bg-violet-600/30 blur-3xl" />
-          <div className="absolute -right-24 bottom-0 size-[28rem] rounded-full bg-sky-500/20 blur-3xl" />
-          <div className="absolute inset-0 bg-[linear-gradient(to_right,rgb(255_255_255/0.04)_1px,transparent_1px),linear-gradient(to_bottom,rgb(255_255_255/0.04)_1px,transparent_1px)] bg-[size:44px_44px] [mask-image:radial-gradient(ellipse_at_center,black_40%,transparent_75%)]" />
+          <div className="absolute -top-40 -left-32 size-[32rem] rounded-full bg-[#4F56F5]/20 blur-3xl"/>
+          <div className="absolute inset-0 bg-[linear-gradient(to_right,rgb(255_255_255/0.035)_1px,transparent_1px),linear-gradient(to_bottom,rgb(255_255_255/0.035)_1px,transparent_1px)] bg-[size:48px_48px] [mask-image:radial-gradient(ellipse_at_center,black_38%,transparent_76%)]"/>
         </div>
         <div className="relative flex items-center gap-3">
-          <div className="flex size-10 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-sky-500 shadow-lg shadow-violet-500/30">
+          <div className="inds-btn-primary flex size-10 items-center justify-center rounded-xl text-white">
             <Layers className="size-5" />
           </div>
           <div>
             <p className="text-base font-semibold tracking-tight">InfraNexus</p>
-            <p className="font-mono text-[11px] text-zinc-400">Enterprise Identity Console</p>
+            <p className="font-mono text-[11px] text-[#8C99BC]">Enterprise Infrastructure Console</p>
           </div>
         </div>
         <div className="relative max-w-lg space-y-8">
@@ -162,35 +161,35 @@ export default function LoginPage() {
               <br />
               管好每一位员工的身份与权限
             </h2>
-            <p className="text-sm leading-relaxed text-zinc-400">
+            <p className="text-sm leading-relaxed text-[#A5B5D4]">
               本地账号与企业 AD / LDAP 域账号统一认证，组织架构自动同步，权限变更即时生效。
             </p>
           </div>
           <ul className="space-y-4">
             {features.map(({ icon: Icon, title, text }) => (
               <li key={title} className="flex gap-3">
-                <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white/5 ring-1 ring-white/10">
-                  <Icon className="size-4.5 text-violet-300" />
+                <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white/6 ring-1 ring-white/10">
+                  <Icon className="size-4.5 text-[#8A91FF]"/>
                 </div>
                 <div>
                   <p className="text-sm font-medium">{title}</p>
-                  <p className="text-xs text-zinc-400">{text}</p>
+                  <p className="text-xs text-[#8C99BC]">{text}</p>
                 </div>
               </li>
             ))}
           </ul>
         </div>
-        <p className="relative text-xs text-zinc-500">© {new Date().getFullYear()} InfraNexus · 会话由 HttpOnly Cookie 保护</p>
+        <p className="relative text-xs text-[#7281A6]">© {new Date().getFullYear()} InfraNexus · 会话由 HttpOnly Cookie 保护</p>
       </aside>
 
       <section className="flex items-center justify-center p-6 sm:p-10">
-        <div className="w-full max-w-sm space-y-7">
+        <div className="w-full max-w-[400px] space-y-6 rounded-2xl border border-border bg-card p-7 shadow-[var(--shadow-card)] sm:p-8">
           <div className="space-y-2">
-            <div className="mb-6 flex items-center gap-2.5 lg:hidden">
-              <div className="flex size-9 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-violet-500 text-primary-foreground">
+            <div className="mb-4 flex items-center gap-2.5 lg:hidden">
+              <div className="inds-btn-primary flex size-9 items-center justify-center rounded-xl text-white">
                 <Layers className="size-4.5" />
               </div>
-              <span className="text-base font-semibold">InfraNexus</span>
+              <span className="text-base font-semibold text-foreground">InfraNexus</span>
             </div>
             <h1 className="text-2xl font-semibold tracking-tight">欢迎回来</h1>
             <p className="text-sm text-muted-foreground">选择登录方式，进入企业管理控制台</p>
@@ -327,7 +326,7 @@ export default function LoginPage() {
               </InputGroup>
               {passwordMissing && <FieldError id="login-password-error">请输入密码</FieldError>}
               {capsLock && !passwordMissing && (
-                <p role="status" className="flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400">
+                <p role="status" className="flex items-center gap-1.5 text-xs text-warning">
                   <Info className="size-3.5" />
                   大写锁定已开启
                 </p>

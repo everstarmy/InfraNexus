@@ -3,10 +3,17 @@ import { ConditionEditor, type Condition } from "./condition"
 import { useState } from "react"
 import { useLocation } from "react-router-dom"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { DataTable, type ColumnDef } from "@/components/data-table"
+import { DataTable, DataTableCard, type ColumnDef } from "@/components/data-table"
+import { PageHeader } from "@/components/common/page-header"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { NativeSelect } from "@/components/ui/native-select"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { useConfirm } from "@/components/common/confirm-dialog"
 import { useAuth } from "@/stores/auth-context"
 import { collection } from "@/services/collection"
@@ -287,20 +294,32 @@ function Editor({
         <div className="flex flex-wrap items-center gap-2">
           {can("collection:credentials") ? (
             <>
-              <NativeSelect
-                aria-label="SNMP 凭据"
-                value={draft.credential ?? ""}
-                onChange={(e) => setDraft({ ...draft, credential: e.target.value || undefined })}
+              <Select
+                value={draft.credential || "__empty__"}
+                items={[
+                  { value: "__empty__", label: "选择 SNMP 凭据" },
+                  ...(list.data
+                    ?.filter((c) => !c.revoked && c.kind.startsWith("snmp_"))
+                    .map((c) => ({ value: c.id, label: c.name })) ?? []),
+                ]}
+                onValueChange={(next) =>
+                  setDraft({ ...draft, credential: !next || next === "__empty__" ? undefined : next })
+                }
               >
-                <option value="">选择 SNMP 凭据</option>
-                {list.data
-                  ?.filter((c) => !c.revoked && c.kind.startsWith("snmp_"))
-                  .map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-              </NativeSelect>
+                <SelectTrigger aria-label="SNMP 凭据" className="min-w-40">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__empty__">选择 SNMP 凭据</SelectItem>
+                  {list.data
+                    ?.filter((c) => !c.revoked && c.kind.startsWith("snmp_"))
+                    .map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
               <Button variant="outline" onClick={() => setCredentials(true)}>
                 管理凭据
               </Button>
@@ -325,21 +344,33 @@ function Editor({
         启用此节点接收
       </label>
       {snmp && <Browser modules={[...catalog.builtins, ...(current?.policy.modules ?? [])]} />}
-      <NativeSelect
-        aria-label="回载历史策略"
-        value=""
-        onChange={(e) => {
-          const v = versions.data?.find((x) => x.id === e.target.value)
+      <Select
+        value="__empty__"
+        items={[
+          { value: "__empty__", label: "载入历史版本为草稿" },
+          ...(versions.data?.map((v) => ({
+            value: v.id,
+            label: `V${v.version} · ${formatDateTime(v.created_at)}`,
+          })) ?? []),
+        ]}
+        onValueChange={(next) => {
+          if (!next || next === "__empty__") return
+          const v = versions.data?.find((x) => x.id === next)
           if (v) load(v.policy)
         }}
       >
-        <option value="">载入历史版本为草稿</option>
-        {versions.data?.map((v) => (
-          <option key={v.version} value={v.id}>
-            V{v.version} · {formatDateTime(v.created_at)}
-          </option>
-        ))}
-      </NativeSelect>
+        <SelectTrigger aria-label="回载历史策略" className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="__empty__">载入历史版本为草稿</SelectItem>
+          {versions.data?.map((v) => (
+            <SelectItem key={v.version} value={v.id}>
+              V{v.version} · {formatDateTime(v.created_at)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
       <p className="text-muted-foreground">
         来源绑定填写 ip、device（设备 UUID），可限定引擎与有效时间。未绑定或存在歧义时只隔离保存。
       </p>
@@ -518,95 +549,126 @@ function Console({ protocol }: { protocol: Protocol }) {
   })
   nodes.data?.forEach((n) => options.set(n.id, n.name))
   return (
-    <div className="grid grid-cols-12 gap-4">
-      <div className="col-span-12 flex flex-wrap items-center gap-3">
-        <h1 className="text-xl font-semibold">
-          {protocol === "snmp" ? "SNMP 接收" : "Syslog 日志"}
-        </h1>
-        <NativeSelect
-          aria-label="接收节点"
-          value={node}
-          onChange={(e) => {
-            setChoice(e.target.value)
-            setSelected(undefined)
-            setBefore(undefined)
-          }}
-        >
-          {[...options].map(([id, name]) => (
-            <option key={id} value={id}>
-              {name}
-            </option>
-          ))}
-        </NativeSelect>
-        {!catalog.data.enabled && <span>时序库未启用，接收已关闭</span>}
+    <div className="grid min-w-0 grid-cols-12 gap-3">
+      <div className="col-span-12 rounded-2xl border border-border bg-card px-4 py-3 shadow-[var(--shadow-card)]">
+        <PageHeader
+          variant="card"
+          title={protocol === "snmp" ? "SNMP 接收": "Syslog 日志"}
+          meta={
+            !catalog.data.enabled ? (
+              <span className="text-xs text-warning">时序库未启用，接收已关闭</span>
+            ) : undefined
+          }
+          actions={
+            <Select
+              value={node}
+              items={[...options].map(([id, name]) => ({ value: id, label: name }))}
+              onValueChange={(next) => {
+                if (!next) return
+                setChoice(next)
+                setSelected(undefined)
+                setBefore(undefined)
+              }}
+            >
+              <SelectTrigger aria-label="接收节点" className="min-w-32">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {[...options].map(([id, name]) => (
+                  <SelectItem key={id} value={id}>
+                    {name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          }
+        />
       </div>
-      <div className="col-span-12 min-w-0 space-y-4 xl:col-span-8">
-        <div className="flex flex-wrap gap-2">
-          <Input
-            className="max-w-48"
-            placeholder="搜索脱敏内容"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value)
-              setBefore(undefined)
-            }}
-          />
-          <Input
-            className="max-w-48"
-            placeholder="来源 IP"
-            value={source}
-            onChange={(e) => {
-              setSource(e.target.value)
-              setBefore(undefined)
-            }}
-          />
-          <Input
-            className="max-w-60"
-            placeholder={protocol === "snmp" ? "通知 OID" : "日志分类"}
-            value={oid}
-            onChange={(e) => {
-              setOID(e.target.value)
-              setBefore(undefined)
-            }}
-          />
-          <NativeSelect
-            aria-label="解析状态"
-            value={state}
-            onChange={(e) => {
-              setState(e.target.value)
-              setBefore(undefined)
-            }}
-          >
-            <option value="">全部状态</option>
-            {Object.entries(status).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v}
-              </option>
-            ))}
-          </NativeSelect>
-          {before && (
-            <Button variant="outline" onClick={() => setBefore(undefined)}>
-              回到实时
-            </Button>
-          )}
-        </div>
-        {rows.isError ? (
-          <Button onClick={() => rows.refetch()}>读取失败，重试</Button>
-        ) : (
+      <div className="col-span-12 min-w-0 space-y-3 xl:col-span-8">
+        <DataTableCard
+          label="接收报文"
+          error={rows.error}
+          hasData={Boolean(rows.data)}
+          onRetry={() => void rows.refetch()}
+          retrying={rows.isFetching}
+          actions={
+            rows.data?.length === 50 ? (
+              <Button size="sm" variant="outline" onClick={() => setBefore(rows.data!.at(-1))}>
+                更早记录
+              </Button>
+            ) : undefined
+          }
+        >
           <DataTable
             columns={columns}
             data={rows.data ?? []}
             loading={rows.isLoading}
             onRefresh={() => void rows.refetch()}
+            hideSearch
+            searchTrailing={
+              <>
+                <Input
+                  className="h-8 max-w-44 text-xs"
+                  placeholder="搜索脱敏内容"
+                  value={search}
+                  onChange={(e) => {
+                    setSearch(e.target.value)
+                    setBefore(undefined)
+                  }}
+                />
+                <Input
+                  className="h-8 max-w-36 text-xs"
+                  placeholder="来源 IP"
+                  value={source}
+                  onChange={(e) => {
+                    setSource(e.target.value)
+                    setBefore(undefined)
+                  }}
+                />
+                <Input
+                  className="h-8 max-w-44 text-xs"
+                  placeholder={protocol === "snmp" ? "通知 OID": "日志分类"}
+                  value={oid}
+                  onChange={(e) => {
+                    setOID(e.target.value)
+                    setBefore(undefined)
+                  }}
+                />
+                <Select
+                  value={state || "__all__"}
+                  items={[
+                    { value: "__all__", label: "全部状态" },
+                    ...Object.entries(status).map(([k, v]) => ({ value: k, label: v })),
+                  ]}
+                  onValueChange={(next) => {
+                    setState(!next || next === "__all__" ? "" : next)
+                    setBefore(undefined)
+                  }}
+                >
+                  <SelectTrigger aria-label="解析状态" className="min-w-28">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__all__">全部状态</SelectItem>
+                    {Object.entries(status).map(([k, v]) => (
+                      <SelectItem key={k} value={k}>
+                        {v}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {before && (
+                  <Button size="sm" variant="outline" onClick={() => setBefore(undefined)}>
+                    回到实时
+                  </Button>
+                )}
+              </>
+            }
+            emptyTitle="暂无接收报文"
           />
-        )}
-        {rows.data?.length === 50 && (
-          <Button variant="outline" onClick={() => setBefore(rows.data!.at(-1))}>
-            更早记录
-          </Button>
-        )}
+        </DataTableCard>
         {selected && (
-          <section className="space-y-3 rounded-lg border bg-card p-4 text-sm wrap-anywhere">
+          <section className="space-y-3 rounded-2xl border border-border bg-card p-4 text-sm shadow-[var(--shadow-card)] wrap-anywhere">
             <h2 className="font-semibold">
               解析详情 · {selected.source} · {formatDateTime(selected.received)}
             </h2>

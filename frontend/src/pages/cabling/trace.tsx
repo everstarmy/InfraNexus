@@ -11,7 +11,13 @@ import {
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { getErrorMessage } from "@/lib/api-error"
 import { getTrace, type CabTrace, type TraceSource } from "@/services/cabling"
 
@@ -148,17 +154,27 @@ function TracePanel({ kind, id, at }: TraceSource) {
             >
               反向查看
             </Button>
-            <NativeSelect
-              aria-label="起查通道"
-              value={lane}
-              onChange={(e) => setLane(Number(e.target.value))}
+            <Select
+              value={String(lane)}
+              items={Array.from({ length: data.width }, (_, i) => ({
+                value: String(i + 1),
+                label: `通道 ${i + 1}`,
+              }))}
+              onValueChange={(next) => {
+                if (next) setLane(Number(next))
+              }}
             >
-              {Array.from({ length: data.width }, (_, i) => (
-                <NativeSelectOption key={i} value={i + 1}>
-                  通道 {i + 1}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+              <SelectTrigger aria-label="起查通道" className="min-w-28">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {Array.from({ length: data.width }, (_, i) => (
+                  <SelectItem key={i} value={String(i + 1)}>
+                    通道 {i + 1}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
           <details className="text-xs text-muted-foreground">
             <summary className="cursor-pointer">核对时间和完整版本号</summary>

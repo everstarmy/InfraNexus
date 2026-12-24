@@ -46,7 +46,7 @@ export function SyncReportDialog({ report, onOpenChange }: { report: RouteSyncRe
           </div>
         ) : (
           <p className="flex items-center gap-2 rounded-lg border border-dashed px-3 py-3 text-xs text-muted-foreground">
-            <CheckCircle2 className="size-4 text-emerald-500" />
+            <CheckCircle2 className="size-4 text-success"/>
             所有受控路由均已登记，接口权限点与鉴权策略保持一致
           </p>
         )}

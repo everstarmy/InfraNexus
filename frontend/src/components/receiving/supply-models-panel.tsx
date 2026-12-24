@@ -529,7 +529,7 @@ function SupplyAddDialog({
                           {existing?.status === 1 && (
                             <Badge
                               variant="secondary"
-                              className="border border-emerald-500/25 bg-emerald-500/10 text-[11px] font-normal text-emerald-700 dark:text-emerald-300"
+                              className="border border-success/25 bg-success-soft text-[11px] font-normal text-success"
                             >
                               已关联
                             </Badge>
@@ -926,7 +926,7 @@ export function SupplyModelsPanel({
                           {row.status === 1 ? (
                             <Badge
                               variant="secondary"
-                              className="h-5 gap-1 border border-emerald-500/25 bg-emerald-500/10 px-1.5 text-[11px] font-normal text-emerald-700 dark:text-emerald-300"
+                              className="h-5 gap-1 border border-success/25 bg-success-soft px-1.5 text-[11px] font-normal text-success"
                             >
                               <CheckCircle2 className="size-3" />
                               供货启用
@@ -946,7 +946,7 @@ export function SupplyModelsPanel({
                           ) : (
                             <Badge
                               variant="outline"
-                              className="h-5 gap-1 border-amber-500/40 bg-amber-500/10 px-1.5 text-[11px] font-normal text-amber-700 dark:text-amber-300"
+                              className="h-5 gap-1 border-warning/40 bg-warning-soft px-1.5 text-[11px] font-normal text-warning"
                             >
                               <AlertTriangle className="size-3" />
                               {unavailableReason}

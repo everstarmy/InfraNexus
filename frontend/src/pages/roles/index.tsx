@@ -1,18 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useSearchParams } from "react-router-dom"
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Crown, KeyRound, Lock, Pencil, Plus, ShieldCheck, ShieldOff, Trash2, UsersRound } from "lucide-react"
-import { DataTable, DataTableCard, DataTableTitle, createActionsColumn, type ColumnDef } from "@/components/data-table"
+import { Crown, KeyRound, Lock, Pencil, Plus, Power, ShieldCheck, Trash2, UsersRound } from "lucide-react"
+import { DataTable, DataTableCard, createActionsColumn, type ColumnDef } from "@/components/data-table"
 import { DataTableColumnHeader } from "@/components/data-table/data-table-column-header"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Switch } from "@/components/ui/switch"
 import { toast } from "@/components/ui/toast"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { BuiltinBadge } from "@/components/common/badges"
+import { BuiltinBadge, StatusDot } from "@/components/common/badges"
 import { useConfirm } from "@/components/common/confirm-dialog"
 import { isForbiddenQueryError } from "@/components/common/query-error-state"
-import { StatCard, StatGrid } from "@/components/common/stat-card"
 import { formatDateTime } from "@/lib/format"
 import { notify } from "@/lib/notify"
 import { queryKeys } from "@/lib/query-keys"
@@ -188,7 +185,7 @@ export default function RolesPage() {
           const role = row.original
           return (
             <div className="flex min-w-0 items-center gap-3">
-              <div className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg", role.built_in ? "bg-amber-500/10 text-amber-600 dark:text-amber-400" : "bg-primary/10 text-primary")}>
+              <div className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg", role.built_in ? "bg-warning-soft text-warning": "bg-primary/10 text-primary")}>
                 {role.built_in ? <Crown className="size-4.5" /> : <ShieldCheck className="size-4.5" />}
               </div>
               <div className="min-w-0 flex-1">
@@ -237,7 +234,7 @@ export default function RolesPage() {
         header: ({ column }) => <DataTableColumnHeader column={column} title="权限点" />,
         cell: ({ row }) =>
           row.original.code === "admin" ? (
-            <Badge variant="outline" className="border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300">
+            <Badge variant="outline" className="border-warning/30 bg-warning-soft text-warning">
               全部权限
             </Badge>
           ) : (
@@ -247,29 +244,9 @@ export default function RolesPage() {
       {
         id: "status",
         accessorKey: "status",
+        size: 92,
         header: ({ column }) => <DataTableColumnHeader column={column} title="状态" />,
-        cell: ({ row }) => {
-          const role = row.original
-          const disabledReason = role.built_in ? "内置角色不可停用" : !can("roles:update") ? "没有编辑角色的权限" : ""
-          const control = (
-            <div className="flex items-center gap-2.5" onClick={(e) => e.stopPropagation()}>
-              <Switch
-                checked={role.status === 1}
-                disabled={!!disabledReason || pending.has(role.id) || query.isPlaceholderData}
-                onCheckedChange={(checked) => void toggleStatus(role, checked)}
-                aria-label={role.status === 1 ? "停用角色" : "启用角色"}
-              />
-            </div>
-          )
-          return disabledReason ? (
-            <Tooltip>
-              <TooltipTrigger render={<div className="inline-flex" />}>{control}</TooltipTrigger>
-              <TooltipContent>{disabledReason}</TooltipContent>
-            </Tooltip>
-          ) : (
-            control
-          )
-        },
+        cell: ({ row }) => <StatusDot active={row.original.status === 1} />,
       },
       {
         id: "created_at",
@@ -303,6 +280,29 @@ export default function RolesPage() {
             onSelect: (r) => setForm(r),
           },
           {
+            key: "toggle-status",
+            label: role.status === 1 ? "停用角色": "启用角色",
+            icon: <Power />,
+            disabled: pending.has(role.id),
+            hidden: role.built_in || !can("roles:update"),
+            onSelect: (r) => {
+              if (r.status === 1) {
+                void confirm({
+                  tone: "destructive",
+                  title: `停用角色「${r.name}」？`,
+                  description:
+                    r.user_count > 0
+                      ? `停用后，该角色下的 ${r.user_count} 名成员将暂时失去此角色授予的权限。`
+                      :"停用后该角色将暂不参与权限校验。",
+                  confirmText: "确认停用",
+                  onConfirm: () => toggleStatus(r, false),
+                })
+              } else {
+                void toggleStatus(r, true)
+              }
+            },
+          },
+          {
             key: "delete",
             label: role.built_in ? "内置角色不可删除" : "删除角色",
             icon: role.built_in ? <Lock /> : <Trash2 />,
@@ -314,40 +314,40 @@ export default function RolesPage() {
         ],
       }),
     ],
-    [can, pending, toggleStatus, remove, query.isPlaceholderData],
+    [can, confirm, pending, toggleStatus, remove, query.isPlaceholderData],
   )
 
   const stats = {
     total,
     builtIn: roles.filter((r) => r.built_in).length,
     disabled: roles.filter((r) => r.status !== 1).length,
-    grants: roles.reduce((sum, r) => sum + r.user_count, 0),
-    grantedRoles: roles.filter((r) => r.user_count > 0).length,
   }
   const hasStatsData = !listUnavailable && Boolean(query.data)
 
   return (
-    <div className="table-workspace flex min-w-0 flex-col gap-2">
-      <StatGrid>
-        <StatCard label="角色总数" value={listUnavailable ? "—" : stats.total} icon={ShieldCheck} tone="primary" loading={query.isLoading} hint={hasStatsData ? `本页 ${roles.length} 项` : undefined} />
-        <StatCard label="内置角色（本页）" value={listUnavailable ? "—" : stats.builtIn} icon={Crown} tone="warning" loading={query.isLoading} hint={hasStatsData ? `自定义 ${roles.length - stats.builtIn} 项` : undefined} />
-        <StatCard label="成员绑定（本页）" value={listUnavailable ? "—" : stats.grants} icon={UsersRound} tone="info" loading={query.isLoading} hint={hasStatsData ? `已授权 ${stats.grantedRoles} 个角色` : undefined} />
-        <StatCard label="停用角色（本页）" value={listUnavailable ? "—" : stats.disabled} icon={ShieldOff} tone="default" loading={query.isLoading} hint={hasStatsData ? `启用中 ${roles.length - stats.disabled} 项` : undefined} />
-      </StatGrid>
-
+    <div className="table-workspace flex min-w-0 flex-col gap-3">
       <DataTableCard
         className="table-workspace-body"
         label="角色列表"
-        title={<DataTableTitle title={search ? "搜索结果" : "全部角色"} count={total} />}
-        actions={
+        pageTitle="角色管理"
+        pageMeta={
+          hasStatsData && (stats.builtIn > 0 || stats.disabled > 0) ? (
+            <>
+              <span>本页内置 <span className="font-mono">{stats.builtIn}</span></span>
+              {stats.disabled > 0 && (
+                <>
+                  <span>·</span>
+                  <span>本页停用 <span className="font-mono">{stats.disabled}</span></span>
+                </>
+              )}
+            </>
+          ) : undefined
+        }
+        pageActions={
           can("roles:create") && (
-            <Button
-              size="icon"
-              onClick={() => setForm("new")}
-              title="新建角色"
-              aria-label="新建角色"
-            >
+            <Button onClick={() => setForm("new")}>
               <Plus />
+              新建角色
             </Button>
           )
         }
@@ -379,8 +379,7 @@ export default function RolesPage() {
           enableColumnPinning
           initialColumnPinning={{ start: ["name"], end: ["actions"] }}
           tablePreference={user?.id ? { userId: user.id, tableId: "roles", schemaVersion: 1 } : undefined}
-          emptyTitle="还没有角色"
-          emptyDescription="创建角色并分配权限点，再将角色授予成员"
+          emptyTitle="暂无角色"
         />
       </DataTableCard>
 

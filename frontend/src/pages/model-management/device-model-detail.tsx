@@ -484,7 +484,7 @@ function DeviceModelDetail({ id }: { id: string }) {
               {physicalSpec.rated_power_w === null ? "" : ` · ${physicalSpec.rated_power_w}W`}
             </Badge>
           ) : (
-            <Badge variant="outline" className="font-normal text-amber-600 dark:text-amber-400">
+            <Badge variant="outline" className="font-normal text-warning">
               未设置（发布首个配置前必填）
             </Badge>
           )}
@@ -697,7 +697,7 @@ function DeviceModelDetail({ id }: { id: string }) {
               {dirty && (
                 <Badge
                   variant="outline"
-                  className="border-amber-500/40 bg-amber-500/10 text-[11px] font-normal text-amber-600 dark:text-amber-400"
+                  className="border-warning/40 bg-warning-soft text-[11px] font-normal text-warning"
                 >
                   未保存修改
                 </Badge>

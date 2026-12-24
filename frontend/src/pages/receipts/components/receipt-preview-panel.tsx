@@ -231,7 +231,7 @@ export function ReceiptPreviewPanel({
 
             {previewData.warnings.length > 0 && (
               <div className="space-y-2">
-                <div className="flex items-center gap-1.5 text-xs font-medium text-amber-600 dark:text-amber-400">
+                <div className="flex items-center gap-1.5 text-xs font-medium text-warning">
                   <AlertTriangle className="size-4" />
                   提示信息 ({previewData.warnings.length}) — 不阻塞提交，可在资产生成后逐件补录组件序列号
                 </div>
@@ -240,11 +240,11 @@ export function ReceiptPreviewPanel({
                     {groupedWarnings.map((group) => (
                       <details
                         key={group.key}
-                        className="group rounded-md border border-amber-500/30 bg-amber-500/5"
+                        className="group rounded-md border border-warning/30 bg-warning-soft"
                       >
-                        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-xs transition-colors hover:bg-amber-500/10 [&::-webkit-details-marker]:hidden">
+                        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-xs transition-colors hover:bg-warning-soft [&::-webkit-details-marker]:hidden">
                           <span className="flex min-w-0 items-center gap-2">
-                            <ChevronDown className="size-3.5 shrink-0 text-amber-600 transition-transform group-open:rotate-180 dark:text-amber-400" />
+                            <ChevronDown className="size-3.5 shrink-0 text-warning transition-transform group-open:rotate-180"/>
                             <span className="truncate font-mono font-medium text-foreground">
                               {group.label}
                             </span>
@@ -254,17 +254,17 @@ export function ReceiptPreviewPanel({
                           </span>
                           <Badge
                             variant="outline"
-                            className="shrink-0 border-amber-500/40 bg-background/80 px-1.5 py-0 font-mono text-[10px] text-amber-700 dark:text-amber-300"
+                            className="shrink-0 border-warning/40 bg-background/80 px-1.5 py-0 font-mono text-[10px] text-warning"
                           >
                             {group.issues.length} 项
                           </Badge>
                         </summary>
-                        <div className="max-h-48 space-y-1.5 overflow-y-auto border-t border-amber-500/20 p-2">
+                        <div className="max-h-48 space-y-1.5 overflow-y-auto border-t border-warning/20 p-2">
                           {group.issues.map((issue, idx) => (
                             <button
                               key={idx}
                               type="button"
-                              className="flex w-full items-center justify-between gap-2 rounded bg-background/80 px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-amber-500/10"
+                              className="flex w-full items-center justify-between gap-2 rounded bg-background/80 px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-warning-soft"
                               onClick={() => onLocateIssue(issue)}
                             >
                               <span className="min-w-0 truncate">
@@ -273,7 +273,7 @@ export function ReceiptPreviewPanel({
                                 </span>
                                 {issue.message}
                               </span>
-                              <span className="shrink-0 text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                              <span className="shrink-0 text-[11px] font-medium text-warning">
                                 定位条目 →
                               </span>
                             </button>
@@ -290,19 +290,19 @@ export function ReceiptPreviewPanel({
                         <button
                           key={idx}
                           type="button"
-                          className="w-full text-left rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs hover:bg-amber-500/10 transition-colors flex items-center justify-between gap-2"
+                          className="w-full text-left rounded-md border border-warning/30 bg-warning-soft px-3 py-2 text-xs hover:bg-warning-soft transition-colors flex items-center justify-between gap-2"
                           onClick={() => onLocateIssue(issue)}
                         >
                           <span className="min-w-0">
                             {deviceLabel && (
-                              <span className="mr-1.5 inline-block rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-medium text-amber-700 dark:text-amber-300">
+                              <span className="mr-1.5 inline-block rounded bg-warning-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-warning">
                                 {deviceLabel}
                               </span>
                             )}
                             <span className="font-mono text-[11px] text-muted-foreground mr-2">[{issue.field}]</span>
                             {issue.message}
                           </span>
-                          <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400 shrink-0">
+                          <span className="text-[11px] font-medium text-warning shrink-0">
                             定位条目 →
                           </span>
                         </button>
@@ -314,7 +314,7 @@ export function ReceiptPreviewPanel({
             )}
 
             {previewData.can_complete && previewData.errors.length === 0 && previewData.warnings.length === 0 && (
-              <div className="flex items-center gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/5 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-400">
+              <div className="flex items-center gap-2 rounded-md border border-success/30 bg-success-soft px-3 py-2 text-xs text-success">
                 <CheckCircle2 className="size-4" />
                 全部台次、照片及组件序列号校验无误，可直接点击「完成整单验收」。
               </div>

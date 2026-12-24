@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { useLocation, useNavigate } from "react-router-dom"
-import { Building2, FilePlus2, LogOut, Moon, Network, Search, Sun, Users } from "lucide-react"
+import { Building2, ClipboardCheck, ClipboardPlus, FilePlus2, LogOut, Moon, Network, Search, Server, Sun, Users } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   Command,
@@ -15,6 +15,7 @@ import {
 import { Kbd } from "@/components/ui/kbd"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
 import { flattenTree } from "@/lib/tree"
+import { assetsService } from "@/services/assets"
 import { departmentsService } from "@/services/departments"
 import { usersService } from "@/services/users"
 import { useAuth } from "@/stores/auth-context"
@@ -57,11 +58,17 @@ export function AppCommandPalette({ onLogout, isDark, onToggleTheme }: AppComman
   const userSearchAllowed = can("api:GET:/api/v1/users")
   const detailAllowed = can("api:GET:/api/v1/users/:id")
   const departmentSearchAllowed = can("api:GET:/api/v1/departments/tree")
+  const deviceSearchAllowed = can("assets:devices:read")
 
   const userSearch = useQuery({
     queryKey: ["command", "users", user?.id, debouncedSearch],
     queryFn: async ({ signal }) => (await usersService.list({ page: 1, page_size: 8, keyword: debouncedSearch }, signal)).data,
     enabled: open && userSearchAllowed && debouncedSearch.length >= 2,
+  })
+  const deviceSearch = useQuery({
+    queryKey: ["command", "devices", user?.id, debouncedSearch],
+    queryFn: async ({ signal }) => (await assetsService.listDevices({ page: 1, page_size: 6, search: debouncedSearch }, signal)).data,
+    enabled: open && deviceSearchAllowed && debouncedSearch.length >= 2,
   })
   const departmentSearch = useQuery({
     queryKey: ["command", "departments", user?.id, debouncedSearch],
@@ -86,7 +93,7 @@ export function AppCommandPalette({ onLogout, isDark, onToggleTheme }: AppComman
   const shortcut = isMac ? "⌘K" : "Ctrl+K"
   const isSearchingEntities = debouncedSearch.length >= 2
   const queryDebouncing = search.trim().length >= 2 && search.trim() !== debouncedSearch
-  const dynamicLoading = isSearchingEntities && ((userSearchAllowed && userSearch.isFetching) || (departmentSearchAllowed && departmentSearch.isFetching))
+  const dynamicLoading = isSearchingEntities && ((userSearchAllowed && userSearch.isFetching) || (departmentSearchAllowed && departmentSearch.isFetching) || (deviceSearchAllowed && deviceSearch.isFetching))
 
   useEffect(() => {
     setRecentRoutes(readRecentRoutes(storageKey))
@@ -139,12 +146,12 @@ export function AppCommandPalette({ onLogout, isDark, onToggleTheme }: AppComman
         variant="outline"
         size="sm"
         onClick={() => setOpen(true)}
-        className="hidden h-8 w-48 justify-between rounded-lg border-border/75 bg-card/70 px-2.5 text-xs font-normal text-muted-foreground shadow-none transition-colors hover:border-border hover:bg-card hover:text-foreground md:flex xl:w-56"
+        className="hidden h-8 w-52 justify-between rounded-lg border-border bg-muted/60 px-2.5 text-xs font-normal text-muted-foreground shadow-none transition-colors hover:border-border-strong hover:bg-muted hover:text-foreground md:flex xl:w-60"
       >
-        <span className="flex items-center gap-2"><Search className="size-3.5 text-muted-foreground/80" />搜索页面与操作…</span>
-        <Kbd className="h-4.5 px-1.5 text-[10px]">{shortcut}</Kbd>
+        <span className="flex items-center gap-1.5"><Search className="size-3.5 text-muted-foreground"/>搜索页面、设备或用户…</span>
+        <Kbd className="h-5 rounded border border-border bg-card px-1.5 text-[10px]">{shortcut}</Kbd>
       </Button>
-      <Button variant="ghost" size="icon-sm" className="rounded-lg text-muted-foreground hover:bg-muted/70 hover:text-foreground md:hidden" onClick={() => setOpen(true)} aria-label="搜索页面与操作">
+      <Button variant="ghost" size="icon-sm" className="size-8 rounded-lg text-subtle-foreground hover:text-foreground md:hidden" onClick={() => setOpen(true)} aria-label="搜索页面或操作">
         <Search className="size-4" />
       </Button>
 
@@ -155,12 +162,12 @@ export function AppCommandPalette({ onLogout, isDark, onToggleTheme }: AppComman
           if (!next) setSearch("")
         }}
         title="全局导航"
-        description="搜索页面、用户、部门或执行快捷操作"
+        description="搜索页面、设备、用户、部门或执行快捷操作"
       >
         <Command>
-          <CommandInput value={search} onValueChange={setSearch} placeholder="搜索页面、用户、部门或操作…" />
+          <CommandInput value={search} onValueChange={setSearch} placeholder="搜索页面、设备 SN、用户、部门或操作…"/>
           <CommandList>
-            <CommandEmpty>{dynamicLoading || queryDebouncing ? "正在搜索…" : "未找到相关页面、用户、部门或操作"}</CommandEmpty>
+            <CommandEmpty>{dynamicLoading || queryDebouncing ? "正在搜索…": "未找到匹配项"}</CommandEmpty>
             {!search.trim() && recentPages.length > 0 && (
               <CommandGroup heading="最近访问">
                 {recentPages.map((item) => (
@@ -234,7 +241,30 @@ export function AppCommandPalette({ onLogout, isDark, onToggleTheme }: AppComman
                 {departmentSearch.isSuccess && departmentSearch.data.length === 0 && <CommandItem disabled value={`${debouncedSearch} 没有匹配的部门`}>没有匹配的部门。</CommandItem>}
               </CommandGroup>
             )}
-            <CommandGroup heading="快捷创建">
+            {isSearchingEntities && deviceSearchAllowed && (
+              <CommandGroup heading={deviceSearch.isFetching ? "正在搜索设备…": "设备资产"}>
+                {deviceSearch.isFetching && <CommandItem disabled value={`${debouncedSearch} 正在搜索设备`}>正在查询设备…</CommandItem>}
+                {deviceSearch.data?.items.map((dev) => (
+                  <CommandItem
+                    key={`device-${dev.id}`}
+                    value={`设备 ${dev.asset_code} ${dev.serial_number} ${dev.model_name ?? ""}`}
+                    onSelect={() => go(`/assets/devices/${encodeURIComponent(dev.id)}`)}
+                  >
+                    <Server className="text-muted-foreground"/>
+                    <span className="font-mono text-xs">{dev.asset_code || dev.serial_number}</span>
+                    <span className="ml-auto truncate font-mono text-xs text-muted-foreground">{dev.serial_number}</span>
+                  </CommandItem>
+                ))}
+                {deviceSearch.isSuccess && deviceSearch.data.items.length === 0 && <CommandItem disabled value={`${debouncedSearch} 没有匹配的设备`}>没有匹配的设备</CommandItem>}
+              </CommandGroup>
+            )}
+            <CommandGroup heading="快捷操作">
+              {can("work-orders:create") && (
+                <CommandItem value="发起工单 新建工单" onSelect={() => go("/work-orders/new")}><ClipboardPlus /><span>发起工单</span></CommandItem>
+              )}
+              {can("receipts:create") && (
+                <CommandItem value="发起分批验收 到货验收" onSelect={() => go("/receipts?create=1")}><ClipboardCheck /><span>到货验收</span></CommandItem>
+              )}
               {can("users:create") && (
                 <CommandItem value="新建用户 创建用户" onSelect={() => go("/users?create=1")}><Users /><span>新建用户</span></CommandItem>
               )}
@@ -247,7 +277,7 @@ export function AppCommandPalette({ onLogout, isDark, onToggleTheme }: AppComman
             </CommandGroup>
             <CommandGroup heading="偏好与账号">
               <CommandItem value="切换主题 深色 浅色" onSelect={() => { onToggleTheme(); close() }}>
-                {isDark ? <Sun className="text-amber-500" /> : <Moon />}
+                {isDark ? <Sun className="text-warning"/> : <Moon />}
                 <span>切换至{isDark ? "浅色" : "深色"}模式</span>
               </CommandItem>
               <CommandItem value="退出登录 注销" onSelect={() => { close(); onLogout() }}>

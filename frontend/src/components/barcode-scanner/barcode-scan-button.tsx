@@ -320,8 +320,8 @@ export function BarcodeScannerPanel({
                 className="pointer-events-none absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-black/55 px-2.5 py-1 text-xs font-medium text-white/95 ring-1 ring-white/15 backdrop-blur-md"
               >
                 <span className="relative flex size-2">
-                  <span className="animate-soft-ping absolute inline-flex size-full rounded-full bg-emerald-400" />
-                  <span className="relative inline-flex size-2 rounded-full bg-emerald-400" />
+                  <span className="animate-soft-ping absolute inline-flex size-full rounded-full bg-success"/>
+                  <span className="relative inline-flex size-2 rounded-full bg-success"/>
                 </span>
                 实时识别中
               </div>
@@ -377,7 +377,7 @@ export function BarcodeScannerPanel({
           )}
 
           {isCameraError && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-muted/95 p-5 text-center dark:bg-zinc-900/95">
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-muted/95 p-5 text-center">
               <div className="flex size-11 items-center justify-center rounded-full bg-destructive/12 text-destructive ring-1 ring-destructive/20">
                 <CameraOff aria-hidden="true" className="size-5" />
               </div>

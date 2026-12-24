@@ -183,7 +183,7 @@ export function RolePermissionDialog({ role, onOpenChange }: { role: RoleDTO | n
                   <AlertDescription>
                     <p className="font-medium text-foreground">权限变更：新增 {addedCount}，移除 {removedCount}</p>
                     <ul className="mt-1.5 max-h-16 space-y-0.5 overflow-y-auto text-xs text-muted-foreground">
-                      {addedPermissions.map((name) => <li key={`added-${name}`}><span className="mr-1 font-semibold text-emerald-700 dark:text-emerald-300">+</span>{name}</li>)}
+                      {addedPermissions.map((name) => <li key={`added-${name}`}><span className="mr-1 font-semibold text-success">+</span>{name}</li>)}
                       {removedPermissions.map((name) => <li key={`removed-${name}`}><span className="mr-1 font-semibold text-destructive">−</span>{name}</li>)}
                     </ul>
                   </AlertDescription>

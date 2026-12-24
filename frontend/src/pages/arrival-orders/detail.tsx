@@ -19,6 +19,7 @@ import {
 } from "lucide-react"
 import { useConfirm } from "@/components/common/confirm-dialog"
 import { SupplierPicker } from "@/components/common/company-picker"
+import { MetricStrip } from "@/components/common/metric-strip"
 import { PageHeader } from "@/components/common/page-header"
 import { ReasonPromptDialog } from "@/components/receiving/reason-dialog"
 import {
@@ -47,7 +48,6 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
@@ -292,7 +292,7 @@ export default function ArrivalOrderDetailPage() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2.5">
       <PageHeader
         title={order ? `${order.number} · ${order.name}` : "采购订单详情"}
         description={
@@ -360,44 +360,44 @@ export default function ArrivalOrderDetailPage() {
       />
 
       {order && (
-        <div className="grid grid-cols-12 gap-4">
-          <div className="col-span-12 md:col-span-4">
-            <Card>
-              <CardHeader className="pb-2">
-                <CardDescription className="text-xs">计划设备总数</CardDescription>
-                <CardTitle className="text-2xl font-semibold">{order.planned_quantity} 台</CardTitle>
-              </CardHeader>
-            </Card>
-          </div>
-          <div className="col-span-12 md:col-span-4">
-            <Card>
-              <CardHeader className="pb-2">
-                <CardDescription className="text-xs">累计通过验收</CardDescription>
-                <CardTitle className="text-2xl font-semibold text-primary">{order.accepted_quantity} 台</CardTitle>
-              </CardHeader>
-            </Card>
-          </div>
-          <div className="col-span-12 md:col-span-4">
-            <Card>
-              <CardHeader className="pb-2">
-                <CardDescription className="text-xs">剩余可收货数量</CardDescription>
-                <CardTitle className="text-2xl font-semibold">{order.remaining_quantity} 台</CardTitle>
-              </CardHeader>
-            </Card>
-          </div>
-        </div>
+        <MetricStrip
+          columns={3}
+          items={[
+            {
+              key: "planned",
+              label: "计划设备总数",
+              value: `${order.planned_quantity} 台`,
+              numericValue: order.planned_quantity,
+            },
+            {
+              key: "accepted",
+              label: "累计通过验收",
+              value: `${order.accepted_quantity} 台`,
+              numericValue: order.accepted_quantity,
+              tone: "primary",
+            },
+            {
+              key: "remaining",
+              label: "剩余可收货数量",
+              value: `${order.remaining_quantity} 台`,
+              numericValue: order.remaining_quantity,
+              tone: order.remaining_quantity > 0 ? "warning" : "default",
+            },
+          ]}
+        />
       )}
 
       {order && allowEdit && (
         <Card>
-          <CardHeader className="pb-3">
+          <CardHeader className="pb-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <CardTitle className="text-base">单据基本信息</CardTitle>
-                <CardDescription className="text-xs">
-                  {allowEdit ? "草稿阶段可修改供应商、采购单号与预计到货日期" : "单据开放或终态后基本信息只读"}
-                  {order.close_reason ? ` · 关闭/取消原因：${order.close_reason}` : ""}
-                </CardDescription>
+                <CardTitle className="text-sm font-semibold">单据基本信息</CardTitle>
+                {order.close_reason && (
+                  <CardDescription className="text-xs">
+                    关闭/取消原因：{order.close_reason}
+                  </CardDescription>
+                )}
               </div>
               {allowEdit && (
                 <Button
@@ -941,7 +941,7 @@ function AddArrivalLineDialog({
               </p>
             )}
             {deviceModelId && selectableRevisionsQuery.isSuccess && selectableRevisions.length === 0 && (
-              <p className="text-[11px] text-amber-600 dark:text-amber-400">
+              <p className="text-[11px] text-warning">
                 该设备型号当前没有处于「已发布 · 启用」状态的配置，请先在设备型号详情页发布或启用配置。
               </p>
             )}
@@ -1181,14 +1181,26 @@ function EditArrivalLineDialog({
 
             <div className="grid grid-cols-12 gap-2 rounded-lg border bg-muted/20 p-2.5">
               <div className="col-span-12 sm:col-span-4">
-                <NativeSelect className="w-full" value={kindFilter} onChange={(e) => setKindFilter(e.target.value)}>
-                  <NativeSelectOption value="">筛选类型：全部组件</NativeSelectOption>
-                  {componentKinds.map((k) => (
-                    <NativeSelectOption key={k} value={k}>
-                      {labelComponentKind(k)}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
+                <Select
+                  items={[
+                    { value: "__all__", label: "筛选类型：全部组件" },
+                    ...componentKinds.map((k) => ({ value: k, label: labelComponentKind(k) })),
+                  ]}
+                  value={kindFilter === "" ? "__all__" : kindFilter}
+                  onValueChange={(next) => setKindFilter(!next || next === "__all__" ? "" : next)}
+                >
+                  <SelectTrigger aria-label="按组件类型筛选" className="w-full">
+                    <SelectValue placeholder="筛选类型：全部组件" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__all__">筛选类型：全部组件</SelectItem>
+                    {componentKinds.map((k) => (
+                      <SelectItem key={k} value={k}>
+                        {labelComponentKind(k)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <div className="col-span-12 sm:col-span-8">
                 <Input
@@ -1264,26 +1276,50 @@ function ArrivalLineComponentRow({
     <div className="grid grid-cols-12 items-end gap-2 rounded-lg border p-3">
       <div className="col-span-12 space-y-1 sm:col-span-8">
         <Label className="text-[11px]">兼容组件版本 *</Label>
-        <NativeSelect
-          className="w-full"
+        <Select
+          items={[
+            {
+              value: "__empty__",
+              label: loading ? "加载兼容组件…" : `请选择兼容组件（${candidates.length}）`,
+            },
+            ...(selectedOutsideFilter
+              ? [
+                  {
+                    value: comp.part_model_revision_id,
+                    label: `${componentRevMap.get(comp.part_model_revision_id) ?? comp.part_model_revision_id}（当前选择）`,
+                  },
+                ]
+              : []),
+            ...candidates.map((candidate) => ({
+              value: candidate.part_model_revision_id,
+              label: formatCompatibleComponentLabel(candidate),
+            })),
+          ]}
           disabled={disabled}
-          value={comp.part_model_revision_id}
-          onChange={(e) => onChange({ ...comp, part_model_revision_id: e.target.value })}
+          value={comp.part_model_revision_id === "" ? "__empty__" : comp.part_model_revision_id}
+          onValueChange={(next) =>
+            onChange({ ...comp, part_model_revision_id: !next || next === "__empty__" ? "" : next })
+          }
         >
-          <NativeSelectOption value="">
-            {loading ? "加载兼容组件…" : `请选择兼容组件（${candidates.length}）`}
-          </NativeSelectOption>
-          {selectedOutsideFilter && (
-            <NativeSelectOption value={comp.part_model_revision_id} disabled>
-              {componentRevMap.get(comp.part_model_revision_id) ?? comp.part_model_revision_id}（当前选择）
-            </NativeSelectOption>
-          )}
-          {candidates.map((candidate) => (
-            <NativeSelectOption key={candidate.part_model_revision_id} value={candidate.part_model_revision_id}>
-              {formatCompatibleComponentLabel(candidate)}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
+          <SelectTrigger aria-label="兼容组件版本" className="w-full">
+            <SelectValue placeholder={loading ? "加载兼容组件…" : `请选择兼容组件（${candidates.length}）`} />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__empty__">
+              {loading ? "加载兼容组件…" : `请选择兼容组件（${candidates.length}）`}
+            </SelectItem>
+            {selectedOutsideFilter && (
+              <SelectItem value={comp.part_model_revision_id} disabled>
+                {componentRevMap.get(comp.part_model_revision_id) ?? comp.part_model_revision_id}（当前选择）
+              </SelectItem>
+            )}
+            {candidates.map((candidate) => (
+              <SelectItem key={candidate.part_model_revision_id} value={candidate.part_model_revision_id}>
+                {formatCompatibleComponentLabel(candidate)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
       <div className="col-span-6 space-y-1 sm:col-span-2">
         <Label className="text-[11px]">每台数量 *</Label>

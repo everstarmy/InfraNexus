@@ -19,10 +19,10 @@ import {
 } from "@/components/ui/accordion"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { getErrorMessage, isVersionConflict } from "@/lib/api-error"
 import { notify } from "@/lib/notify"
 import { queryKeys } from "@/lib/query-keys"
@@ -237,9 +237,6 @@ export function DeviceModelSharedSettings({
                 </Badge>
               )}
             </div>
-            <CardDescription className="text-xs">
-              所有配置共用，首个配置发布后锁定。
-            </CardDescription>
           </CardHeader>
           <CardContent className="split-workspace-scroll space-y-3 pt-4 pb-6">
             {canEdit && !locked ? (
@@ -247,24 +244,29 @@ export function DeviceModelSharedSettings({
                 <div className="grid grid-cols-12 gap-3">
                   <div className="col-span-12 space-y-1 sm:col-span-4">
                     <Label htmlFor="model-mounting-type">安装形态</Label>
-                    <NativeSelect
-                      id="model-mounting-type"
-                      className="w-full"
+                    <Select
+                      items={MOUNTING_TYPE_LABELS}
                       value={physical.mounting_type}
-                      onChange={(event) => {
-                        const mountingType = event.target.value as MountingType
+                      onValueChange={(next) => {
+                        if (!next) return
+                        const mountingType = next as MountingType
                         updatePhysical({
                           mounting_type: mountingType,
                           height_u: mountingType === "rack" ? physical.height_u ?? 2 : null,
                         })
                       }}
                     >
-                      {Object.entries(MOUNTING_TYPE_LABELS).map(([value, label]) => (
-                        <NativeSelectOption key={value} value={value}>
-                          {label}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
+                      <SelectTrigger id="model-mounting-type" className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {Object.entries(MOUNTING_TYPE_LABELS).map(([value, label]) => (
+                          <SelectItem key={value} value={value}>
+                            {label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                   <div className="col-span-6 space-y-1 sm:col-span-4">
                     <Label htmlFor="model-height-u">机架高度（U）</Label>
@@ -355,9 +357,6 @@ export function DeviceModelSharedSettings({
                     </Badge>
                   )}
                 </div>
-                <CardDescription className="text-xs">
-                  按组件分类维护已核验硬件兼容性清单（HCL），追加后所有配置均可选用。
-                </CardDescription>
               </div>
               {presentKinds.length > 0 && (
                 <Button

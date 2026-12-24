@@ -4,7 +4,6 @@ import {
   QueryPlaceholderNotice,
   isForbiddenQueryError,
 } from "@/components/common/query-error-state";
-import { StatCard, StatGrid } from "@/components/common/stat-card";
 import { DataTable, type ColumnDef } from "@/components/data-table";
 import { DataTableColumnHeader } from "@/components/data-table/data-table-column-header";
 import { Badge } from "@/components/ui/badge";
@@ -582,32 +581,23 @@ export default function LdapPage() {
               </span>
             );
           return (
-            <div className="flex flex-wrap gap-1 text-xs/4.5">
-              <Badge
-                variant="outline"
-                className="min-h-5 border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
-              >
+            <div className="flex flex-wrap items-center gap-1.5 text-xs tabular-nums">
+              <span className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/60 px-1.5 py-0.5 text-foreground">
+                <span className="size-1.5 rounded-full bg-success"/>
                 新增 {r.created}
-              </Badge>
-              <Badge
-                variant="outline"
-                className="min-h-5 border-sky-500/30 text-sky-700 dark:text-sky-300"
-              >
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/60 px-1.5 py-0.5 text-subtle-foreground">
                 更新 {r.updated}
-              </Badge>
-              <Badge
-                variant="outline"
-                className="min-h-5 border-amber-500/30 text-amber-700 dark:text-amber-300"
-              >
-                停用 {r.disabled}
-              </Badge>
+              </span>
+              {r.disabled > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/60 px-1.5 py-0.5 text-warning">
+                  停用 {r.disabled}
+                </span>
+              )}
               {r.failed > 0 && (
-                <Badge
-                  variant="outline"
-                  className="min-h-5 border-rose-500/30 text-rose-700 dark:text-rose-300"
-                >
+                <span className="inline-flex items-center gap-1 rounded-md border border-destructive/30 bg-destructive/10 px-1.5 py-0.5 text-destructive">
                   失败 {r.failed}
-                </Badge>
+                </span>
               )}
               {r.departments_created > 0 && (
                 <Badge variant="secondary" className="h-4.5">
@@ -744,67 +734,31 @@ export default function LdapPage() {
   );
 
   return (
-    <div className="table-workspace flex min-w-0 flex-col gap-2">
-      <StatGrid>
-        <StatCard
-          label="已接入身份源"
-          value={configsUnavailable ? "—" : configs.length}
-          icon={Waypoints}
-          tone="primary"
-          loading={configsQuery.isLoading}
-          hint={
-            configsUnavailable
-              ? "目录数据不可用"
-              : configs.length > 1
-                ? `${configs.length} 个域独立配置，支持 AD / OpenLDAP`
-                : configs[0]?.domain || "尚未接入"
-          }
-        />
-        <StatCard
-          label="允许域登录"
-          value={configsUnavailable ? "—" : configs.filter((c) => c.enabled).length}
-          icon={LogIn}
-          tone="success"
-          loading={configsQuery.isLoading}
-          hint="登录页「企业域」可选的域数量"
-        />
-        <StatCard
-          label="定时同步"
-          value={configsUnavailable ? "—" : configs.filter((c) => c.sync_enabled).length}
-          icon={Timer}
-          tone="info"
-          loading={configsQuery.isLoading}
-          hint="由后台调度器自动执行全量同步"
-        />
-        <StatCard
-          label={pagination.pageIndex > 0 ? "当前页最近同步" : "最近一次同步"}
-          value={
-            logsUnavailable
-              ? "—"
-              : lastLog
-                ? formatRelative(lastLog.started_at)
-                : "暂无"
-          }
-          icon={History}
-          tone={
-            lastLog?.status === "failed"
-              ? "danger"
-              : lastLog?.status === "partial"
-                ? "warning"
-                : "default"
-          }
-          loading={logsQuery.isLoading || logsQuery.isPlaceholderData}
-          hint={
-            lastLog
-              ? `${lastLog.domain} · ${{ running: "进行中", success: "成功", partial: "部分失败", failed: "失败", idle: "—" }[lastLog.status]}`
-              : undefined
-          }
-        />
-      </StatGrid>
+    <div className="table-workspace flex min-w-0 flex-col gap-3">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-0.5">
+        <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
+          身份源集成
+        </h1>
+        {!configsUnavailable && !configsQuery.isLoading && (
+          <span className="flex items-center gap-2 text-[13px] text-muted-foreground tabular-nums">
+            <span className="font-mono text-subtle-foreground">{configs.length} 个域</span>
+            <span>·</span>
+            <span>允许域登录 <span className="font-mono">{configs.filter((c) => c.enabled).length}</span></span>
+            <span>·</span>
+            <span>定时同步 <span className="font-mono">{configs.filter((c) => c.sync_enabled).length}</span></span>
+            {!logsUnavailable && lastLog && (
+              <>
+                <span>·</span>
+                <span>最近同步 {formatRelative(lastLog.started_at)}</span>
+              </>
+            )}
+          </span>
+        )}
+      </div>
 
       {/* Active Running Sync Task Strip */}
       {activeRunningLog && (
-        <Card className="border-sky-500/30 bg-sky-500/5 py-3 shadow-2xs">
+        <Card className="border-info/30 bg-info-soft py-3 shadow-2xs">
           <CardContent className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-48 flex-1 space-y-1.5">
               <div className="flex items-center justify-between gap-3 text-(length:--text-description)/5">
@@ -959,7 +913,7 @@ export default function LdapPage() {
                       <History />
                       同步日志
                       {running && (
-                        <span className="size-2 rounded-full bg-sky-500 motion-safe:animate-pulse" />
+                        <span className="size-2 rounded-full bg-info motion-safe:animate-pulse"/>
                       )}
                     </Button>
                     {can("ldap:create") && (
@@ -1002,8 +956,8 @@ export default function LdapPage() {
                     className={cn(
                       "flex size-10 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset",
                       inspectedConfig.type === "ad"
-                        ? "bg-sky-500/10 text-sky-600 ring-sky-500/20 dark:text-sky-300"
-                        : "bg-violet-500/10 text-violet-600 ring-violet-500/20 dark:text-violet-300",
+                        ? "bg-info-soft text-info ring-info/20"
+                        :"bg-secondary text-secondary-foreground ring-primary/15",
                     )}
                   >
                     {inspectedConfig.type === "ad" ? (
@@ -1032,7 +986,7 @@ export default function LdapPage() {
                         variant="outline"
                         className={
                           inspectedConfig.use_ssl || inspectedConfig.start_tls
-                            ? "gap-1 border-sky-500/30 text-sky-700 dark:text-sky-300"
+                            ? "gap-1 border-info/30 text-info"
                             : "text-muted-foreground"
                         }
                       >
@@ -1049,7 +1003,7 @@ export default function LdapPage() {
                       {inspectedConfig.insecure_skip_verify && (
                         <Badge
                           variant="outline"
-                          className="gap-1 border-amber-500/30 text-amber-700 dark:text-amber-300"
+                          className="gap-1 border-warning/30 text-warning"
                         >
                           <ShieldAlert className="size-3" />
                           跳过证书校验
@@ -1430,7 +1384,6 @@ export default function LdapPage() {
                 onRefresh={() => void logsQuery.refetch()}
                 isRefreshing={logsQuery.isFetching}
                 emptyTitle="暂无同步记录"
-                emptyDescription="执行一次手动同步或开启定时同步后，报表会出现在这里"
               />
             )}
           </div>

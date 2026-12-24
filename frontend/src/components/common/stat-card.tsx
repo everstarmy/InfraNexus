@@ -29,40 +29,34 @@ export const toneStyles: Record<Tone, TonePalette> = {
     meterTrack: "bg-muted",
   },
   primary: {
-    iconWell:
-      "bg-primary/10 text-primary ring-primary/20 dark:bg-primary/18 dark:text-violet-300 dark:ring-violet-400/25",
+    iconWell: "bg-secondary text-secondary-foreground ring-primary/15",
     meterFill: "bg-primary",
     meterTrack: "bg-primary/15",
   },
   success: {
-    iconWell:
-      "bg-emerald-500/10 text-emerald-700 ring-emerald-500/20 dark:bg-emerald-500/18 dark:text-emerald-300 dark:ring-emerald-400/25",
-    meterFill: "bg-emerald-500",
-    meterTrack: "bg-emerald-500/15",
+    iconWell: "bg-success/10 text-success ring-success/20",
+    meterFill: "bg-success",
+    meterTrack: "bg-success/15",
   },
   warning: {
-    iconWell:
-      "bg-amber-500/10 text-amber-700 ring-amber-500/20 dark:bg-amber-500/18 dark:text-amber-300 dark:ring-amber-400/25",
-    meterFill: "bg-amber-500",
-    meterTrack: "bg-amber-500/15",
+    iconWell: "bg-warning/10 text-warning ring-warning/25",
+    meterFill: "bg-warning",
+    meterTrack: "bg-warning/15",
   },
   danger: {
-    iconWell:
-      "bg-destructive/10 text-destructive ring-destructive/20 dark:bg-destructive/18 dark:ring-destructive/25",
+    iconWell: "bg-destructive/10 text-destructive ring-destructive/20",
     meterFill: "bg-destructive",
     meterTrack: "bg-destructive/15",
   },
   info: {
-    iconWell:
-      "bg-sky-500/10 text-sky-700 ring-sky-500/20 dark:bg-sky-500/18 dark:text-sky-300 dark:ring-sky-400/25",
-    meterFill: "bg-sky-500",
-    meterTrack: "bg-sky-500/15",
+    iconWell: "bg-info/10 text-info ring-info/20",
+    meterFill: "bg-info",
+    meterTrack: "bg-info/15",
   },
   violet: {
-    iconWell:
-      "bg-violet-500/10 text-violet-700 ring-violet-500/20 dark:bg-violet-500/18 dark:text-violet-300 dark:ring-violet-400/25",
-    meterFill: "bg-violet-500",
-    meterTrack: "bg-violet-500/15",
+    iconWell: "bg-secondary text-secondary-foreground ring-primary/15",
+    meterFill: "bg-primary",
+    meterTrack: "bg-primary/15",
   },
 };
 
@@ -90,7 +84,7 @@ function renderHint(hint: React.ReactNode) {
   }
   const parts = hint.split(" · ");
   return (
-    <span className="inline-flex items-center">
+    <span className="inline-flex flex-wrap items-center">
       {parts.map((part, index) => (
         <React.Fragment key={index}>
           {index > 0 && (
@@ -147,7 +141,7 @@ export function StatCard({
       aria-label={label}
       aria-busy={loading || undefined}
       className={cn(
-        "@container/stat relative col-span-6 min-w-0 gap-1.5 overflow-hidden rounded-xl border border-border/80 bg-card px-3.5 py-2.5 ring-0 shadow-2xs xl:col-span-3",
+"@container/stat relative col-span-6 min-w-0 gap-2 overflow-hidden rounded-2xl border border-border bg-card px-4 py-3.5 shadow-[var(--shadow-card)] xl:col-span-3",
         className,
       )}
     >
@@ -204,7 +198,7 @@ export function StatCard({
       {(hint != null || loading) && (
         <div
           title={typeof hint === "string" ? hint : undefined}
-          className="min-w-0 truncate border-t border-border/50 pt-1.5 text-[11px] leading-4 text-muted-foreground"
+          className="min-w-0 border-t border-border/50 pt-1.5 text-[11px] leading-4 text-muted-foreground"
         >
           {loading ? (
             <Skeleton className="h-3.5 w-full max-w-32 rounded" />

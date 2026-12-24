@@ -3,16 +3,10 @@
   --hero-secondary: var(--chart-2);
   position: relative;
   overflow: hidden;
-  border-radius: var(--radius-xl);
-  border: 1px solid color-mix(in oklch, var(--border) 90%, transparent);
-  background:
-    radial-gradient(
-      34rem 12rem at 96% -20%,
-      color-mix(in oklch, var(--hero-accent) 9%, transparent),
-      transparent 70%
-    ),
-    var(--card);
-  box-shadow: 0 1px 2px 0 color-mix(in oklch, var(--foreground) 4%, transparent);
+  border-radius: 1rem;
+  border: 1px solid var(--border);
+  background: var(--card);
+  box-shadow: var(--shadow-card);
 }
 
 .equipment-hero[data-category="storage"] {

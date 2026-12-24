@@ -1,10 +1,16 @@
 import { useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { DataTable, type ColumnDef } from "@/components/data-table"
+import { DataTable, DataTableCard, type ColumnDef } from "@/components/data-table"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { NativeSelect } from "@/components/ui/native-select"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { useConfirm } from "@/components/common/confirm-dialog"
 import { useAuth } from "@/stores/auth-context"
 import { incidents, type Incident } from "@/services/incidents"
@@ -111,7 +117,7 @@ function Detail({ id }: { id: string }) {
   if (!a) return <p>正在加载告警…</p>
   const manage = can("collection:incidents:manage")
   return (
-    <section className="space-y-3 rounded-lg border p-4 text-sm wrap-anywhere">
+    <section className="space-y-3 rounded-2xl border border-border bg-card p-4 text-sm shadow-[var(--shadow-card)] wrap-anywhere">
       <h2 className="font-semibold">
         {a.asset_code} · {a.title || a.resource} · {a.code} · {labels[a.state]}
       </h2>
@@ -153,25 +159,39 @@ function Detail({ id }: { id: string }) {
           </label>
           {!a.ended_at && (
             <>
-              <NativeSelect
-                aria-label="处置方式"
+              <Select
                 value={action}
-                onChange={(e) => {
-                  setAction(e.target.value)
+                items={[
+                  { value: "acknowledged", label: "确认故障" },
+                  ...["closed", "maintenance", "rule", "dependency", "repair"]
+                    .filter((k) => !a.node_id || k !== "repair")
+                    .map((k) => ({
+                      value: k,
+                      label: a.node_id && k === "maintenance" ? "节点维护" : labels[k],
+                    })),
+                ]}
+                onValueChange={(next) => {
+                  if (!next) return
+                  setAction(next)
                   setReference("")
                 }}
               >
-                <option value="acknowledged" disabled={a.state !== "open"}>
-                  确认故障
-                </option>
-                {["closed", "maintenance", "rule", "dependency", "repair"]
-                  .filter((k) => !a.node_id || k !== "repair")
-                  .map((k) => (
-                    <option key={k} value={k} disabled={k === "repair" && !!a.repair_id}>
-                      {a.node_id && k === "maintenance" ? "节点维护" : labels[k]}
-                    </option>
-                  ))}
-              </NativeSelect>
+                <SelectTrigger aria-label="处置方式" className="min-w-32">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="acknowledged" disabled={a.state !== "open"}>
+                    确认故障
+                  </SelectItem>
+                  {["closed", "maintenance", "rule", "dependency", "repair"]
+                    .filter((k) => !a.node_id || k !== "repair")
+                    .map((k) => (
+                      <SelectItem key={k} value={k} disabled={k === "repair" && !!a.repair_id}>
+                        {a.node_id && k === "maintenance" ? "节点维护" : labels[k]}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
               {timed && (
                 <>
                   <label>
@@ -292,70 +312,94 @@ export default function Incidents() {
     { accessorKey: "last_at", header: "最近触发", cell: ({ row }) => date(row.original.last_at) },
   ]
   return (
-    <div className="grid grid-cols-12 gap-4 p-4">
-      <div className="col-span-12 min-w-0 space-y-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-lg font-semibold">采集告警</h1>
-          {!device && (
-            <NativeSelect
-              aria-label="告警来源"
-              value={scope ?? ""}
-              onChange={(e) => {
-                setParams(e.target.value ? { scope: e.target.value } : {})
-                setOffset(0)
-              }}
-            >
-              <option value="">全部来源</option>
-              <option value="platform">平台告警</option>
-              <option value="device">设备告警</option>
-            </NativeSelect>
-          )}
-          <Button
-            variant="outline"
-            onClick={() => {
-              setHistory(!history)
-              setOffset(0)
-            }}
-          >
-            {history ? "仅看活动告警" : "包含历史告警"}
-          </Button>
-          {device && (
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setParams({})
-                setOffset(0)
-              }}
-            >
-              全部设备
-            </Button>
-          )}
-        </div>
-        {scope === "platform" && (
-          <div className="flex flex-wrap gap-2 rounded-lg border bg-card p-3 text-sm">
-            <span className="text-muted-foreground">
-              按节点组策略判定。离线时暂停关联通知，恢复需连续两次有效证据。确认后停止重复提醒与超时升级。
-            </span>
-            {can("collection:alert-policy") && (
-              <Link className="text-primary underline" to="/collection/alert-policy">
-                查看告警策略与维护日历
-              </Link>
+    <div className="table-workspace flex min-w-0 flex-col gap-3">
+      <DataTableCard
+        className="table-workspace-body"
+        label="采集告警"
+        pageTitle="采集告警"
+        pageHelp={
+          scope === "platform"
+            ? "按节点组策略判定；离线自动暂停通知，恢复需连续两次有效证据。"
+            : undefined
+        }
+        pageActions={
+          <div className="flex flex-wrap items-center gap-2">
+            {(offset > 0 || query.data?.more) && (
+              <Pager offset={offset} more={query.data?.more} set={setOffset} />
+            )}
+            {scope === "platform" && can("collection:alert-policy") && (
+              <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/collection/alert-policy"/>}>
+                告警策略
+              </Button>
             )}
           </div>
-        )}
-        {query.error ? (
-          <p role="alert">{getErrorMessage(query.error)}</p>
-        ) : (
-          <DataTable
-            columns={columns}
-            data={query.data?.items ?? []}
-            loading={query.isLoading}
-            onRefresh={() => void query.refetch()}
-          />
-        )}
-        <Pager offset={offset} more={query.data?.more} set={setOffset} />
-        {id && <Detail id={id} key={id} />}
-      </div>
+        }
+        error={query.error}
+        hasData={Boolean(query.data)}
+        onRetry={() => void query.refetch()}
+        retrying={query.isFetching}
+      >
+        <DataTable
+          viewport={{ mode: "fill", mobileContent: true }}
+          columns={columns}
+          data={query.data?.items ?? []}
+          loading={query.isLoading}
+          onRefresh={() => void query.refetch()}
+          hideSearch
+          searchTrailing={
+            <>
+              {!device && (
+                <Select
+                  value={scope ?? "__all__"}
+                  items={{
+                    __all__: "全部来源",
+                    platform: "平台告警",
+                    device: "设备告警",
+                  }}
+                  onValueChange={(next) => {
+                    setParams(!next || next === "__all__" ? {} : { scope: next })
+                    setOffset(0)
+                  }}
+                >
+                  <SelectTrigger aria-label="告警来源" className="min-w-28">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__all__">全部来源</SelectItem>
+                    <SelectItem value="platform">平台告警</SelectItem>
+                    <SelectItem value="device">设备告警</SelectItem>
+                  </SelectContent>
+                </Select>
+              )}
+              <Button
+                size="sm"
+                variant="outline"
+                aria-pressed={history}
+                onClick={() => {
+                  setHistory(!history)
+                  setOffset(0)
+                }}
+              >
+                {history ? "仅看活动告警": "包含历史告警"}
+              </Button>
+              {device && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    setParams({})
+                    setOffset(0)
+                  }}
+                >
+                  全部设备
+                </Button>
+              )}
+            </>
+          }
+          emptyTitle="暂无采集告警"
+        />
+      </DataTableCard>
+      {id && <Detail id={id} key={id} />}
     </div>
   )
 }

@@ -148,16 +148,17 @@ export function WarehouseReminder() {
   return (
     <section
       aria-label="库房待补件提醒"
-      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-4"
+      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning/30 bg-warning-soft/50 px-3.5 py-2.5"
     >
-      <div>
-        <h2 className="font-medium">库房有 {data.total} 件垫用备件待厂商补回</h2>
-        <p className="text-sm text-muted-foreground">
+      <div className="min-w-0 flex-1">
+        <h2 className="text-[13px] font-medium text-foreground">库房有 {data.total} 件垫用备件待厂商补回</h2>
+        <p className="truncate text-xs text-muted-foreground tabular-nums">
           最早一笔已等 {oldest.waiting_days} 天 · {oldest.vendor} · {oldest.order_number} · 垫用盘{" "}
           {oldest.installed_label}
         </p>
       </div>
       <Button
+        size="sm"
         variant="outline"
         nativeButton={false}
         render={<Link to="/assets/components?replenishments=1" />}

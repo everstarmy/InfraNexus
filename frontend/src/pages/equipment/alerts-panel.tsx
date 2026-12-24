@@ -25,7 +25,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { formatDateTime } from "@/lib/format"
 import { notify } from "@/lib/notify"
@@ -223,7 +223,7 @@ export function OperationsSummary({
                   </Badge>
                 )}
                 {stats.warning > 0 && (
-                  <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-medium text-amber-800 dark:text-amber-300">
+                  <span className="rounded-full border border-warning/30 bg-warning-soft px-2 py-0.5 font-medium text-warning">
                     警告 {stats.warning}
                   </span>
                 )}
@@ -472,7 +472,7 @@ export function AlertsWorkspace({ device }: { device: Device }) {
         </div>
         <div className="col-span-6 rounded-xl border bg-card p-4 sm:col-span-3">
           <p className="text-xs text-muted-foreground">待处理 / 跟进中</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums text-amber-600 dark:text-amber-400">
+          <p className="mt-1 text-2xl font-semibold tabular-nums text-warning">
             {stats.unhandledCount}
           </p>
         </div>
@@ -484,7 +484,7 @@ export function AlertsWorkspace({ device }: { device: Device }) {
         </div>
         <div className="col-span-6 rounded-xl border bg-card p-4 sm:col-span-3">
           <p className="text-xs text-muted-foreground">已解决 / 历史记录</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
+          <p className="mt-1 text-2xl font-semibold tabular-nums text-success">
             {stats.alerts.filter((a) => isAlertHandled(a.handling?.status)).length +
               stats.history.length}
           </p>
@@ -525,33 +525,52 @@ export function AlertsWorkspace({ device }: { device: Device }) {
               className="pl-8"
             />
           </div>
-          <NativeSelect
-            aria-label="按告警级别筛选"
+          <Select
+            items={{
+              all: "全部级别",
+              critical: "严重",
+              warning: "警告",
+              info: "提示",
+            }}
             value={severityFilter}
-            onChange={(e) =>
-              setSeverityFilter(e.target.value as "all" | "critical" | "warning" | "info")
+            onValueChange={(next) =>
+              next && setSeverityFilter(next as "all" | "critical" | "warning" | "info")
             }
           >
-            <NativeSelectOption value="all">全部级别</NativeSelectOption>
-            <NativeSelectOption value="critical">严重</NativeSelectOption>
-            <NativeSelectOption value="warning">警告</NativeSelectOption>
-            <NativeSelectOption value="info">提示</NativeSelectOption>
-          </NativeSelect>
-          <NativeSelect
-            aria-label="按处理状态筛选"
+            <SelectTrigger aria-label="按告警级别筛选" className="min-w-24">
+              <SelectValue placeholder="全部级别" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">全部级别</SelectItem>
+              <SelectItem value="critical">严重</SelectItem>
+              <SelectItem value="warning">警告</SelectItem>
+              <SelectItem value="info">提示</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select
+            items={{
+              all: "全部状态",
+              unhandled: "仅未闭环",
+              ...Object.fromEntries(statusOptions),
+            }}
             value={statusFilter}
-            onChange={(e) =>
-              setStatusFilter(e.target.value as "all" | "unhandled" | EquipmentAlertStatus)
+            onValueChange={(next) =>
+              next && setStatusFilter(next as "all" | "unhandled" | EquipmentAlertStatus)
             }
           >
-            <NativeSelectOption value="all">全部状态</NativeSelectOption>
-            <NativeSelectOption value="unhandled">仅未闭环</NativeSelectOption>
-            {statusOptions.map(([val, label]) => (
-              <NativeSelectOption key={val} value={val}>
-                {label}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
+            <SelectTrigger aria-label="按处理状态筛选" className="min-w-28">
+              <SelectValue placeholder="全部状态" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">全部状态</SelectItem>
+              <SelectItem value="unhandled">仅未闭环</SelectItem>
+              {statusOptions.map(([val, label]) => (
+                <SelectItem key={val} value={val}>
+                  {label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
 
         {/* Active Alerts List */}
@@ -661,7 +680,7 @@ export function AlertsWorkspace({ device }: { device: Device }) {
           <div className="flex flex-col items-center justify-center rounded-xl border border-dashed bg-muted/20 px-4 py-8 text-center">
             {stats.activeCount === 0 ? (
               <>
-                <CheckCircle2 className="mb-2 size-7 text-emerald-500/80" />
+                <CheckCircle2 className="mb-2 size-7 text-success"/>
                 <p className="text-sm font-medium">
                   {device.observation?.alerts ? "当前设备无活动告警" : "尚未采集活动告警"}
                 </p>
@@ -745,17 +764,22 @@ export function AlertsWorkspace({ device }: { device: Device }) {
                 <div className="grid grid-cols-12 gap-3">
                   <label className="col-span-12 space-y-1 text-xs sm:col-span-4">
                     <span className="font-medium text-muted-foreground">告警级别</span>
-                    <NativeSelect
-                      className="w-full"
+                    <Select
+                      items={{ critical: "严重", warning: "警告", info: "提示" }}
                       value={formLevel}
-                      onChange={(e) =>
-                        setFormLevel(e.target.value as "critical" | "warning" | "info")
+                      onValueChange={(next) =>
+                        next && setFormLevel(next as "critical" | "warning" | "info")
                       }
                     >
-                      <NativeSelectOption value="critical">严重</NativeSelectOption>
-                      <NativeSelectOption value="warning">警告</NativeSelectOption>
-                      <NativeSelectOption value="info">提示</NativeSelectOption>
-                    </NativeSelect>
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="critical">严重</SelectItem>
+                        <SelectItem value="warning">警告</SelectItem>
+                        <SelectItem value="info">提示</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </label>
                   <label className="col-span-12 space-y-1 text-xs sm:col-span-8">
                     <span className="font-medium text-muted-foreground">告警部件 / 对象</span>
@@ -782,17 +806,22 @@ export function AlertsWorkspace({ device }: { device: Device }) {
             <div className="grid grid-cols-12 gap-3">
               <label className="col-span-12 space-y-1 text-xs sm:col-span-5">
                 <span className="font-medium text-muted-foreground">处置状态</span>
-                <NativeSelect
-                  className="w-full"
+                <Select
+                  items={Object.fromEntries(statusOptions)}
                   value={formStatus}
-                  onChange={(e) => setFormStatus(e.target.value as EquipmentAlertStatus)}
+                  onValueChange={(next) => next && setFormStatus(next as EquipmentAlertStatus)}
                 >
-                  {statusOptions.map(([val, label]) => (
-                    <NativeSelectOption key={val} value={val}>
-                      {label}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {statusOptions.map(([val, label]) => (
+                      <SelectItem key={val} value={val}>
+                        {label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </label>
               <label className="col-span-12 space-y-1 text-xs sm:col-span-7">
                 <span className="font-medium text-muted-foreground">关联工单 ID（可选）</span>

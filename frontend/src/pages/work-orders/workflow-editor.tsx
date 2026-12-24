@@ -6,7 +6,6 @@ import {
   ArrowLeft,
   ArrowUp,
   Copy,
-  GitBranch,
   Plus,
   Save,
   Trash2,
@@ -20,7 +19,13 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
@@ -344,8 +349,9 @@ export function WorkflowEditorPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       <PageHeader
+        variant="card"
         title={
           isEdit
             ? sourceTemplate?.name || "流程模板详情"
@@ -353,9 +359,7 @@ export function WorkflowEditorPage() {
               ? "复制新建流程模板"
               : "新建工单流程模板"
         }
-        icon={GitBranch}
         badge={sourceTemplate?.is_builtin ? <BuiltinBadge /> : undefined}
-        description="配置审批级数、会签/或签角色路由、自动执行与自动验收策略，并可预置波次任务蓝图。"
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -434,13 +438,18 @@ export function WorkflowEditorPage() {
             <div className="grid grid-cols-12 gap-4 border-t pt-3 text-xs">
               <div className="col-span-12 space-y-1.5 sm:col-span-4">
                 <Label htmlFor="wf-mode">流程审批模式</Label>
-                <NativeSelect
-                  id="wf-mode"
-                  className="w-full"
+                <Select
                   disabled={readOnly}
                   value={form.approvalMode}
-                  onChange={(e) => {
-                    const nextMode = e.target.value as WorkflowFormState["approvalMode"]
+                  items={{
+                    none: "免审批（提交即预占）",
+                    single: "单人签核 (Single)",
+                    any: "多角色或签 (Any)",
+                    all: "多角色会签 (All)",
+                  }}
+                  onValueChange={(next) => {
+                    if (!next) return
+                    const nextMode = next as WorkflowFormState["approvalMode"]
                     setForm((cur) => ({
                       ...cur,
                       approvalMode: nextMode,
@@ -460,11 +469,16 @@ export function WorkflowEditorPage() {
                     }))
                   }}
                 >
-                  <NativeSelectOption value="none">免审批（提交即预占）</NativeSelectOption>
-                  <NativeSelectOption value="single">单人签核 (Single)</NativeSelectOption>
-                  <NativeSelectOption value="any">多角色或签 (Any)</NativeSelectOption>
-                  <NativeSelectOption value="all">多角色会签 (All)</NativeSelectOption>
-                </NativeSelect>
+                  <SelectTrigger id="wf-mode" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">免审批（提交即预占）</SelectItem>
+                    <SelectItem value="single">单人签核 (Single)</SelectItem>
+                    <SelectItem value="any">多角色或签 (Any)</SelectItem>
+                    <SelectItem value="all">多角色会签 (All)</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
               <div className="col-span-6 flex items-center justify-between gap-2 rounded-md border px-3 py-2 sm:col-span-4">
                 <Label htmlFor="wf-auto-execute" className="text-xs font-normal">
@@ -593,21 +607,33 @@ export function WorkflowEditorPage() {
                           value={step.step_name}
                           onChange={(e) => updateStep(idx, { step_name: e.target.value })}
                         />
-                        <NativeSelect
-                          aria-label={`审批步骤 ${idx + 1} 模式`}
-                          className="h-7"
+                        <Select
                           disabled={readOnly}
                           value={step.mode}
-                          onChange={(e) =>
+                          items={{
+                            single: "单签",
+                            any: "或签",
+                            all: "会签",
+                          }}
+                          onValueChange={(next) => {
+                            if (!next) return
                             updateStep(idx, {
-                              mode: e.target.value as WorkflowStepDefinition["mode"],
+                              mode: next as WorkflowStepDefinition["mode"],
                             })
-                          }
+                          }}
                         >
-                          <NativeSelectOption value="single">单签</NativeSelectOption>
-                          <NativeSelectOption value="any">或签</NativeSelectOption>
-                          <NativeSelectOption value="all">会签</NativeSelectOption>
-                        </NativeSelect>
+                          <SelectTrigger
+                            aria-label={`审批步骤 ${idx + 1} 模式`}
+                            className="h-7 min-w-20"
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="single">单签</SelectItem>
+                            <SelectItem value="any">或签</SelectItem>
+                            <SelectItem value="all">会签</SelectItem>
+                          </SelectContent>
+                        </Select>
                       </div>
                       {!readOnly && (
                         <div className="flex items-center gap-1">
@@ -712,23 +738,34 @@ export function WorkflowEditorPage() {
                 {form.defaultTasks.map((dt, idx) => (
                   <div key={idx} className="space-y-2 rounded-md border p-3 text-xs">
                     <div className="grid grid-cols-12 items-center gap-2">
-                      <NativeSelect
-                        aria-label={`蓝图任务 ${idx + 1} 类型`}
-                        className="col-span-12 sm:col-span-4"
+                      <Select
                         disabled={readOnly}
                         value={dt.task_type}
-                        onChange={(e) =>
+                        items={form.taskTypes.map((tt) => ({
+                          value: tt,
+                          label: workOrderKinds[tt],
+                        }))}
+                        onValueChange={(next) => {
+                          if (!next) return
                           updateDefaultTask(idx, {
-                            task_type: e.target.value as WorkOrderTaskType,
+                            task_type: next as WorkOrderTaskType,
                           })
-                        }
+                        }}
                       >
-                        {form.taskTypes.map((tt) => (
-                          <NativeSelectOption key={tt} value={tt}>
-                            {workOrderKinds[tt]}
-                          </NativeSelectOption>
-                        ))}
-                      </NativeSelect>
+                        <SelectTrigger
+                          aria-label={`蓝图任务 ${idx + 1} 类型`}
+                          className="col-span-12 w-full sm:col-span-4"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {form.taskTypes.map((tt) => (
+                            <SelectItem key={tt} value={tt}>
+                              {workOrderKinds[tt]}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                       <Input
                         type="number"
                         min={1}
@@ -772,24 +809,35 @@ export function WorkflowEditorPage() {
                     {taskPluginRegistry[dt.task_type]?.supportsAutoExecute && (
                       <div className="flex items-center gap-2">
                         <span className="text-muted-foreground">默认执行方式</span>
-                        <NativeSelect
-                          aria-label={`蓝图任务 ${idx + 1} 执行方式`}
-                          className="h-7 w-36"
+                        <Select
                           disabled={readOnly}
                           value={
                             dt.execution_mode ??
                             taskPluginRegistry[dt.task_type]?.defaultExecutionMode ??
                             "auto"
                           }
-                          onChange={(e) =>
+                          items={{
+                            auto: "系统自动执行",
+                            manual: "人工现场执行",
+                          }}
+                          onValueChange={(next) => {
+                            if (!next) return
                             updateDefaultTask(idx, {
-                              execution_mode: e.target.value as ExecutionMode,
+                              execution_mode: next as ExecutionMode,
                             })
-                          }
+                          }}
                         >
-                          <NativeSelectOption value="auto">系统自动执行</NativeSelectOption>
-                          <NativeSelectOption value="manual">人工现场执行</NativeSelectOption>
-                        </NativeSelect>
+                          <SelectTrigger
+                            aria-label={`蓝图任务 ${idx + 1} 执行方式`}
+                            className="h-7 w-36"
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="auto">系统自动执行</SelectItem>
+                            <SelectItem value="manual">人工现场执行</SelectItem>
+                          </SelectContent>
+                        </Select>
                       </div>
                     )}
                     {roles.length > 0 && (

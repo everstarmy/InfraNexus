@@ -1,4 +1,5 @@
 import * as React from "react"
+import { PageHeader } from "@/components/common/page-header"
 import {
   QueryErrorState,
   QueryPlaceholderNotice,
@@ -66,6 +67,16 @@ export function DataTableTitle({
 
 export interface DataTableCardProps extends Omit<React.ComponentProps<typeof Card>, "title"> {
   label?: string
+  /** Integrated top-level page title rendered as <h1> inside the card (INDS · D2). */
+  pageTitle?: string
+  /** Concise help text tucked behind an info tooltip next to pageTitle. */
+  pageHelp?: string
+  /** Optional inline badge next to pageTitle. */
+  pageBadge?: React.ReactNode
+  /** Optional non-redundant inline metadata/breakdown beside pageTitle (avoid repeating pagination total). */
+  pageMeta?: React.ReactNode
+  /** Page-level actions aligned to the far right of pageTitle. */
+  pageActions?: React.ReactNode
   title?: React.ReactNode
   toolbarControls?: React.ReactNode
   actions?: React.ReactNode
@@ -80,6 +91,11 @@ export interface DataTableCardProps extends Omit<React.ComponentProps<typeof Car
 
 export function DataTableCard({
   label = "列表数据",
+  pageTitle,
+  pageHelp,
+  pageBadge,
+  pageMeta,
+  pageActions,
   title,
   toolbarControls,
   actions,
@@ -108,12 +124,22 @@ export function DataTableCard({
       size="sm"
       data-slot="data-table-card"
       className={cn(
-        "min-w-0 gap-0 rounded-xl border border-border/80 bg-card py-0 ring-0 shadow-xs",
+"min-w-0 gap-0 rounded-xl border border-border bg-card py-0 shadow-[var(--shadow-card)]",
         className,
       )}
       {...props}
     >
-      <CardContent className={cn("flex min-w-0 flex-col gap-2.5 p-2 sm:p-2.5", contentClassName)}>
+      <CardContent className={cn("flex min-w-0 flex-col gap-2.5 px-3.5 py-3 sm:px-4 sm:py-3.5", contentClassName)}>
+        {pageTitle && (
+          <PageHeader
+            variant="card"
+            title={pageTitle}
+            helpText={pageHelp}
+            badge={pageBadge}
+            meta={pageMeta}
+            actions={pageActions}
+          />
+        )}
         {isPlaceholderData && <QueryPlaceholderNotice label={label} />}
         {hasStaleError && (
           <QueryErrorState error={error} label={label} onRetry={onRetry} retrying={retrying} />

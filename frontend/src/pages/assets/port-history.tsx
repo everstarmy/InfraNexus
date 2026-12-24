@@ -1,9 +1,7 @@
 import { useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
-import { History } from "lucide-react"
-import { PageHeader } from "@/components/common/page-header"
-import { DataTable, type ColumnDef } from "@/components/data-table"
+import { DataTable, DataTableCard, type ColumnDef } from "@/components/data-table"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
@@ -152,75 +150,90 @@ export default function PortHistory() {
   }
   return (
     <div className="table-workspace flex min-w-0 flex-col gap-3">
-      <PageHeader
-        title="端口历史"
-        icon={History}
-        description="默认显示全部核对版本与模块安装。指定本地时间后，仅显示当时有效的端口、模块及截至该时刻的最后一次核对。"
-        actions={
+      <DataTableCard
+        className="table-workspace-body"
+        label={instant ? "指定时刻的有效记录": "端口与光模块记录"}
+        pageTitle="端口历史"
+        pageHelp="默认显示全部核对版本与模块安装。指定本地时间后，仅显示当时有效的端口、模块及截至该时刻的最后一次核对。"
+        pageMeta={instant ? "指定时刻的有效记录": undefined}
+        pageActions={
           can("assets:devices:read") && (
             <Link className="text-sm text-primary hover:underline" to="/assets/ports">
               当前台账
             </Link>
           )
         }
-      />
-      <div className="flex flex-wrap items-center gap-2">
-        <label className="text-sm font-medium" htmlFor="port-as-of">
-          回看时间
-        </label>
-        <Input
-          type="datetime-local"
-          step="1"
-          id="port-as-of"
-          className="min-w-0 w-auto max-w-full"
-          value={instant}
-          onChange={(e) => {
-            setInstant(e.target.value)
+        error={query.error}
+        hasData={Boolean(query.data)}
+        onRetry={() => void query.refetch()}
+        retrying={query.isFetching}
+      >
+        <DataTable
+          viewport={{
+            mode: "fill",
+            mobileContent: true,
+            pending: query.isFetching,
+            queryKey: JSON.stringify(params),
+          }}
+          columns={columns}
+          data={query.data?.items ?? []}
+          getRowId={(r) => r.id}
+          externalSearch={{
+            value: search,
+            onChange: (v) => {
+              setSearch(v)
+              resetPage()
+            },
+          }}
+          searchTrailing={
+            <>
+              <div className="flex items-center gap-2">
+                <label className="shrink-0 text-xs font-medium text-muted-foreground" htmlFor="port-as-of ">
+                  回看时间
+                </label>
+                <Input
+                  type="datetime-local"
+                  step="1"
+                  id="port-as-of "
+                  className="h-8 w-auto min-w-0 max-w-full text-xs"
+                  value={instant}
+                  onChange={(e) => {
+                    setInstant(e.target.value)
+                    resetPage()
+                  }}
+                />
+              </div>
+              {instant && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setInstant("")
+                    resetPage()
+                  }}
+                >
+                  全部时间
+                </Button>
+              )}
+            </>
+          }
+          serverPagination={{ ...pagination, total: query.data?.total ?? 0, onChange: setPagination }}
+          defaultPageSize={20}
+          isFiltered={Boolean(search.trim() || instant)}
+          onResetFilters={() => {
+            setInstant("")
+            setSearch("")
             resetPage()
           }}
+          searchPlaceholder="搜索设备、端口、WWPN、组件 SN 或工单号"
+          loading={query.isPending}
+          error={query.error}
+          onRefresh={() => query.refetch()}
+          onRetry={() => query.refetch()}
+          isRefreshing={query.isFetching}
+          emptyTitle="没有匹配的历史记录"
         />
-        {instant && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setInstant("")
-              resetPage()
-            }}
-          >
-            全部时间
-          </Button>
-        )}
-      </div>
-      <DataTable
-        columns={columns}
-        data={query.data?.items ?? []}
-        getRowId={(r) => r.id}
-        toolbarTitle={instant ? "指定时刻的有效记录" : "端口与光模块记录"}
-        externalSearch={{
-          value: search,
-          onChange: (v) => {
-            setSearch(v)
-            resetPage()
-          },
-        }}
-        serverPagination={{ ...pagination, total: query.data?.total ?? 0, onChange: setPagination }}
-        defaultPageSize={20}
-        isFiltered={Boolean(search.trim() || instant)}
-        onResetFilters={() => {
-          setInstant("")
-          setSearch("")
-          resetPage()
-        }}
-        searchPlaceholder="搜索设备、端口、WWPN、组件 SN 或工单号"
-        loading={query.isPending}
-        error={query.error}
-        onRefresh={() => query.refetch()}
-        onRetry={() => query.refetch()}
-        isRefreshing={query.isFetching}
-        emptyTitle="没有匹配的历史记录"
-        emptyDescription="请核对查询时间、工单号或端口标识。"
-      />
+      </DataTableCard>
     </div>
   )
 }

@@ -1,0 +1,119 @@
+import * as React from "react"
+import { Link, useLocation } from "react-router-dom"
+import { ChevronDown } from "lucide-react"
+import { cn } from "@/lib/utils"
+import { useAuth } from "@/stores/auth-context"
+import { preloadPage } from "@/routing/pages"
+import {
+  findActivePageUrl,
+  findRailDomainByPath,
+  flattenDomainPages,
+} from "./nav-config"
+import { useSecondarySidebar } from "./secondary-sidebar-context"
+
+/**
+ * INDS · D2 Inset Secondary Context Panel.
+ * Floats inside the misty canvas alongside the main card and right detail panel:
+ * same 16px border radius, 1px hairline border, half-step subtle surface (#FAFBFD / #10172B).
+ */
+export function SecondaryPanel() {
+  const location = useLocation()
+  const { can } = useAuth()
+  const { open, setSlotNode, hasSlotContent } = useSecondarySidebar()
+  const [menuExpanded, setMenuExpanded] = React.useState(true)
+
+  const domain = findRailDomainByPath(location.pathname)
+  const allowedPages = React.useMemo(
+    () => (domain ? flattenDomainPages(domain).filter((p) => can(p.permission)) : []),
+    [domain, can],
+  )
+  const activeUrl = domain ? findActivePageUrl(domain.items, location.pathname) : null
+
+  // Single-page domains without a contextual resource tree (e.g. Dashboard)
+  // hide the secondary panel so the main workspace sits cleanly full-width.
+  const shouldRender = allowedPages.length > 1 || hasSlotContent
+  const isCollapsed = !open || !shouldRender
+
+  return (
+    <aside
+      aria-label={domain?.title ?? "上下文导航"}
+      aria-hidden={isCollapsed || undefined}
+      className={cn(
+"inds-secondary-panel hidden min-h-0 shrink-0 flex-col overflow-hidden transition-[width,margin,opacity,border-width] duration-200 ease-out lg:flex",
+        isCollapsed
+          ? "pointer-events-none -mr-2.5 w-0 border-0 opacity-0"
+          :"w-[216px] opacity-100",
+      )}
+    >
+      {/* Top: Fixed Domain Sub-Navigation (collapsible for large resource trees) */}
+      {allowedPages.length > 1 && (
+        <div className={cn("shrink-0 px-2.5 pt-2.5 pb-2", !hasSlotContent && "flex-1 overflow-x-hidden overflow-y-auto inds-scroll")}>
+          <button
+            type="button"
+            onClick={() => setMenuExpanded((v) => !v)}
+            aria-expanded={menuExpanded}
+            className="mb-1.5 flex w-full items-center justify-between rounded-lg px-2 py-1 text-left transition-colors hover:bg-accent"
+          >
+            <span className="truncate text-[13px] font-semibold text-foreground">
+              {domain?.title}
+            </span>
+            {hasSlotContent && (
+              <ChevronDown
+                className={cn(
+"size-3.5 shrink-0 text-muted-foreground transition-transform duration-150",
+                  !menuExpanded && "-rotate-90",
+                )}
+              />
+            )}
+          </button>
+
+          {(menuExpanded || !hasSlotContent) && (
+            <nav className="space-y-0.5">
+              {allowedPages.map((page) => {
+                const Icon = page.icon
+                const active = page.url === activeUrl
+                return (
+                  <Link
+                    key={page.url}
+                    to={page.url}
+                    aria-current={active ? "page": undefined}
+                    onPointerEnter={() => preloadPage(page.url)}
+                    onFocus={() => preloadPage(page.url)}
+                    className={cn(
+"flex h-8 items-center gap-2 rounded-lg px-2 text-[13px] transition-colors",
+                      active
+                        ? "bg-secondary font-medium text-secondary-foreground"
+                        :"font-normal text-subtle-foreground hover:bg-accent hover:text-foreground",
+                    )}
+                  >
+                    <Icon
+                      className={cn(
+"size-4 shrink-0",
+                        active ? "text-secondary-foreground": "text-muted-foreground",
+                      )}
+                    />
+                    <span className="truncate">{page.title}</span>
+                  </Link>
+                )
+              })}
+            </nav>
+          )}
+        </div>
+      )}
+
+      {/* Divider between fixed domain menu and contextual resource tree */}
+      {allowedPages.length > 1 && hasSlotContent && (
+        <div className="mx-2.5 shrink-0 border-t border-border"/>
+      )}
+
+      {/* Bottom: Independent-scrolling portal target injected by pages */}
+      <div
+        ref={setSlotNode}
+        className={cn(
+"flex min-h-0 flex-1 flex-col overflow-hidden",
+          !hasSlotContent && "hidden",
+        )}
+      />
+    </aside>
+  )
+}

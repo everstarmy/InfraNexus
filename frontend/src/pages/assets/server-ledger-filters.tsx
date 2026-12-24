@@ -5,7 +5,7 @@ import { DataTableDateRangeFilter } from "@/components/data-table"
 import { SearchPicker } from "@/components/receiving/search-picker"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
 import { queryKeys } from "@/lib/query-keys"
 import { assetsService } from "@/services/assets"
@@ -290,19 +290,29 @@ export function ServerModelFilters({
         )}
       </div>
       <Input aria-label="维保合同号" placeholder="完整维保合同号" maxLength={128} className="h-8 w-44 text-xs" value={value.warranty_contract_no ?? ""} onChange={(e)=>onChange({warranty_contract_no:e.target.value})} />
-      <NativeSelect
-        aria-label="按维保状态筛选"
-        className="w-36"
-        value={value.warranty_state ?? ""}
-        onChange={(event) => onChange({ warranty_state: event.target.value })}
+      <Select
+        items={[
+          { value: "__all__", label: "全部维保状态" },
+          ...Object.entries(warrantyFilterStates).map(([state, label]) => ({
+            value: state,
+            label,
+          })),
+        ]}
+        value={value.warranty_state ? value.warranty_state : "__all__"}
+        onValueChange={(next) => onChange({ warranty_state: !next || next === "__all__" ? "" : next })}
       >
-        <NativeSelectOption value="">全部维保状态</NativeSelectOption>
-        {Object.entries(warrantyFilterStates).map(([state, label]) => (
-          <NativeSelectOption key={state} value={state}>
-            {label}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
+        <SelectTrigger aria-label="按维保状态筛选" className="w-36">
+          <SelectValue placeholder="全部维保状态" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="__all__">全部维保状态</SelectItem>
+          {Object.entries(warrantyFilterStates).map(([state, label]) => (
+            <SelectItem key={state} value={state}>
+              {label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
       <WarrantyPeriodPicker
         value={value.warranty_months}
         onChange={(months) => onChange({ warranty_months: months })}

@@ -212,11 +212,11 @@ const DepartmentTreeRow = React.memo(function DepartmentTreeRow({
     >
       <div
         className={cn(
-          "group/tree-row relative flex h-8 items-center gap-0.5 rounded-lg pr-1 transition-colors motion-reduce:transition-none",
-          selected ? "bg-primary/10 text-primary" : "hover:bg-muted/70",
+"group/tree-row relative flex h-8 items-center gap-0.5 rounded-lg pr-2 transition-colors motion-reduce:transition-none",
+          selected ? "bg-secondary text-secondary-foreground": "text-subtle-foreground hover:bg-accent hover:text-foreground",
           currentDrop === "before" && "border-t-2 border-primary",
           currentDrop === "after" && "border-b-2 border-primary",
-          currentDrop === "inside" && "bg-primary/15 ring-1 ring-primary/50",
+          currentDrop === "inside" && "bg-secondary ring-1 ring-primary/40",
         )}
         style={{ paddingLeft: depth * 14 }}
         data-department-tree-row={node.id}
@@ -227,12 +227,7 @@ const DepartmentTreeRow = React.memo(function DepartmentTreeRow({
         onDragLeave={(event) => handlers.current?.leave(event, node)}
         onDrop={(event) => handlers.current?.drop(event, node)}
       >
-        {selected && (
-          <span
-            aria-hidden
-            className="absolute top-1.5 bottom-1.5 left-0 w-0.5 rounded-full bg-primary"
-          />
-        )}
+        {selected && <span aria-hidden className="sr-only"/>}
         <Button
           variant="ghost"
           size="icon-xs"
@@ -268,8 +263,8 @@ const DepartmentTreeRow = React.memo(function DepartmentTreeRow({
           data-current-match={selectedMatch || undefined}
           tabIndex={active ? 0 : -1}
           className={cn(
-            "h-8 min-w-0 flex-1 justify-start gap-2 px-1.5 font-normal hover:bg-transparent",
-            selected && "font-medium text-primary hover:text-primary",
+"h-8 min-w-0 flex-1 justify-start gap-2 px-1.5 text-[13.5px] font-normal hover:bg-transparent",
+            selected && "font-semibold text-secondary-foreground hover:text-secondary-foreground",
             node.status !== 1 && "text-muted-foreground",
             dragging && "opacity-50",
             selectedMatch && "ring-1 ring-primary/60",
@@ -772,19 +767,13 @@ export function DepartmentTree({
         data-tree-focus={key}
         tabIndex={activeKey === key ? 0 : -1}
         className={cn(
-          "relative h-8 w-full justify-start gap-2 pr-2 pl-2 font-normal",
+"relative h-8 w-full justify-start gap-2 pr-2 pl-2 text-[13.5px] font-normal",
           selectedKey === key
-            ? "bg-primary/10 font-medium text-primary hover:bg-primary/10 hover:text-primary dark:text-violet-300 dark:hover:text-violet-300"
-            : "hover:bg-muted/70",
+            ? "bg-secondary font-semibold text-secondary-foreground hover:bg-secondary hover:text-secondary-foreground"
+            :"text-subtle-foreground hover:bg-accent hover:text-foreground",
         )}
       >
-        {selectedKey === key && (
-          <span
-            aria-hidden
-            className="absolute top-1.5 bottom-1.5 left-0 w-0.5 rounded-full bg-primary"
-          />
-        )}
-        <Icon className="size-4 shrink-0" />
+        <Icon className={cn("size-4 shrink-0", selectedKey === key ? "text-secondary-foreground": "text-muted-foreground")} />
         <span className="flex-1 truncate text-left">{label}</span>
         {count !== undefined && (
           <span className="font-mono text-[11px] tabular-nums opacity-80">

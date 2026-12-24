@@ -44,7 +44,7 @@ export function MonitoringPanel({ plan, device }: { plan: EquipmentMonitoring; d
           className={
             "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium " +
             (connected && !previous
-              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+              ? "border-success/30 bg-success-soft text-success"
               : "border-border bg-muted text-muted-foreground")
           }
         >
@@ -52,7 +52,7 @@ export function MonitoringPanel({ plan, device }: { plan: EquipmentMonitoring; d
             aria-hidden="true"
             className={
               "size-2 rounded-full " +
-              (connected && !previous ? "bg-emerald-500" : "bg-muted-foreground")
+              (connected && !previous ? "bg-success": "bg-muted-foreground")
             }
           />
           {previous

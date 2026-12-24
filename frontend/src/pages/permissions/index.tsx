@@ -13,7 +13,7 @@ import {
   Trash2,
   Webhook,
 } from "lucide-react"
-import { DataTable, DataTableCard, DataTableTitle, createActionsColumn, type ColumnDef, type FacetedFilterConfig } from "@/components/data-table"
+import { DataTable, DataTableCard, createActionsColumn, type ColumnDef, type FacetedFilterConfig } from "@/components/data-table"
 import { DataTableColumnHeader } from "@/components/data-table/data-table-column-header"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -21,8 +21,6 @@ import { Spinner } from "@/components/ui/spinner"
 import { BuiltinBadge, MethodBadge } from "@/components/common/badges"
 import { useConfirm } from "@/components/common/confirm-dialog"
 import { isForbiddenQueryError } from "@/components/common/query-error-state"
-import { StatCard, StatGrid } from "@/components/common/stat-card"
-import { formatPercent } from "@/lib/format"
 import { notify } from "@/lib/notify"
 import { queryKeys } from "@/lib/query-keys"
 import { flattenTree } from "@/lib/tree"
@@ -34,8 +32,8 @@ import { SyncReportDialog } from "./components/sync-report-dialog"
 
 const typeMeta = {
   menu: { label: "菜单", icon: PanelsTopLeft, className: "border-primary/30 bg-primary/10 text-primary" },
-  button: { label: "按钮", icon: MousePointerClick, className: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300" },
-  api: { label: "接口", icon: Webhook, className: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300" },
+  button: { label: "按钮", icon: MousePointerClick, className: "border-warning/30 bg-warning-soft text-warning"},
+  api: { label: "接口", icon: Webhook, className: "border-info/30 bg-info-soft text-info"},
 } as const
 
 export default function PermissionsPage() {
@@ -105,6 +103,8 @@ export default function PermissionsPage() {
       {
         id: "name",
         accessorKey: "name",
+        size: 280,
+        minSize: 210,
         header: ({ column }) => <DataTableColumnHeader column={column} title="权限点" />,
         enableSorting: false,
         cell: ({ row }) => {
@@ -112,7 +112,7 @@ export default function PermissionsPage() {
           const meta = typeMeta[p.type]
           const Icon = meta.icon
           return (
-            <div className="flex min-w-64 items-center gap-1.5" style={{ paddingLeft: row.depth * 20 }}>
+            <div className="flex min-w-0 max-w-full items-center gap-1.5" style={{ paddingLeft: row.depth * 20 }}>
               <Button
                 variant="ghost"
                 size="icon-xs"
@@ -135,13 +135,21 @@ export default function PermissionsPage() {
       {
         id: "code",
         accessorKey: "code",
+        size: 260,
+        minSize: 180,
         header: ({ column }) => <DataTableColumnHeader column={column} title="权限编码" />,
         enableSorting: false,
-        cell: ({ row }) => <code className="font-mono text-xs text-muted-foreground">{row.original.code}</code>,
+        cell: ({ row }) => (
+          <code className="block max-w-full truncate font-mono text-xs text-muted-foreground" title={row.original.code}>
+            {row.original.code}
+          </code>
+        ),
       },
       {
         id: "type",
         accessorKey: "type",
+        size: 84,
+        minSize: 76,
         header: ({ column }) => <DataTableColumnHeader column={column} title="类型" />,
         enableSorting: false,
         cell: ({ row }) => {
@@ -156,15 +164,17 @@ export default function PermissionsPage() {
       {
         id: "path",
         accessorFn: (p) => `${p.method ?? ""} ${p.path ?? ""}`,
+        size: 360,
+        minSize: 220,
         header: ({ column }) => <DataTableColumnHeader column={column} title="路由 / 接口" />,
         enableSorting: false,
         cell: ({ row }) => {
           const p = row.original
           if (!p.path) return <span className="text-xs text-muted-foreground">—</span>
           return (
-            <span className="flex items-center gap-2">
+            <span className="flex min-w-0 items-center gap-2">
               {p.type === "api" && <MethodBadge method={p.method} />}
-              <code className="font-mono text-xs">{p.path}</code>
+              <code className="min-w-0 truncate font-mono text-xs" title={p.path}>{p.path}</code>
             </span>
           )
         },
@@ -172,6 +182,7 @@ export default function PermissionsPage() {
       {
         id: "sort_order",
         accessorKey: "sort_order",
+        size: 76,
         header: ({ column }) => <DataTableColumnHeader column={column} title="排序" />,
         enableSorting: false,
         cell: ({ row }) => <span className="text-xs text-muted-foreground tabular-nums">{row.original.sort_order ?? 0}</span>,
@@ -225,32 +236,33 @@ export default function PermissionsPage() {
     menu: flat.filter((p) => p.type === "menu").length,
     button: flat.filter((p) => p.type === "button").length,
     api: flat.filter((p) => p.type === "api").length,
-    builtIn: flat.filter((p) => p.built_in).length,
   }
   const hasStatsData = !queryUnavailable && Boolean(query.data)
 
   return (
-    <div className="table-workspace flex min-w-0 flex-col gap-2">
-      <StatGrid>
-        <StatCard label="菜单" value={queryUnavailable ? "—" : counts.menu} icon={PanelsTopLeft} tone="primary" loading={query.isLoading} hint={hasStatsData ? `一级菜单 ${tree.filter((node) => node.type === "menu").length} · 占比 ${formatPercent(counts.menu, flat.length)}` : undefined} />
-        <StatCard label="按钮" value={queryUnavailable ? "—" : counts.button} icon={MousePointerClick} tone="warning" loading={query.isLoading} hint={hasStatsData ? `占比 ${formatPercent(counts.button, flat.length)}` : undefined} />
-        <StatCard label="接口" value={queryUnavailable ? "—" : counts.api} icon={Webhook} tone="info" loading={query.isLoading} hint={hasStatsData ? `占比 ${formatPercent(counts.api, flat.length)}` : undefined} />
-        <StatCard label="内置节点" value={queryUnavailable ? "—" : counts.builtIn} icon={ShieldCheck} tone="default" loading={query.isLoading} hint={hasStatsData ? `自定义 ${flat.length - counts.builtIn} · 占比 ${formatPercent(counts.builtIn, flat.length)}` : undefined} />
-      </StatGrid>
-
+    <div className="table-workspace flex min-w-0 flex-col gap-3">
       <DataTableCard
         className="table-workspace-body"
         label="权限树"
-        title={<DataTableTitle title="权限树" count={flat.length} />}
-        toolbarControls={
-          can("api:GET:/api/v1/permissions/nodes") ? (
-            <Button variant="outline" size="sm" aria-pressed={lazyTree} onClick={() => setLazyTree((value) => !value)}>
-              {lazyTree ? "返回完整权限树" : "按需浏览权限节点"}
-            </Button>
+        pageTitle="权限清单"
+        pageMeta={
+          hasStatsData ? (
+            <>
+              <span>菜单 <span className="font-mono">{counts.menu}</span></span>
+              <span>·</span>
+              <span>按钮 <span className="font-mono">{counts.button}</span></span>
+              <span>·</span>
+              <span>接口 <span className="font-mono">{counts.api}</span></span>
+            </>
           ) : undefined
         }
-        actions={
+        pageActions={
           <>
+            {can("api:GET:/api/v1/permissions/nodes") && (
+              <Button variant="outline" size="sm" aria-pressed={lazyTree} onClick={() => setLazyTree((value) => !value)}>
+                {lazyTree ? "返回完整权限树": "按需浏览权限节点"}
+              </Button>
+            )}
             {can("permissions:sync") && (
               <Button variant="outline" size="sm" onClick={syncRoutes} disabled={syncing}>
                 {syncing ? <Spinner /> : <RefreshCcwDot />}
@@ -278,6 +290,7 @@ export default function PermissionsPage() {
           <PermissionLazyTable actorID={me?.id ?? ""} />
         ) : (
           <DataTable
+            fillWidth="proportional"
             viewport={{ mode: "fill", mobileContent: true }}
             layoutControls={{ fullscreen: true }}
             columns={columns}
@@ -296,7 +309,6 @@ export default function PermissionsPage() {
             isRefreshing={query.isFetching}
             stickyActionColumn
             emptyTitle="暂无权限点"
-            emptyDescription="点击「同步系统路由」自动登记服务端接口"
           />
         )}
       </DataTableCard>

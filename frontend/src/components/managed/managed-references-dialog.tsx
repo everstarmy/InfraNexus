@@ -82,7 +82,7 @@ export function ManagedReferencesDialog({
             </div>
           ) : (
             <div className="space-y-3">
-              <div className="flex items-center gap-2 rounded-lg border border-amber-500/20 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300">
+              <div className="flex items-center gap-2 rounded-lg border border-warning/20 bg-warning-soft p-3 text-xs text-warning">
                 <AlertCircle className="size-4 shrink-0" />
                 <span>
                   共计被 <strong className="font-semibold">{totalCount}</strong> 个关联对象引用。受引用的记录无法直接删除或随意停用。

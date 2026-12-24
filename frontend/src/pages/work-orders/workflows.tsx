@@ -1,11 +1,10 @@
 import { useMemo, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Copy, GitBranch, Plus, Power, PowerOff, Trash2 } from "lucide-react"
+import { Copy, Plus, Power, PowerOff, Trash2 } from "lucide-react"
 import { BuiltinBadge, StatusDot } from "@/components/common/badges"
 import { useConfirm } from "@/components/common/confirm-dialog"
-import { PageHeader } from "@/components/common/page-header"
-import { DataTable, type ColumnDef } from "@/components/data-table"
+import { DataTable, DataTableCard, type ColumnDef } from "@/components/data-table"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
@@ -265,13 +264,12 @@ export function WorkflowTemplatesPage() {
   const total = listQuery.data?.data.total ?? 0
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="工单流程模板"
-        description="自定义 0..N 级审批流、角色会签/或签规则、自动执行/验收策略及预置任务蓝图；双击行查看或编辑详情。"
-        icon={GitBranch}
-        badge={<Badge variant="secondary">{total}</Badge>}
-        actions={
+    <div className="table-workspace flex min-w-0 flex-col gap-3">
+      <DataTableCard
+        className="table-workspace-body"
+        label="流程模板列表"
+        pageTitle="工单流程模板"
+        pageActions={
           canManage ? (
             <Button type="button" onClick={() => navigate("/work-orders/workflows/new")}>
               <Plus className="size-4" />
@@ -279,40 +277,39 @@ export function WorkflowTemplatesPage() {
             </Button>
           ) : undefined
         }
-      />
-
-      <DataTable
-        columns={columns}
-        data={items}
-        getRowId={(row) => row.id}
-        loading={listQuery.isPending}
         error={listQuery.error}
+        hasData={Boolean(listQuery.data)}
         onRetry={() => void listQuery.refetch()}
-        onRefresh={() => void listQuery.refetch()}
-        isRefreshing={listQuery.isFetching}
-        serverFiltering
-        onRowDoubleClick={(row) => navigate(`/work-orders/workflows/${row.id}`)}
-        externalSearch={{
-          value: search,
-          onChange: (val) => {
-            setSearch(val)
-            setPage((p) => ({ ...p, pageIndex: 0 }))
-          },
-        }}
-        searchPlaceholder="搜索模板名称、编码或说明"
-        toolbarTitle={
-          <span className="text-sm font-medium text-foreground">
-            流程模板列表（双击行进入配置）
-          </span>
-        }
-        serverPagination={{
-          ...page,
-          total,
-          onChange: setPage,
-        }}
-        emptyTitle="暂无自定义流程模板"
-        emptyDescription="可点击右上角「新建流程模板」或复制内置标准流程快速创建。"
-      />
+        retrying={listQuery.isFetching}
+      >
+        <DataTable
+          viewport={{ mode: "fill", mobileContent: true, pending: listQuery.isFetching }}
+          columns={columns}
+          data={items}
+          getRowId={(row) => row.id}
+          loading={listQuery.isPending}
+          error={listQuery.error}
+          onRetry={() => void listQuery.refetch()}
+          onRefresh={() => void listQuery.refetch()}
+          isRefreshing={listQuery.isFetching}
+          serverFiltering
+          onRowDoubleClick={(row) => navigate(`/work-orders/workflows/${row.id}`)}
+          externalSearch={{
+            value: search,
+            onChange: (val) => {
+              setSearch(val)
+              setPage((p) => ({ ...p, pageIndex: 0 }))
+            },
+          }}
+          searchPlaceholder="搜索模板名称、编码或说明"
+          serverPagination={{
+            ...page,
+            total,
+            onChange: setPage,
+          }}
+          emptyTitle="暂无自定义流程模板"
+        />
+      </DataTableCard>
     </div>
   )
 }

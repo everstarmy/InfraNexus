@@ -378,3 +378,109 @@ export function findNavByPath(pathname: string) {
 
   return undefined
 }
+
+export interface RailDomain {
+  id: string
+  label: string
+  title: string
+  icon: LucideIcon
+  items: NavItem[]
+}
+
+/**
+ * INDS · D2 primary rail domains (6 core domains).
+ * Derived from navGroups so permissions, routes, and titles stay single-sourced.
+ */
+export const railDomains: RailDomain[] = [
+  {
+    id: "overview",
+    label: "总览",
+    title: "工作台",
+    icon: LayoutDashboard,
+    items: navGroups[0]?.items ?? [],
+  },
+  {
+    id: "assets",
+    label: "资产",
+    title: "硬件模型与资产",
+    icon: Server,
+    items: (navGroups[3]?.items ?? []).filter(
+      (item) => item.url !== "/work-orders" && item.url !== "/assets/cabling",
+    ),
+  },
+  {
+    id: "network",
+    label: "网络",
+    title: "机房与网络",
+    icon: Network,
+    items: [
+      ...(navGroups[2]?.items ?? []),
+      ...(navGroups[3]?.items ?? []).filter((item) => item.url === "/assets/cabling"),
+    ],
+  },
+  {
+    id: "monitor",
+    label: "监控",
+    title: "采集监控",
+    icon: Activity,
+    items: navGroups[1]?.items ?? [],
+  },
+  {
+    id: "org",
+    label: "组织",
+    title: "身份与访问",
+    icon: Users,
+    items: [
+      ...(navGroups[4]?.items ?? []),
+      ...(navGroups[5]?.items ?? []),
+    ],
+  },
+  {
+    id: "work-orders",
+    label: "工单",
+    title: "设备工单",
+    icon: ClipboardList,
+    items: (navGroups[3]?.items ?? []).filter((item) => item.url === "/work-orders"),
+  },
+]
+
+export function flattenDomainPages(domain: RailDomain): NavItem[] {
+  return domain.items.flatMap((item) => (item.children?.length ? item.children : [item]))
+}
+
+export function findActivePageUrl(items: NavItem[], pathname: string): string | null {
+  const clean = pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname
+  const normalized = clean === "/locations" ? "/locations/topology": clean
+  const allPages = items.flatMap((item) => (item.children?.length ? item.children : [item]))
+  const exact = allPages.find((p) => p.url === normalized)
+  if (exact) return exact.url
+  const prefix = allPages
+    .filter((p) => normalized.startsWith(`${p.url}/`))
+    .sort((a, b) => b.url.length - a.url.length)[0]
+  return prefix?.url ?? null
+}
+
+export function findRailDomainByPath(pathname: string): RailDomain | undefined {
+  const clean = pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname
+  const normalized = clean === "/locations" ? "/locations/topology": clean
+
+  // 1. Exact page match
+  for (const domain of railDomains) {
+    for (const page of flattenDomainPages(domain)) {
+      if (normalized === page.url) return domain
+    }
+  }
+  // 2. Longest prefix match across all domains
+  let best: { domain: RailDomain; len: number } | undefined
+  for (const domain of railDomains) {
+    for (const page of flattenDomainPages(domain)) {
+      if (normalized.startsWith(`${page.url}/`)) {
+        if (!best || page.url.length > best.len) {
+          best = { domain, len: page.url.length }
+        }
+      }
+    }
+  }
+  return best?.domain ?? railDomains[0]
+}
+

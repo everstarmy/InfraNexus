@@ -10,7 +10,7 @@ import {
   YAxis,
 } from "recharts"
 import { ChartLine } from "lucide-react"
-import { NativeSelect } from "@/components/ui/native-select"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Input } from "@/components/ui/input"
 import { getMetricSeries, type MetricBucket } from "@/services/metric-history"
 import { getErrorMessage } from "@/lib/api-error"
@@ -146,20 +146,26 @@ export default function MetricHistory({ device }: { device: Device }) {
         )}
       </header>
       <div className="flex flex-wrap items-end gap-2">
-        <NativeSelect
-          aria-label="历史指标"
+        <Select
+          items={names}
           value={selected}
-          onChange={(e) => {
-            setSelected(e.target.value)
+          onValueChange={(next) => {
+            if (!next) return
+            setSelected(next)
             setPort(undefined)
           }}
         >
-          {Object.entries(names).map(([k, v]) => (
-            <option key={k} value={k}>
-              {v}
-            </option>
-          ))}
-        </NativeSelect>
+          <SelectTrigger aria-label="历史指标" className="min-w-36">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {Object.entries(names).map(([k, v]) => (
+              <SelectItem key={k} value={k}>
+                {v}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         {!wholeDevice && (
           <div>
             <Input
@@ -176,24 +182,38 @@ export default function MetricHistory({ device }: { device: Device }) {
             </datalist>
           </div>
         )}
-        <NativeSelect
-          aria-label="历史时间范围"
+        <Select
+          items={windows}
           value={span}
-          onChange={(e) => setSpan(e.target.value)}
+          onValueChange={(next) => next && setSpan(next)}
         >
-          {Object.entries(windows).map(([k, v]) => (
-            <option key={k} value={k}>
-              {v}
-            </option>
-          ))}
-        </NativeSelect>
-        <NativeSelect aria-label="历史精度" value={tier} onChange={(e) => setTier(e.target.value)}>
-          {Object.entries(tiers).map(([k, v]) => (
-            <option key={k} value={k}>
-              {v}
-            </option>
-          ))}
-        </NativeSelect>
+          <SelectTrigger aria-label="历史时间范围" className="min-w-28">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {Object.entries(windows).map(([k, v]) => (
+              <SelectItem key={k} value={k}>
+                {v}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select
+          items={tiers}
+          value={tier}
+          onValueChange={(next) => next && setTier(next)}
+        >
+          <SelectTrigger aria-label="历史精度" className="min-w-24">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {Object.entries(tiers).map(([k, v]) => (
+              <SelectItem key={k} value={k}>
+                {v}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <label className="space-y-1 text-xs text-muted-foreground">
           截至（留空为现在）
           <Input type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} />

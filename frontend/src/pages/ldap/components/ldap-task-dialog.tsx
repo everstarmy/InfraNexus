@@ -161,7 +161,7 @@ export function LdapTaskDialog({
               <>
                 {detailedLog.status === "running" && (
                   <div
-                    className="space-y-2.5 rounded-xl border border-sky-500/30 bg-sky-500/5 p-3.5 text-(length:--text-description)/5"
+                    className="space-y-2.5 rounded-xl border border-info/30 bg-info-soft p-3.5 text-(length:--text-description)/5"
                     role="status"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 font-medium text-foreground">
@@ -171,7 +171,7 @@ export function LdapTaskDialog({
                           ? "正在计算计划规模"
                           : `已处理 ${detailedLog.processed} / ${detailedLog.total}`}
                       </span>
-                      <span className="font-mono text-sky-700 dark:text-sky-300">
+                      <span className="font-mono text-info">
                         新增 {detailedLog.report.created} · 更新{" "}
                         {detailedLog.report.updated} · 停用{" "}
                         {detailedLog.report.disabled} · 失败{" "}
@@ -188,9 +188,9 @@ export function LdapTaskDialog({
                             className={cn(
                               "rounded-lg border px-2.5 py-1.5 text-xs/4.5 transition-colors",
                               isCurrent
-                                ? "border-sky-500/50 bg-sky-500/10 font-semibold text-sky-800 dark:text-sky-200"
+                                ? "border-info/50 bg-info-soft font-semibold text-info"
                                 : isDone
-                                  ? "border-emerald-500/30 bg-emerald-500/5 text-emerald-700 dark:text-emerald-300"
+                                  ? "border-success/30 bg-success-soft text-success"
                                   : "border-border/60 bg-background/60 text-muted-foreground",
                             )}
                           >
@@ -222,7 +222,7 @@ export function LdapTaskDialog({
                         value: detailedLog.report.created,
                         tone:
                           detailedLog.report.created > 0
-                            ? "text-emerald-600 dark:text-emerald-400"
+                            ? "text-success"
                             : "text-muted-foreground",
                       },
                       {
@@ -230,7 +230,7 @@ export function LdapTaskDialog({
                         value: detailedLog.report.updated,
                         tone:
                           detailedLog.report.updated > 0
-                            ? "text-sky-600 dark:text-sky-400"
+                            ? "text-info"
                             : "text-muted-foreground",
                       },
                       {
@@ -243,7 +243,7 @@ export function LdapTaskDialog({
                         value: detailedLog.report.disabled,
                         tone:
                           detailedLog.report.disabled > 0
-                            ? "text-amber-600 dark:text-amber-400"
+                            ? "text-warning"
                             : "text-muted-foreground",
                       },
                       {
@@ -297,7 +297,7 @@ export function LdapTaskDialog({
                   detailedLog.status === "failed") &&
                   can("ldap:sync") &&
                   canReadPlanItems && (
-                    <div className="flex items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/5 px-3.5 py-2.5">
+                    <div className="flex items-center justify-between gap-3 rounded-xl border border-warning/30 bg-warning-soft px-3.5 py-2.5">
                       <p className="text-(length:--text-description)/5 text-muted-foreground">
                         修复目录或映射冲突后，可重新生成预览计划并再次执行同步。
                       </p>
@@ -361,7 +361,7 @@ export function LdapTaskDialog({
                               >
                                 {copiedIndex === i ? (
                                   <>
-                                    <Check className="size-3 text-emerald-600" />
+                                    <Check className="size-3 text-success"/>
                                     已复制
                                   </>
                                 ) : (

@@ -272,7 +272,7 @@ export function UserTableExport({
         render={
           <Button
             variant="outline"
-            size="icon"
+            size="icon-sm"
             title="导出数据"
             aria-label="导出数据"
             disabled={busy || pending}

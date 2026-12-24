@@ -16,9 +16,12 @@ import {
 import { FieldGroup } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select"
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { useConfirm } from "@/components/common/confirm-dialog"
@@ -377,20 +380,32 @@ export function SubnetFormDialog({
               {(field) => (
                 <FormField field={field} label="业务网络用途" required idPrefix="subnet">
                   {(props) => (
-                    <NativeSelect
-                      {...props}
+                    <Select
+                      name={field.name}
                       value={field.state.value}
-                      onChange={(e) => field.handleChange(e.target.value as SubnetUsageType)}
-                      onBlur={field.handleBlur}
+                      items={USAGE_TYPE_OPTIONS.map((opt) => ({ value: opt.id, label: opt.label }))}
+                      onValueChange={(next) => {
+                        if (next) field.handleChange(next as SubnetUsageType)
+                      }}
                       disabled={mutation.isPending}
-                      className="h-8 text-xs"
                     >
-                      {USAGE_TYPE_OPTIONS.map((opt) => (
-                        <NativeSelectOption key={opt.id} value={opt.id}>
-                          {opt.label}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
+                      <SelectTrigger
+                        id={props.id}
+                        aria-invalid={props["aria-invalid"]}
+                        aria-describedby={props["aria-describedby"]}
+                        onBlur={field.handleBlur}
+                        className="h-8 w-full text-xs"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {USAGE_TYPE_OPTIONS.map((opt) => (
+                          <SelectItem key={opt.id} value={opt.id}>
+                            {opt.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   )}
                 </FormField>
               )}

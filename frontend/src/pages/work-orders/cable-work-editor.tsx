@@ -3,7 +3,13 @@ import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { NativeSelect, NativeSelectOption as Option } from "@/components/ui/native-select"
+import {
+  Select,
+  SelectContent,
+  SelectItem as Option,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
 import { cabList, getTrace } from "@/services/cabling"
 import { cableActions, type CableWork } from "@/services/work-orders"
@@ -62,24 +68,30 @@ export function CableWorkEditor({
     <fieldset disabled={disabled} className="grid grid-cols-12 gap-3 text-sm">
       <label className="col-span-12 grid gap-1 md:col-span-4">
         线路操作
-        <NativeSelect
-          className="w-full"
+        <Select
           value={p.operation}
-          onChange={(e) => {
+          items={cableActions}
+          onValueChange={(next) => {
+            if (!next) return
             onChange({
-              operation: e.target.value as CableWork["operation"],
+              operation: next as CableWork["operation"],
               end_id: "",
               expected_version: 0,
             })
             setPlace("")
           }}
         >
-          {Object.entries(cableActions).map(([k, name]) => (
-            <Option key={k} value={k}>
-              {name}
-            </Option>
-          ))}
-        </NativeSelect>
+          <SelectTrigger className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {Object.entries(cableActions).map(([k, name]) => (
+              <Option key={k} value={k}>
+                {name}
+              </Option>
+            ))}
+          </SelectContent>
+        </Select>
       </label>
       <label className="col-span-12 grid gap-1 md:col-span-4">
         搜索线号或插头
@@ -93,11 +105,21 @@ export function CableWorkEditor({
       </label>
       <label className="col-span-12 grid min-w-0 gap-1 md:col-span-4">
         线缆插头
-        <NativeSelect
-          className="w-full"
-          value={p.end_id}
-          onChange={(e) => {
-            const plug = ends.data?.items.find((x) => x.id === e.target.value)
+        <Select
+          value={p.end_id || "__empty__"}
+          items={[
+            { value: "__empty__", label: "请选择插头" },
+            ...(p.end_id && !end ? [{ value: p.end_id, label: p.label || p.end_id }] : []),
+            ...(ends.data?.items
+              .filter((e) => p.operation === "connect" || e.connection_id)
+              .map((e) => ({
+                value: e.id,
+                label: `${e.label} · ${e.face_label || e.connector}`,
+              })) ?? []),
+          ]}
+          onValueChange={(raw) => {
+            const next = !raw || raw === "__empty__" ? "" : raw
+            const plug = ends.data?.items.find((x) => x.id === next)
             onChange({
               operation: p.operation,
               end_id: plug?.id || "",
@@ -106,16 +128,21 @@ export function CableWorkEditor({
             })
           }}
         >
-          <Option value="">请选择插头</Option>
-          {p.end_id && !end && <Option value={p.end_id}>{p.label || p.end_id}</Option>}
-          {ends.data?.items
-            .filter((e) => p.operation === "connect" || e.connection_id)
-            .map((e) => (
-              <Option key={e.id} value={e.id}>
-                {e.label} · {e.face_label || e.connector}
-              </Option>
-            ))}
-        </NativeSelect>
+          <SelectTrigger className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <Option value="__empty__">请选择插头</Option>
+            {p.end_id && !end && <Option value={p.end_id}>{p.label || p.end_id}</Option>}
+            {ends.data?.items
+              .filter((e) => p.operation === "connect" || e.connection_id)
+              .map((e) => (
+                <Option key={e.id} value={e.id}>
+                  {e.label} · {e.face_label || e.connector}
+                </Option>
+              ))}
+          </SelectContent>
+        </Select>
       </label>
       {ends.data && ends.data.total > 100 && (
         <p className="col-span-12 text-xs text-muted-foreground">
@@ -136,23 +163,38 @@ export function CableWorkEditor({
           </label>
           <label className="col-span-12 grid min-w-0 gap-1 md:col-span-8">
             空闲目标端面
-            <NativeSelect
-              className="w-full"
-              value={p.target || ""}
-              onChange={(e) => onChange({ ...p, target: e.target.value || undefined })}
+            <Select
+              value={p.target || "__empty__"}
+              items={[
+                { value: "__empty__", label: "请选择目标端面" },
+                ...(p.target && !faces.data?.items.some((f) => f.id === p.target)
+                  ? [{ value: p.target, label: p.label || p.target }]
+                  : []),
+                ...(faces.data?.items
+                  .filter((f) => end?.kind !== "trunk" || f.side !== "device")
+                  .map((f) => ({ value: f.id, label: f.label })) ?? []),
+              ]}
+              onValueChange={(next) =>
+                onChange({ ...p, target: !next || next === "__empty__" ? undefined : next })
+              }
             >
-              <Option value="">请选择目标端面</Option>
-              {p.target && !faces.data?.items.some((f) => f.id === p.target) && (
-                <Option value={p.target}>{p.label || p.target}</Option>
-              )}
-              {faces.data?.items
-                .filter((f) => end?.kind !== "trunk" || f.side !== "device")
-                .map((f) => (
-                  <Option key={f.id} value={f.id}>
-                    {f.label}
-                  </Option>
-                ))}
-            </NativeSelect>
+              <SelectTrigger className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <Option value="__empty__">请选择目标端面</Option>
+                {p.target && !faces.data?.items.some((f) => f.id === p.target) && (
+                  <Option value={p.target}>{p.label || p.target}</Option>
+                )}
+                {faces.data?.items
+                  .filter((f) => end?.kind !== "trunk" || f.side !== "device")
+                  .map((f) => (
+                    <Option key={f.id} value={f.id}>
+                      {f.label}
+                    </Option>
+                  ))}
+              </SelectContent>
+            </Select>
           </label>
         </>
       )}
@@ -160,28 +202,44 @@ export function CableWorkEditor({
         <>
           <label className="col-span-12 grid gap-1 md:col-span-4">
             占用范围
-            <NativeSelect
+            <Select
               value={lane + (p.pair ? "p" : "")}
-              onChange={(e) =>
+              items={[
+                ...Array.from({ length: end.lanes }, (_, i) => ({
+                  value: String(i + 1),
+                  label: `通道 ${i + 1}`,
+                })),
+                ...Array.from({ length: Math.floor(end.lanes / 2) }, (_, i) => ({
+                  value: 2 * i + 1 + "p",
+                  label: `芯对 ${2 * i + 1}–${2 * i + 2}`,
+                })),
+              ]}
+              onValueChange={(next) => {
+                if (!next) return
                 onChange({
                   ...p,
-                  lane: parseInt(e.target.value),
-                  pair: e.target.value.endsWith("p"),
+                  lane: parseInt(next),
+                  pair: next.endsWith("p"),
                   versions: undefined,
                 })
-              }
+              }}
             >
-              {Array.from({ length: end.lanes }, (_, i) => (
-                <Option key={i} value={String(i + 1)}>
-                  通道 {i + 1}
-                </Option>
-              ))}
-              {Array.from({ length: Math.floor(end.lanes / 2) }, (_, i) => (
-                <Option key={"p" + i} value={2 * i + 1 + "p"}>
-                  芯对 {2 * i + 1}–{2 * i + 2}
-                </Option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {Array.from({ length: end.lanes }, (_, i) => (
+                  <Option key={i} value={String(i + 1)}>
+                    通道 {i + 1}
+                  </Option>
+                ))}
+                {Array.from({ length: Math.floor(end.lanes / 2) }, (_, i) => (
+                  <Option key={"p" + i} value={2 * i + 1 + "p"}>
+                    芯对 {2 * i + 1}–{2 * i + 2}
+                  </Option>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
           <div className="col-span-12 space-y-2 md:col-span-8">
             {path.data?.map((t) => (

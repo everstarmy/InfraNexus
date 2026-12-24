@@ -1,5 +1,4 @@
 import { useNavigate, useSearchParams } from "react-router-dom"
-import { Cable } from "lucide-react"
 import { PageHeader } from "@/components/common/page-header"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -19,9 +18,8 @@ export default function Bulk() {
   return (
     <div className="table-workspace flex min-w-0 flex-col gap-3">
       <PageHeader
-        icon={Cable}
+        variant="card"
         title="批量线路作业"
-        description="查找可用路径、核对现场标签或通过工作簿准备作业。"
         actions={
           <Button variant="outline" onClick={() => navigate("/assets/cabling")}>
             返回配线资源

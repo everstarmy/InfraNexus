@@ -2,16 +2,17 @@ import { hasProcurementRole } from "@/lib/procurement"
 import { useEffect, useMemo, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ClipboardCheck, Eye, History, PackageCheck, Plus } from "lucide-react"
+import { format } from "date-fns"
+import type { DateRange } from "react-day-picker"
+import { ClipboardCheck, Eye, History, Plus } from "lucide-react"
 import {
   DataTable,
   DataTableCard,
-  DataTableTitle,
   createActionsColumn,
   type ColumnDef,
 } from "@/components/data-table"
 import { SupplierPicker } from "@/components/common/company-picker"
-import { PageHeader } from "@/components/common/page-header"
+import { CopyableCode } from "@/components/common/copyable-code"
 import {
   AssetStatusBadge,
   CompanyNameCell,
@@ -30,7 +31,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
 import { getErrorMessage } from "@/lib/api-error"
@@ -60,13 +61,15 @@ export default function ArrivalOrdersPage() {
   const [search, setSearch] = useState("")
   const [stateFilter, setStateFilter] = useState<"all" | ArrivalOrderState>("all")
   const [supplierFilter, setSupplierFilter] = useState("all")
-  const [createdFromDate, setCreatedFromDate] = useState("")
-  const [createdToDate, setCreatedToDate] = useState("")
+  const [dateRange, setDateRange] = useState<DateRange | undefined>(undefined)
 
   const [createOpen, setCreateOpen] = useState(false)
   const [historyTarget, setHistoryTarget] = useState<ArrivalOrderDTO | null>(null)
 
   const debouncedSearch = useDebouncedValue(search.trim(), 250)
+
+  const createdFromDate = dateRange?.from ? format(dateRange.from, "yyyy-MM-dd") :""
+  const createdToDate = dateRange?.to ? format(dateRange.to, "yyyy-MM-dd") :""
 
   const queryParams = useMemo(
     () => ({
@@ -113,14 +116,8 @@ export default function ArrivalOrdersPage() {
           const item = row.original
           return (
             <div className="min-w-0">
-              <button
-                type="button"
-                className="font-mono text-xs font-semibold text-primary hover:underline text-left block"
-                onClick={() => navigate(`/arrival-orders/${item.id}`)}
-              >
-                {item.number}
-              </button>
-              <div className="text-xs text-foreground truncate max-w-60">{item.name}</div>
+              <CopyableCode value={item.number} to={`/arrival-orders/${item.id}`} />
+              <div className="max-w-56 truncate text-xs text-foreground">{item.name}</div>
             </div>
           )
         },
@@ -208,11 +205,11 @@ export default function ArrivalOrdersPage() {
 
   return (
     <div className="table-workspace flex min-w-0 flex-col gap-2">
-      <PageHeader
-        title="采购订单"
-        description="管理合同、设备采购明细与分批到货进度。"
-        icon={PackageCheck}
-        actions={
+      <DataTableCard
+        className="table-workspace-body"
+        label="采购订单"
+        pageTitle="采购订单"
+        pageActions={
           <div className="flex flex-wrap gap-2">
             {hasProcurementRole(user) && can("arrival-orders:pricing") && (
               <Button size="sm" variant="outline" onClick={() => navigate("/arrival-orders/supplier-spend")}>
@@ -227,11 +224,6 @@ export default function ArrivalOrdersPage() {
             )}
           </div>
         }
-      />
-
-      <DataTableCard
-        className="table-workspace-body"
-        title={<DataTableTitle title="采购订单列表" count={listQuery.data?.data.total} />}
         isPlaceholderData={listQuery.isPlaceholderData}
         error={listQuery.error}
         hasData={Boolean(listQuery.data)}
@@ -263,26 +255,61 @@ export default function ArrivalOrdersPage() {
             total: listQuery.data?.data.total ?? 0,
             onChange: setPagination,
           }}
-          searchPlaceholder="搜索采购订单号、名称或外部采购单号..."
+          searchPlaceholder="搜索订单号、名称 / 外部单号"
+          externalDateRange={{
+            title: "创建日期",
+            value: dateRange,
+            onChange: (next) => {
+              setDateRange(next)
+              setPagination((p) => ({ ...p, pageIndex: 0 }))
+            },
+          }}
+          isFiltered={Boolean(
+            search.trim() ||
+              stateFilter !== "all" ||
+              supplierFilter !== "all" ||
+              dateRange?.from ||
+              dateRange?.to,
+          )}
+          onResetFilters={() => {
+            setSearch("")
+            setStateFilter("all")
+            setSupplierFilter("all")
+            setDateRange(undefined)
+            setPagination((p) => ({ ...p, pageIndex: 0 }))
+          }}
           onRefresh={() => void listQuery.refetch()}
           isRefreshing={listQuery.isFetching}
           searchTrailing={
-            <div className="flex flex-wrap items-center gap-2">
-              <NativeSelect
-                aria-label="按单据状态筛选"
+            <>
+              <Select
+                items={[
+                  { value: "all", label: "全部状态" },
+                  { value: "draft", label: "草稿" },
+                  { value: "open", label: "收货中" },
+                  { value: "completed", label: "已完成" },
+                  { value: "closed", label: "已关闭" },
+                  { value: "canceled", label: "已取消" },
+                ]}
                 value={stateFilter}
-                onChange={(e) => {
-                  setStateFilter(e.target.value as "all" | ArrivalOrderState)
+                onValueChange={(next) => {
+                  if (!next) return
+                  setStateFilter(next as "all" | ArrivalOrderState)
                   setPagination((p) => ({ ...p, pageIndex: 0 }))
                 }}
               >
-                <NativeSelectOption value="all">全部状态</NativeSelectOption>
-                <NativeSelectOption value="draft">草稿 (draft)</NativeSelectOption>
-                <NativeSelectOption value="open">收货中 (open)</NativeSelectOption>
-                <NativeSelectOption value="completed">已完成 (completed)</NativeSelectOption>
-                <NativeSelectOption value="closed">已关闭 (closed)</NativeSelectOption>
-                <NativeSelectOption value="canceled">已取消 (canceled)</NativeSelectOption>
-              </NativeSelect>
+                <SelectTrigger aria-label="按单据状态筛选" className="min-w-24">
+                  <SelectValue placeholder="全部状态" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">全部状态</SelectItem>
+                  <SelectItem value="draft">草稿</SelectItem>
+                  <SelectItem value="open">收货中</SelectItem>
+                  <SelectItem value="completed">已完成</SelectItem>
+                  <SelectItem value="closed">已关闭</SelectItem>
+                  <SelectItem value="canceled">已取消</SelectItem>
+                </SelectContent>
+              </Select>
 
               <SupplierPicker
                 aria-label="按供应商筛选"
@@ -294,28 +321,7 @@ export default function ArrivalOrdersPage() {
                   setPagination((p) => ({ ...p, pageIndex: 0 }))
                 }}
               />
-
-              <Input
-                type="date"
-                aria-label="创建开始日期"
-                className="w-36"
-                value={createdFromDate}
-                onChange={(e) => {
-                  setCreatedFromDate(e.target.value)
-                  setPagination((p) => ({ ...p, pageIndex: 0 }))
-                }}
-              />
-              <Input
-                type="date"
-                aria-label="创建结束日期"
-                className="w-36"
-                value={createdToDate}
-                onChange={(e) => {
-                  setCreatedToDate(e.target.value)
-                  setPagination((p) => ({ ...p, pageIndex: 0 }))
-                }}
-              />
-            </div>
+            </>
           }
         />
       </DataTableCard>

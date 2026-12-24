@@ -38,8 +38,8 @@ const SELECTED_KEY = "__SELECTED__"
 
 const typeMeta = {
   menu: { label: "菜单", icon: PanelsTopLeft, className: "border-primary/30 bg-primary/10 text-primary" },
-  button: { label: "按钮", icon: MousePointerClick, className: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300" },
-  api: { label: "接口", icon: Webhook, className: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300" },
+  button: { label: "按钮", icon: MousePointerClick, className: "border-warning/30 bg-warning-soft text-warning"},
+  api: { label: "接口", icon: Webhook, className: "border-info/30 bg-info-soft text-info"},
 } as const
 
 function getModuleIcon(code: string) {
@@ -381,7 +381,7 @@ export function PermissionTreePicker({
         </nav>
 
         {/* 右侧主内容区：单模块或全部模块滚动展示 */}
-        <div className="flex-1 min-w-0 overflow-y-auto p-3 sm:p-4">
+        <div className="flex-1 min-w-0 overflow-x-hidden overflow-y-auto p-3 sm:p-4">
           {/* 「仅看已选」专属视图 */}
           {isSelectedOnlyView ? (
             value.size === 0 ? (

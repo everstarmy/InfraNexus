@@ -56,7 +56,7 @@ export function getWarrantyMeta(
       label: "已到期",
       detail: detailParts.join(" · "),
       variant: "outline",
-      className: "border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300",
+      className: "border-destructive/30 bg-destructive-soft text-destructive",
     }
   }
 
@@ -66,7 +66,7 @@ export function getWarrantyMeta(
       label: "待生效",
       detail: [`${warranty.start_date} ~ ${endDateStr}`, provider].filter(Boolean).join(" · "),
       variant: "outline",
-      className: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300",
+      className: "border-info/30 bg-info-soft text-info",
     }
   }
 
@@ -79,7 +79,7 @@ export function getWarrantyMeta(
         label: remainingDays === 0 ? "今日到期" : `${remainingDays} 天后到期`,
         detail: detailParts.join(" · "),
         variant: "outline",
-        className: "border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+        className: "border-warning/35 bg-warning-soft text-warning",
       }
     }
   }
@@ -89,7 +89,7 @@ export function getWarrantyMeta(
     label: "在保",
     detail: detailParts.join(" · "),
     variant: "outline",
-    className: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+    className: "border-success/30 bg-success-soft text-success",
   }
 }
 

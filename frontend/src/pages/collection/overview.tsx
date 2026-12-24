@@ -3,9 +3,16 @@ import { PlatformAlerts } from "./platform-alerts"
 import { Link } from "react-router-dom"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { RefreshCw } from "lucide-react"
-import { DataTable } from "@/components/data-table"
+import { DataTable, DataTableCard } from "@/components/data-table"
+import { PageHeader } from "@/components/common/page-header"
 import { Button } from "@/components/ui/button"
-import { NativeSelect } from "@/components/ui/native-select"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
 import { formatDateTime } from "@/lib/format"
 import { getErrorMessage, getErrorStatus } from "@/lib/api-error"
@@ -85,161 +92,222 @@ export default function CollectionOverview() {
         update({ page: p.pageIndex + 1, size: p.pageSize }),
     },
     searchTrailing: (
-      <div className="flex flex-wrap gap-2">
-        <NativeSelect
-          aria-label="状态筛选"
-          value={params.filter}
-          onChange={(e) => update({ filter: e.target.value })}
+      <>
+        <Select
+          value={params.filter || "__all__"}
+          items={[
+            { value: "__all__", label: "全部状态" },
+            ...Object.entries(options).map(([id, label]) => ({ value: id, label })),
+          ]}
+          onValueChange={(next) => update({ filter: !next || next === "__all__" ? "" : next })}
         >
-          <option value="">全部状态</option>
-          {Object.entries(options).map(([id, label]) => (
-            <option key={id} value={id}>
-              {label}
-            </option>
-          ))}
-        </NativeSelect>
-        <NativeSelect
-          aria-label="采集节点"
-          className="max-w-48"
-          value={params.node}
-          onChange={(e) => update({ node: e.target.value })}
+          <SelectTrigger aria-label="状态筛选" className="min-w-28">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all__">全部状态</SelectItem>
+            {Object.entries(options).map(([id, label]) => (
+              <SelectItem key={id} value={id}>
+                {label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select
+          value={params.node || "__all__"}
+          items={[
+            { value: "__all__", label: "全部节点" },
+            { value: "center", label: "中心" },
+            ...nodes.map((n) => ({ value: n.id, label: n.name })),
+          ]}
+          onValueChange={(next) => update({ node: !next || next === "__all__" ? "" : next })}
         >
-          <option value="">全部节点</option>
-          <option value="center">中心</option>
-          {nodes.map((n) => (
-            <option key={n.id} value={n.id}>
-              {n.name}
-            </option>
-          ))}
-        </NativeSelect>
-        <NativeSelect
-          aria-label="采集能力"
-          value={params.capability}
-          onChange={(e) => update({ capability: e.target.value as Capability | "" })}
+          <SelectTrigger aria-label="采集节点" className="min-w-28 max-w-44">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all__">全部节点</SelectItem>
+            <SelectItem value="center">中心</SelectItem>
+            {nodes.map((n) => (
+              <SelectItem key={n.id} value={n.id}>
+                {n.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select
+          value={params.capability || "__all__"}
+          items={[
+            { value: "__all__", label: "全部能力" },
+            ...Object.entries(capabilities).map(([id, label]) => ({ value: id, label })),
+          ]}
+          onValueChange={(next) =>
+            update({ capability: (!next || next === "__all__" ? "" : next) as Capability | "" })
+          }
         >
-          <option value="">全部能力</option>
-          {Object.entries(capabilities).map(([id, label]) => (
-            <option key={id} value={id}>
-              {label}
-            </option>
-          ))}
-        </NativeSelect>
-      </div>
+          <SelectTrigger aria-label="采集能力" className="min-w-28">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all__">全部能力</SelectItem>
+            {Object.entries(capabilities).map(([id, label]) => (
+              <SelectItem key={id} value={id}>
+                {label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </>
     ),
   }
-  return (
-    <div className="grid min-w-0 grid-cols-12 gap-4 p-3 tabular-nums md:p-5">
-      <header className="col-span-12 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold">采集运维工作台</h1>
-          <p className="mt-1 text-xs text-muted-foreground">
-            中心与卫星全局统计 · 每 30 秒刷新
-            {data && " · 更新于 " + formatDateTime(data.at, "MM-dd HH:mm:ss")}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <NativeSelect
-            aria-label="任务时间范围"
-            value={params.minutes}
-            onChange={(e) => update({ minutes: Number(e.target.value) })}
+  const viewSwitcher = (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="inline-grid grid-cols-2 rounded-lg border border-border bg-muted p-0.5 sm:inline-flex">
+        {(Object.keys(views) as View[]).map((key) => (
+          <button
+            key={key}
+            aria-pressed={view === key}
+            className="rounded-md px-2.5 py-1 text-xs font-medium text-subtle-foreground transition-colors aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-2xs"
+            onClick={() => open(key)}
           >
-            <option value={15}>近 15 分钟</option>
-            <option value={60}>近 1 小时</option>
-            <option value={360}>近 6 小时</option>
-            <option value={1440}>近 24 小时</option>
-          </NativeSelect>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={result.isFetching}
-            onClick={() => void result.refetch()}
-          >
-            <RefreshCw className={result.isFetching ? "animate-spin" : ""} />
-            刷新
-          </Button>
-        </div>
-      </header>
-      {result.isError && (
-        <div
-          role="alert"
-          className="col-span-12 rounded-md border border-destructive p-3 text-sm text-destructive"
-        >
-          {denied
-            ? "权限不足，请检查采集工作台和设备读取权限"
-            : getErrorMessage(result.error, "读取失败，请重试")}
-          {data && " · 当前显示上次成功结果"}
-          <button className="ml-3 underline" onClick={() => open(view)}>
-            重置筛选
+            {views[key]}
           </button>
-        </div>
-      )}
-      {result.isPending && (
-        <div className="col-span-12 p-8 text-center text-muted-foreground">正在获取采集快照…</div>
-      )}
-      {data && (
-        <div className="col-span-12 min-w-0 space-y-4">
-          {can("collection:incidents") && <PlatformAlerts />}
-          <OverviewSummary data={data} open={open} />
-          <RuntimeStrip data={data} open={open} />
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="grid grid-cols-2 rounded-lg bg-muted sm:inline-flex p-1">
-              {(Object.keys(views) as View[]).map((key) => (
-                <button
-                  key={key}
-                  aria-pressed={view === key}
-                  className="rounded-md px-3 py-1.5 text-sm text-muted-foreground aria-pressed:bg-card aria-pressed:font-medium aria-pressed:text-foreground aria-pressed:shadow-sm"
-                  onClick={() => open(key)}
+        ))}
+      </div>
+      <div className="flex gap-3 text-xs font-medium text-primary">
+        {can("collection:satellites") && <Link className="hover:underline" to="/collection/satellites">卫星管理</Link>}
+        {can("collection:operations") && <Link className="hover:underline" to="/collection/operations">卫星运维</Link>}
+      </div>
+    </div>
+  )
+
+  return (
+    <div className="flex min-w-0 flex-col gap-2.5 tabular-nums">
+      {/* Card 1: Unified Monitoring Bento */}
+      <section className="overflow-hidden rounded-xl border border-border bg-card shadow-[var(--shadow-card)]">
+        <div className="border-b border-border px-3.5 py-2.5">
+          <PageHeader
+            variant="card"
+            title="采集运维工作台"
+            meta={
+              data ? (
+                <span className="font-mono text-[11px] text-muted-foreground">
+                  {formatDateTime(data.at, "MM-dd HH:mm:ss")}
+                </span>
+              ) : undefined
+            }
+            actions={
+              <>
+                <Select
+                  value={String(params.minutes)}
+                  items={{
+                    "15": "近 15 分钟",
+                    "60": "近 1 小时",
+                    "360": "近 6 小时",
+                    "1440": "近 24 小时",
+                  }}
+                  onValueChange={(next) => {
+                    if (next) update({ minutes: Number(next) })
+                  }}
                 >
-                  {views[key]}
-                </button>
-              ))}
-            </div>
-            <div className="flex gap-4 text-sm text-primary">
-              {can("collection:satellites") && <Link to="/collection/satellites">卫星管理</Link>}
-              {can("collection:operations") && <Link to="/collection/operations">卫星运维</Link>}
-            </div>
-          </div>
-          {view === "runtime" && data.capacity && <CapacityPanel data={data} />}
-          {view === "runtime" && <MetricStoragePanel data={data} />}
-          {view === "runtime" && <RuntimePanel data={data} open={open} />}
-          {view === "devices" && (
-            <DataTable
-              key={view}
-              {...shared}
-              columns={deviceColumns(open, allowed)}
-              data={data.devices}
-              getRowId={(d) => d.id}
-              emptyTitle="暂无在役或预下线设备"
-            />
-          )}
-          {view === "tasks" && (
-            <p className="text-xs text-muted-foreground">
-              输入完整任务 ID 可跨时间范围查询在线记录和归档，其他筛选条件继续生效。
-            </p>
-          )}
-          {view === "tasks" && (
-            <DataTable
-              key={view}
-              {...shared}
-              columns={taskColumns(allowed)}
-              data={data.tasks}
-              getRowId={(t) => t.id}
-              emptyTitle="暂无采集任务"
-            />
-          )}
-          {view === "nodes" && (
-            <DataTable
-              key={view}
-              hideRefresh
-              columns={satelliteColumns(open)}
-              data={nodes}
-              getRowId={(n) => n.id}
-              toolbarTitle="近 31 次心跳 · 离线保留最后上报值"
-              searchPlaceholder="搜索卫星"
-              emptyTitle="暂无已批准卫星"
-            />
-          )}
+                  <SelectTrigger aria-label="任务时间范围" className="min-w-28">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="15">近 15 分钟</SelectItem>
+                    <SelectItem value="60">近 1 小时</SelectItem>
+                    <SelectItem value="360">近 6 小时</SelectItem>
+                    <SelectItem value="1440">近 24 小时</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={result.isFetching}
+                  onClick={() => void result.refetch()}
+                >
+                  <RefreshCw className={result.isFetching ? "animate-spin": ""} />
+                  刷新
+                </Button>
+              </>
+            }
+          />
         </div>
+        {can("collection:incidents") && <PlatformAlerts embedded />}
+        {result.isError && (
+          <div
+            role="alert"
+            className="border-b border-destructive/30 bg-destructive-soft px-3.5 py-2 text-xs text-destructive"
+          >
+            {denied
+              ? "权限不足，请检查采集工作台和设备读取权限"
+              : getErrorMessage(result.error, "读取失败，请重试")}
+            {data && " · 当前显示上次成功结果"}
+            <button className="ml-3 underline" onClick={() => open(view)}>
+              重置筛选
+            </button>
+          </div>
+        )}
+        {result.isPending && (
+          <div className="p-6 text-center text-xs text-muted-foreground">
+            正在获取采集快照…
+          </div>
+        )}
+        {data && (
+          <>
+            <OverviewSummary data={data} open={open} embedded />
+            <RuntimeStrip data={data} open={open} embedded />
+          </>
+        )}
+      </section>
+
+      {/* Card 2: Active View Workspace */}
+      {data && view === "runtime" && (
+        <div className="min-w-0 space-y-2.5">
+          <div className="rounded-xl border border-border bg-card px-3.5 py-2.5 shadow-[var(--shadow-card)]">
+            {viewSwitcher}
+          </div>
+          {data.capacity && <CapacityPanel data={data} />}
+          <MetricStoragePanel data={data} />
+          <RuntimePanel data={data} open={open} />
+        </div>
+      )}
+      {data && view === "devices" && (
+        <DataTableCard label="设备采集状态" notice={viewSwitcher}>
+          <DataTable
+            key={view}
+            {...shared}
+            columns={deviceColumns(open, allowed)}
+            data={data.devices}
+            getRowId={(d) => d.id}
+            emptyTitle="暂无在役或预下线设备"
+          />
+        </DataTableCard>
+      )}
+      {data && view === "tasks" && (
+        <DataTableCard label="采集任务记录" notice={viewSwitcher}>
+          <DataTable
+            key={view}
+            {...shared}
+            columns={taskColumns(allowed)}
+            data={data.tasks}
+            getRowId={(t) => t.id}
+            emptyTitle="暂无采集任务"
+          />
+        </DataTableCard>
+      )}
+      {data && view === "nodes" && (
+        <DataTableCard label="卫星节点队列" notice={viewSwitcher}>
+          <DataTable
+            key={view}
+            hideRefresh
+            columns={satelliteColumns(open)}
+            data={nodes}
+            getRowId={(n) => n.id}
+            searchPlaceholder="搜索卫星"
+            emptyTitle="暂无已批准卫星"
+          />
+        </DataTableCard>
       )}
     </div>
   )

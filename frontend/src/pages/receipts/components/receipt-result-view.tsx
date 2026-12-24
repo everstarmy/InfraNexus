@@ -105,9 +105,9 @@ export function ReceiptResultView({
 
       <CardContent className="space-y-4">
         <div className="grid grid-cols-12 gap-3">
-          <div className="col-span-12 sm:col-span-4 rounded-lg border bg-emerald-500/5 p-3">
+          <div className="col-span-12 sm:col-span-4 rounded-lg border bg-success-soft p-3">
             <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <CheckCircle2 className="size-4 text-emerald-600" />
+              <CheckCircle2 className="size-4 text-success"/>
               验收通过设备
             </div>
             <div className="mt-1 text-2xl font-semibold">{summary.accepted_device_count} 台</div>

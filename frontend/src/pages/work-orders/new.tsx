@@ -1,4 +1,4 @@
-import { ArrowLeft, ClipboardList } from "lucide-react"
+import { ArrowLeft } from "lucide-react"
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom"
 import { PageHeader } from "@/components/common/page-header"
 import { Button } from "@/components/ui/button"
@@ -50,11 +50,10 @@ export default function NewMountOrderPage() {
   const backTo = state.returnTo || "/work-orders"
 
   return (
-    <div className="flex min-w-0 flex-col gap-5">
+    <div className="flex min-w-0 flex-col gap-3">
       <PageHeader
+        variant="card"
         title="新建设备工单"
-        description="按波次组合上架、迁柜、改 IP、硬件配置、更新维保、下线、线路变更与人工检查任务，支持多维筛选快速定位服务器。"
-        icon={ClipboardList}
         actions={
           <Button size="sm" variant="outline" onClick={() => navigate(backTo)}>
             <ArrowLeft data-icon="inline-start" />
