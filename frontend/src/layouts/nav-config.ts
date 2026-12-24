@@ -388,7 +388,7 @@ export interface RailDomain {
 }
 
 /**
- * INDS · D2 primary rail domains (6 core domains).
+ * INDS v3 primary rail domains (6 core domains).
  * Derived from navGroups so permissions, routes, and titles stay single-sourced.
  */
 export const railDomains: RailDomain[] = [

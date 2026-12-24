@@ -1379,7 +1379,7 @@ function DataTableCore<TData extends RowData, TValue = unknown>({
             </table>
           )}
         </DataTableViewportArea>
-        {/* Floating Selection Dock (INDS · D2) */}
+        {/* Floating Selection Dock (INDS v3) */}
         {selectionArea?.placement === "dock" && (
           <DataTableSelectionDock selectionArea={selectionArea} />
         )}

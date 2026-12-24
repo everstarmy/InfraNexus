@@ -63,16 +63,16 @@ export function AppSidebar({ onLogout }: AppSidebarProps) {
         >
           <SheetTitle className="sr-only">站点导航</SheetTitle>
           <div className="flex h-full min-h-0">
-            {/* Left navy domain rail */}
-            <div className="flex w-[68px] shrink-0 flex-col items-center bg-[var(--rail)] py-3">
+            {/* Left tonal domain rail matching desktop PrimaryRail */}
+            <div className="flex w-[64px] shrink-0 flex-col items-center border-r border-border bg-background py-3">
               <Link
                 to="/"
                 onClick={() => setMobileNavOpen(false)}
-                className="inds-btn-primary mb-4 flex size-9 items-center justify-center rounded-xl text-white"
+                className="mb-4 flex size-8 items-center justify-center rounded-lg bg-[var(--logo-bg)] text-[var(--logo-ink)] shadow-[var(--shadow-logo)]"
               >
-                <Layers className="size-4.5"/>
+                <Layers className="size-[17px]"/>
               </Link>
-              <div className="inds-scroll flex w-full flex-1 flex-col items-center gap-1.5 overflow-x-hidden overflow-y-auto px-1.5">
+              <div className="inds-scroll flex w-full flex-1 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto px-1.5">
                 {visibleDomains.map(({ domain }) => {
                   const Icon = domain.icon
                   const active = currentEntry?.domain.id === domain.id
@@ -82,19 +82,19 @@ export function AppSidebar({ onLogout }: AppSidebarProps) {
                       type="button"
                       onClick={() => setSelectedDomainId(domain.id)}
                       className={cn(
-"flex w-13 flex-col items-center gap-1 rounded-xl px-1 py-2 text-[11px] leading-none font-medium transition-colors",
+                        "relative flex w-12 flex-col items-center gap-1 rounded-lg px-1 py-2 text-[10.5px] leading-none font-medium transition-all",
                         active
-                          ? "bg-primary text-white"
-                          :"text-[var(--rail-foreground)] hover:bg-[var(--rail-hover)] hover:text-white",
+                          ? "bg-[var(--rail-active-bg)] text-[var(--rail-active-foreground)] shadow-[var(--shadow-rail-active)] before:absolute before:-left-1 before:top-1/2 before:h-4 before:w-[2.5px] before:-translate-y-1/2 before:rounded-full before:bg-primary"
+                          : "text-[var(--rail-foreground)] hover:bg-[var(--rail-hover)] hover:text-[var(--rail-foreground-hover)]",
                       )}
                     >
-                      <Icon className="size-4.5"/>
+                      <Icon className={cn("size-[17px]", active && "text-primary")}/>
                       <span>{domain.label}</span>
                     </button>
                   )
                 })}
               </div>
-              <div className="mt-2 flex w-full flex-col items-center gap-1 border-t border-[var(--rail-border)] px-1.5 pt-2">
+              <div className="mt-2 flex w-full flex-col items-center gap-1 border-t border-border px-1.5 pt-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -102,9 +102,9 @@ export function AppSidebar({ onLogout }: AppSidebarProps) {
                     setPrefOpen(true)
                   }}
                   aria-label="偏好设置"
-                  className="flex w-13 flex-col items-center gap-1 rounded-xl px-1 py-2 text-[11px] leading-none text-[var(--rail-foreground)] hover:bg-[var(--rail-hover)] hover:text-white"
+                  className="flex w-12 flex-col items-center gap-1 rounded-lg px-1 py-2 text-[10.5px] leading-none text-[var(--rail-foreground)] hover:bg-[var(--rail-hover)] hover:text-[var(--rail-foreground-hover)]"
                 >
-                  <Settings className="size-4.5"/>
+                  <Settings className="size-[17px]"/>
                   <span>设置</span>
                 </button>
               </div>
@@ -133,13 +133,13 @@ export function AppSidebar({ onLogout }: AppSidebarProps) {
                       onClick={() => setMobileNavOpen(false)}
                       onTouchStart={() => preloadPage(page.url)}
                       className={cn(
-"flex h-10 items-center gap-2.5 rounded-[10px] px-3 text-sm transition-colors",
+                        "flex h-10 items-center gap-2.5 rounded-lg px-3 text-sm transition-colors",
                         active
-                          ? "bg-secondary font-semibold text-secondary-foreground"
-                          :"text-subtle-foreground hover:bg-accent hover:text-foreground",
+                          ? "bg-accent font-medium text-foreground"
+                          : "text-subtle-foreground hover:bg-accent hover:text-foreground",
                       )}
                     >
-                      <Icon className="size-4 shrink-0"/>
+                      <Icon className={cn("size-4 shrink-0", active ? "text-primary" : "text-muted-foreground")}/>
                       <span className="truncate">{page.title}</span>
                     </Link>
                   )

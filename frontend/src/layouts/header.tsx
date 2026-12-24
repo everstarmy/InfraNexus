@@ -40,7 +40,7 @@ import { setTheme } from "@/lib/theme"
 import { formatRelative } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { tracePermissions } from "@/lib/asset-label"
-import { findNavByPath } from "./nav-config"
+import { findNavByPath, findRailDomainByPath } from "./nav-config"
 import { useSecondarySidebar } from "./secondary-sidebar-context"
 import { UserPreferencesDialog } from "./components/user-preferences-dialog"
 
@@ -57,7 +57,7 @@ function GlobalScanButton() {
             title="全局扫码查询"
             variant="ghost"
             size="icon-sm"
-            className="size-8 rounded-lg text-subtle-foreground hover:text-foreground"
+            className="size-7 rounded-lg text-subtle-foreground hover:text-foreground"
           />
         }
       >
@@ -114,6 +114,7 @@ export function Header({ onLogout }: { onLogout: () => void }) {
     document.documentElement.classList.contains("dark"),
   )
   const current = findNavByPath(location.pathname)
+  const currentDomain = findRailDomainByPath(location.pathname)
 
   const toggleTheme = () => {
     const nextDark = !isDark
@@ -125,13 +126,13 @@ export function Header({ onLogout }: { onLogout: () => void }) {
 
   return (
     <>
-      <header className="z-30 flex h-12 w-full shrink-0 items-center justify-between gap-2.5 border-b border-border bg-card px-3 lg:px-4">
+      <header className="z-30 flex h-11 w-full shrink-0 items-center justify-between gap-2.5 bg-transparent px-3 lg:px-3.5">
         {/* Left: Controls, Brand, Current Location, Abnormal Live Channel Pill */}
         <div className="flex min-w-0 items-center gap-2">
           <Button
             variant="ghost"
             size="icon-sm"
-            className="size-8 rounded-lg text-subtle-foreground lg:hidden"
+            className="size-7 rounded-md text-subtle-foreground lg:hidden"
             onClick={() => setMobileNavOpen(true)}
             aria-label="打开导航菜单"
           >
@@ -140,7 +141,7 @@ export function Header({ onLogout }: { onLogout: () => void }) {
           <Button
             variant="ghost"
             size="icon-sm"
-            className="hidden size-8 rounded-lg text-subtle-foreground lg:inline-flex"
+            className="hidden size-7 rounded-md text-subtle-foreground lg:inline-flex"
             onClick={toggleSecondary}
             aria-label={secondaryOpen ? "收起二级导航": "展开二级导航"}
             aria-pressed={secondaryOpen}
@@ -148,13 +149,25 @@ export function Header({ onLogout }: { onLogout: () => void }) {
           >
             <PanelLeft className="size-4"/>
           </Button>
-          <span className="shrink-0 text-[15px] font-semibold tracking-tight text-foreground">
+          <span className="shrink-0 text-[14px] font-semibold tracking-[-0.02em] text-foreground">
             InfraNexus
           </span>
           {current?.item.title && (
             <>
-              <span aria-hidden className="hidden h-3.5 w-px bg-border sm:inline-block"/>
-              <span className="hidden truncate text-[13px] font-medium text-subtle-foreground sm:inline">
+              {currentDomain?.label && (
+                <>
+                  <span aria-hidden className="hidden text-[13px] text-border-strong sm:inline">
+                    /
+                  </span>
+                  <span className="hidden shrink-0 text-[13px] text-muted-foreground sm:inline">
+                    {currentDomain.label}
+                  </span>
+                </>
+              )}
+              <span aria-hidden className="hidden text-[13px] text-border-strong sm:inline">
+                /
+              </span>
+              <span className="hidden truncate text-[13px] font-medium text-foreground sm:inline">
                 {current.item.title}
               </span>
             </>
@@ -198,21 +211,21 @@ export function Header({ onLogout }: { onLogout: () => void }) {
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  className="relative size-8 rounded-lg text-subtle-foreground hover:text-foreground"
+                  className="relative size-7 rounded-lg text-subtle-foreground hover:text-foreground"
                   aria-label={`${unread > 0 ? `通知中心，${unread} 条未读` :"通知中心"}，${status === "online" ? "实时通道已连接": status === "connecting" ? "实时通道正在连接": "实时通道未连接"}`}
                 />
               }
             >
               <Bell className="size-4"/>
               {unread > 0 ? (
-                <span className="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] leading-none font-semibold text-white ring-2 ring-card">
+                <span className="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] leading-none font-semibold text-white ring-2 ring-background">
                   {unread > 9 ? "9+ ": unread}
                 </span>
               ) : (
                 <span
                   aria-hidden
                   className={cn(
-"absolute top-1.5 right-1.5 size-1.5 rounded-full ring-2 ring-card",
+"absolute top-1.5 right-1.5 size-1.5 rounded-full ring-2 ring-background",
                     status === "online"
                       ? "bg-success"
                       : status === "connecting"
@@ -460,7 +473,7 @@ export function Header({ onLogout }: { onLogout: () => void }) {
             variant="ghost"
             size="icon-sm"
             onClick={toggleTheme}
-            className="size-8 rounded-lg text-subtle-foreground hover:text-foreground"
+            className="size-7 rounded-lg text-subtle-foreground hover:text-foreground"
             aria-label={isDark ? "切换至浅色模式": "切换至深色模式"}
           >
             {isDark ? <Sun className="size-4 text-warning"/> : <Moon className="size-4"/>}

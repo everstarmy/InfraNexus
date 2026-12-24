@@ -146,12 +146,12 @@ export function AppCommandPalette({ onLogout, isDark, onToggleTheme }: AppComman
         variant="outline"
         size="sm"
         onClick={() => setOpen(true)}
-        className="hidden h-8 w-52 justify-between rounded-lg border-border bg-muted/60 px-2.5 text-xs font-normal text-muted-foreground shadow-none transition-colors hover:border-border-strong hover:bg-muted hover:text-foreground md:flex xl:w-60"
+        className="hidden h-7 w-52 justify-between rounded-lg border-[var(--search-border)] bg-[var(--search-bg)] px-2.5 text-xs font-normal text-muted-foreground shadow-none transition-colors hover:border-border-strong hover:bg-[var(--search-bg)] hover:text-foreground md:flex xl:w-60"
       >
         <span className="flex items-center gap-1.5"><Search className="size-3.5 text-muted-foreground"/>搜索页面、设备或用户…</span>
-        <Kbd className="h-5 rounded border border-border bg-card px-1.5 text-[10px]">{shortcut}</Kbd>
+        <Kbd className="h-4.5 rounded border border-border bg-card/85 px-1.5 text-[10px]">{shortcut}</Kbd>
       </Button>
-      <Button variant="ghost" size="icon-sm" className="size-8 rounded-lg text-subtle-foreground hover:text-foreground md:hidden" onClick={() => setOpen(true)} aria-label="搜索页面或操作">
+      <Button variant="ghost" size="icon-sm" className="size-7 rounded-lg text-subtle-foreground hover:text-foreground md:hidden" onClick={() => setOpen(true)} aria-label="搜索页面或操作">
         <Search className="size-4" />
       </Button>
 

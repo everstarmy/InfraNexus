@@ -18,7 +18,7 @@ export function PageHeader({
   description?: React.ReactNode
   helpText?: string
   meta?: React.ReactNode
-  /** @deprecated Icons are omitted in INDS · D2 headers. */
+  /** @deprecated Icons are omitted in INDS v3 headers. */
   icon?: LucideIcon
   badge?: React.ReactNode
   actions?: React.ReactNode
@@ -39,7 +39,7 @@ export function PageHeader({
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <h1
             className={cn(
-"min-w-0 font-semibold tracking-tight text-foreground break-words [overflow-wrap:anywhere]",
+"min-w-0 font-semibold tracking-[-0.02em] text-foreground break-words [overflow-wrap:anywhere]",
               isCard ? "text-[17px] leading-7 sm:text-[18px]": "text-lg leading-7 sm:text-xl",
             )}
           >

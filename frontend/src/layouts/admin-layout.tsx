@@ -36,18 +36,18 @@ export function AdminLayout() {
       <MotionConfig reducedMotion="user">
         <SidebarProvider className="h-svh w-full overflow-hidden">
           <SecondarySidebarProvider>
-            <div className="flex h-svh w-full overflow-hidden bg-background">
-              {/* Layer 1: Deep Navy Primary Domain Rail */}
+            <div className="inds-shell-canvas flex h-svh w-full overflow-hidden">
+              {/* Layer 1: Unified Mineral / Obsidian Primary Domain Rail */}
               <PrimaryRail />
 
               {/* Mobile Navigation Drawer */}
               <AppSidebar onLogout={handleLogout} />
 
-              {/* Right Column: Fixed Topbar + Misty Canvas with Inset Panels */}
+              {/* Right Column: Seamless Topbar + Frameless Secondary + Elevated Workspace Paper */}
               <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
                 <Header onLogout={handleLogout} />
 
-                <div className="flex min-h-0 flex-1 gap-2.5 overflow-hidden bg-background py-2.5 pl-2.5">
+                <div className="flex min-h-0 flex-1 gap-2.5 overflow-hidden bg-transparent pt-0.5 pb-2.5 pl-2.5">
                   {/* Layer 2: Inset Secondary Context Panel */}
                   <SecondaryPanel />
 

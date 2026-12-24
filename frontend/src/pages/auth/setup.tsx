@@ -79,8 +79,11 @@ export default function SetupPage() {
 
   return (
     <div className="grid min-h-svh grid-cols-12 bg-background">
-      <aside className="relative col-span-5 hidden flex-col justify-between overflow-hidden bg-[#101633] p-10 text-[#F1F5FC] lg:flex">
-        <div aria-hidden className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,rgb(255_255_255/0.035)_1px,transparent_1px),linear-gradient(to_bottom,rgb(255_255_255/0.035)_1px,transparent_1px)] bg-[size:48px_48px] [mask-image:radial-gradient(ellipse_at_center,black_38%,transparent_76%)]"/>
+      <aside className="relative col-span-5 hidden flex-col justify-between overflow-hidden bg-[#0A0B0E] p-10 text-[#F3F4F6] lg:flex">
+        <div aria-hidden className="pointer-events-none absolute inset-0">
+          <div className="absolute -top-40 -left-32 size-[32rem] rounded-full bg-[#4F46E5]/16 blur-3xl"/>
+          <div className="absolute inset-0 bg-[linear-gradient(to_right,rgb(255_255_255/0.035)_1px,transparent_1px),linear-gradient(to_bottom,rgb(255_255_255/0.035)_1px,transparent_1px)] bg-[size:48px_48px] [mask-image:radial-gradient(ellipse_at_center,black_38%,transparent_76%)]"/>
+        </div>
         <div className="relative flex items-center gap-3 text-lg font-semibold">
           <div className="inds-btn-primary flex size-9 items-center justify-center rounded-xl text-white">
             <Layers className="size-5"/>
@@ -88,15 +91,15 @@ export default function SetupPage() {
           InfraNexus
         </div>
         <div className="relative flex max-w-md flex-col gap-5">
-          <ShieldCheck className="size-12 text-[#8A91FF]"/>
+          <ShieldCheck className="size-12 text-[#818CF8]"/>
           <h2 className="text-4xl leading-tight font-semibold tracking-tight">
             从第一个管理员开始
           </h2>
-          <p className="text-sm leading-relaxed text-[#A5B5D4]">
+          <p className="text-sm leading-relaxed text-[#A1A9B8]">
             设置管理员密码，开启统一的身份与权限管理工作台。
           </p>
         </div>
-        <p className="relative text-xs text-[#7281A6]">InfraNexus · 企业基础设施管理控制台</p>
+        <p className="relative text-xs text-[#6E7685]">InfraNexus · 企业基础设施管理控制台</p>
       </aside>
       <main className="col-span-12 flex items-center justify-center p-6 sm:p-10 lg:col-span-7">
         <div className="flex w-full max-w-[400px] flex-col gap-6 rounded-2xl border border-border bg-card p-7 shadow-[var(--shadow-card)] sm:p-8">

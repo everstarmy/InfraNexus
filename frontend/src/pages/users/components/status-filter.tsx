@@ -8,7 +8,7 @@ function hasStatus(group: FilterGroup): boolean {
 }
 
 /**
- * INDS · D2 decoupled underline status tabs (`全部 / 启用中 / 已停用`).
+ * INDS v3 decoupled underline status tabs (`全部 / 启用中 / 已停用`).
  * Department scope is displayed separately as a removable chip next to the page title.
  */
 export function StatusFilter({

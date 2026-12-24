@@ -4,7 +4,7 @@ import type { Column, Table } from "./types"
 import { TableHeader, TableHead, TableRow } from "@/components/ui/table"
 import { cn } from "cn"
 
-const pinnedHeadSurface = "bg-muted"
+const pinnedHeadSurface = "bg-[var(--table-head)]"
 interface DataTableHeaderProps<TData extends RowData> {
   table: Table<TData>
   headerGroups: ReturnType<Table<TData>["getHeaderGroups"]>
@@ -33,7 +33,7 @@ export function DataTableHeader<TData extends RowData>({
   setResizeDirection,
 }: DataTableHeaderProps<TData>) {
   return (
-    <TableHeader className="bg-muted">
+    <TableHeader className="bg-[var(--table-head)]">
       {headerGroups.map((headerGroup) => (
         <TableRow key={headerGroup.id} className="hover:bg-transparent">
           {headerGroup.headers.map((header) => {
@@ -57,13 +57,13 @@ export function DataTableHeader<TData extends RowData>({
                 }
                 style={columnStyle(header.column)}
                 className={cn(
-"relative h-11",
+                  "relative h-9",
                   header.column.id === "select"
                     ? "px-1 pr-1!"
                     : header.column.id === "__detail"
                       ? "px-1"
                       : "px-3",
-"text-[13px] font-medium text-muted-foreground",
+                  "text-xs font-medium text-muted-foreground",
                   sizedLayout && "overflow-hidden",
                   effectivePins.has(header.column.id) &&
                     header.column.getIsPinned() &&

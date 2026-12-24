@@ -12,9 +12,9 @@ import {
 import { useSecondarySidebar } from "./secondary-sidebar-context"
 
 /**
- * INDS · D2 Inset Secondary Context Panel.
- * Floats inside the misty canvas alongside the main card and right detail panel:
- * same 16px border radius, 1px hairline border, half-step subtle surface (#FAFBFD / #10172B).
+ * INDS v3 · Air Precision Frameless Secondary Context Panel.
+ * Sits seamlessly on the unified shell canvas (mineral gray / obsidian graphite),
+ * keeping visual hierarchy to two crisp layers: Shell Chrome -> Elevated Workspace Paper.
  */
 export function SecondaryPanel() {
   const location = useLocation()
@@ -39,28 +39,28 @@ export function SecondaryPanel() {
       aria-label={domain?.title ?? "上下文导航"}
       aria-hidden={isCollapsed || undefined}
       className={cn(
-"inds-secondary-panel hidden min-h-0 shrink-0 flex-col overflow-hidden transition-[width,margin,opacity,border-width] duration-200 ease-out lg:flex",
+        "hidden min-h-0 shrink-0 flex-col overflow-hidden transition-[width,margin,opacity] duration-200 ease-out lg:flex",
         isCollapsed
-          ? "pointer-events-none -mr-2.5 w-0 border-0 opacity-0"
-          :"w-[216px] opacity-100",
+          ? "pointer-events-none -mr-2.5 w-0 opacity-0"
+          : "w-[208px] opacity-100",
       )}
     >
       {/* Top: Fixed Domain Sub-Navigation (collapsible for large resource trees) */}
       {allowedPages.length > 1 && (
-        <div className={cn("shrink-0 px-2.5 pt-2.5 pb-2", !hasSlotContent && "flex-1 overflow-x-hidden overflow-y-auto inds-scroll")}>
+        <div className={cn("shrink-0 px-2 pt-1.5 pb-2", !hasSlotContent && "inds-scroll flex-1 overflow-x-hidden overflow-y-auto")}>
           <button
             type="button"
             onClick={() => setMenuExpanded((v) => !v)}
             aria-expanded={menuExpanded}
             className="mb-1.5 flex w-full items-center justify-between rounded-lg px-2 py-1 text-left transition-colors hover:bg-accent"
           >
-            <span className="truncate text-[13px] font-semibold text-foreground">
+            <span className="truncate text-[12px] font-semibold tracking-[-0.01em] text-foreground">
               {domain?.title}
             </span>
             {hasSlotContent && (
               <ChevronDown
                 className={cn(
-"size-3.5 shrink-0 text-muted-foreground transition-transform duration-150",
+                  "size-3.5 shrink-0 text-muted-foreground transition-transform duration-150",
                   !menuExpanded && "-rotate-90",
                 )}
               />
@@ -80,16 +80,16 @@ export function SecondaryPanel() {
                     onPointerEnter={() => preloadPage(page.url)}
                     onFocus={() => preloadPage(page.url)}
                     className={cn(
-"flex h-8 items-center gap-2 rounded-lg px-2 text-[13px] transition-colors",
+                      "flex h-8 items-center gap-2 rounded-lg px-2 text-[13px] transition-all",
                       active
-                        ? "bg-secondary font-medium text-secondary-foreground"
-                        :"font-normal text-subtle-foreground hover:bg-accent hover:text-foreground",
+                        ? "bg-card font-medium text-foreground shadow-[var(--shadow-nav-pill)] dark:bg-white/[0.075]"
+                        : "font-normal text-subtle-foreground hover:bg-accent hover:text-foreground",
                     )}
                   >
                     <Icon
                       className={cn(
-"size-4 shrink-0",
-                        active ? "text-secondary-foreground": "text-muted-foreground",
+                        "size-4 shrink-0",
+                        active ? "text-primary" : "text-muted-foreground",
                       )}
                     />
                     <span className="truncate">{page.title}</span>

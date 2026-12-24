@@ -32,22 +32,22 @@ export function PrimaryRail({ className }: { className?: string }) {
       <aside
         aria-label="主业务域导航"
         className={cn(
-"hidden h-full w-[60px] shrink-0 flex-col items-center border-r border-[var(--rail-border)] bg-[var(--rail)] py-2.5 lg:flex",
+          "hidden h-full w-[56px] shrink-0 flex-col items-center border-r border-[var(--rail-border)] bg-transparent py-2.5 lg:flex",
           className,
         )}
       >
-        {/* Brand mark */}
+        {/* Minimal Brand Mark (obsidian light / ivory dark) */}
         <Link
           to="/"
           aria-label="InfraNexus 首页"
           title="InfraNexus"
-          className="inds-btn-primary mb-3.5 flex size-9 shrink-0 items-center justify-center rounded-lg text-white transition-transform active:scale-95"
+          className="mb-3.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-[var(--logo-bg)] text-[var(--logo-ink)] shadow-[var(--shadow-logo)] transition-transform active:scale-95"
         >
-          <Layers className="size-[18px]"/>
+          <Layers className="size-[17px]"/>
         </Link>
 
-        {/* Domain tiles */}
-        <nav className="inds-scroll flex w-full flex-1 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto px-1.5">
+        {/* Domain tiles with tactile keycap active state */}
+        <nav className="inds-scroll flex w-full flex-1 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto px-2">
           {visibleDomains.map(({ domain, targetUrl }) => {
             const Icon = domain.icon
             const isActive = activeDomain?.id === domain.id
@@ -60,13 +60,13 @@ export function PrimaryRail({ className }: { className?: string }) {
                 onPointerEnter={() => preloadPage(targetUrl)}
                 onFocus={() => preloadPage(targetUrl)}
                 className={cn(
-"flex w-11 flex-col items-center justify-center gap-1 rounded-lg px-1 py-1.5 text-[10.5px] leading-none font-medium transition-colors",
+                  "relative flex w-10 flex-col items-center justify-center gap-1 rounded-lg px-1 py-1.5 text-[10px] leading-none font-medium transition-all",
                   isActive
-                    ? "bg-primary text-white shadow-[0_4px_12px_-4px_rgba(79,86,245,0.7)]"
-                    :"text-[var(--rail-foreground)] hover:bg-[var(--rail-hover)] hover:text-white",
+                    ? "bg-[var(--rail-active-bg)] text-[var(--rail-active-foreground)] shadow-[var(--shadow-rail-active)] before:absolute before:-left-1 before:top-1/2 before:h-[18px] before:w-[2.5px] before:-translate-y-1/2 before:rounded-full before:bg-primary"
+                    : "text-[var(--rail-foreground)] hover:bg-[var(--rail-hover)] hover:text-[var(--rail-foreground-hover)]",
                 )}
               >
-                <Icon className="size-[18px] shrink-0"/>
+                <Icon className={cn("size-[17px] shrink-0", isActive && "text-primary")}/>
                 <span>{domain.label}</span>
               </Link>
             )
@@ -74,15 +74,15 @@ export function PrimaryRail({ className }: { className?: string }) {
         </nav>
 
         {/* Footer Preferences trigger */}
-        <div className="mt-2 flex w-full flex-col items-center border-t border-[var(--rail-border)] px-1.5 pt-2">
+        <div className="mt-2 flex w-full flex-col items-center border-t border-[var(--rail-border)] px-2 pt-2">
           <button
             type="button"
             onClick={() => setPrefOpen(true)}
             title="偏好与会话设置"
             aria-label="偏好与会话设置"
-            className="flex w-11 flex-col items-center justify-center gap-1 rounded-lg px-1 py-1.5 text-[10.5px] leading-none font-medium text-[var(--rail-foreground)] transition-colors hover:bg-[var(--rail-hover)] hover:text-white"
+            className="flex w-10 flex-col items-center justify-center gap-1 rounded-lg px-1 py-1.5 text-[10px] leading-none font-medium text-[var(--rail-foreground)] transition-colors hover:bg-[var(--rail-hover)] hover:text-[var(--rail-foreground-hover)]"
           >
-            <Settings className="size-[18px] shrink-0"/>
+            <Settings className="size-[17px] shrink-0"/>
             <span>设置</span>
           </button>
         </div>

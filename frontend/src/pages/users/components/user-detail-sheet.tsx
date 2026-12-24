@@ -42,9 +42,9 @@ function DetailRow({ label, children }: { label: string; children: React.ReactNo
 }
 
 /**
- * INDS · D2 Right Inset Detail Panel.
- * - On `wide:` (>=1520px): docks side-by-side as the 3rd Inset card (`w-[380px]`).
- * - On `<1520px`: floats as an Inset overlay drawer (`lg:` 14px margin, rounded-2xl; mobile full-width).
+ * INDS v3 · Air Precision Right Detail Panel.
+ * - On `wide:` (>=1520px): docks side-by-side as the 3rd panel (`w-[356px]`).
+ * - On `<1520px`: floats as an Inset overlay drawer (`sm:` 10px margin, rounded-xl; mobile full-width).
  * Uses a compact horizontal identity header (no decorative wave banner).
  */
 export function UserDetailSheet({

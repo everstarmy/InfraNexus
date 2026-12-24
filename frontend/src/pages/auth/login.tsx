@@ -140,9 +140,9 @@ export default function LoginPage() {
 
   return (
     <div className="grid min-h-svh w-full bg-background lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
-      <aside className="relative hidden overflow-hidden bg-[#101633] p-10 text-[#F1F5FC] lg:flex lg:flex-col lg:justify-between">
+      <aside className="relative hidden overflow-hidden bg-[#0A0B0E] p-10 text-[#F3F4F6] lg:flex lg:flex-col lg:justify-between">
         <div aria-hidden className="pointer-events-none absolute inset-0">
-          <div className="absolute -top-40 -left-32 size-[32rem] rounded-full bg-[#4F56F5]/20 blur-3xl"/>
+          <div className="absolute -top-40 -left-32 size-[32rem] rounded-full bg-[#4F46E5]/16 blur-3xl"/>
           <div className="absolute inset-0 bg-[linear-gradient(to_right,rgb(255_255_255/0.035)_1px,transparent_1px),linear-gradient(to_bottom,rgb(255_255_255/0.035)_1px,transparent_1px)] bg-[size:48px_48px] [mask-image:radial-gradient(ellipse_at_center,black_38%,transparent_76%)]"/>
         </div>
         <div className="relative flex items-center gap-3">
@@ -151,7 +151,7 @@ export default function LoginPage() {
           </div>
           <div>
             <p className="text-base font-semibold tracking-tight">InfraNexus</p>
-            <p className="font-mono text-[11px] text-[#8C99BC]">Enterprise Infrastructure Console</p>
+            <p className="font-mono text-[11px] text-[#7C8494]">Enterprise Infrastructure Console</p>
           </div>
         </div>
         <div className="relative max-w-lg space-y-8">
@@ -161,7 +161,7 @@ export default function LoginPage() {
               <br />
               管好每一位员工的身份与权限
             </h2>
-            <p className="text-sm leading-relaxed text-[#A5B5D4]">
+            <p className="text-sm leading-relaxed text-[#A1A9B8]">
               本地账号与企业 AD / LDAP 域账号统一认证，组织架构自动同步，权限变更即时生效。
             </p>
           </div>
@@ -169,17 +169,17 @@ export default function LoginPage() {
             {features.map(({ icon: Icon, title, text }) => (
               <li key={title} className="flex gap-3">
                 <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white/6 ring-1 ring-white/10">
-                  <Icon className="size-4.5 text-[#8A91FF]"/>
+                  <Icon className="size-4.5 text-[#818CF8]"/>
                 </div>
                 <div>
                   <p className="text-sm font-medium">{title}</p>
-                  <p className="text-xs text-[#8C99BC]">{text}</p>
+                  <p className="text-xs text-[#7C8494]">{text}</p>
                 </div>
               </li>
             ))}
           </ul>
         </div>
-        <p className="relative text-xs text-[#7281A6]">© {new Date().getFullYear()} InfraNexus · 会话由 HttpOnly Cookie 保护</p>
+        <p className="relative text-xs text-[#6E7685]">© {new Date().getFullYear()} InfraNexus · 会话由 HttpOnly Cookie 保护</p>
       </aside>
 
       <section className="flex items-center justify-center p-6 sm:p-10">

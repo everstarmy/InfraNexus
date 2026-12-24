@@ -54,7 +54,7 @@ export function DataTableSelectionControls<TData>({
           >
             <Popover.Popup
               hidden={!open}
-              className="flex max-h-[min(70svh,var(--available-height))] w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 overflow-x-hidden overflow-y-auto rounded-2xl border border-border bg-popover p-3.5 text-sm text-popover-foreground shadow-[var(--shadow-popover)] outline-none"
+              className="inds-glass flex max-h-[min(70svh,var(--available-height))] w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 overflow-x-hidden overflow-y-auto rounded-2xl border p-3.5 text-sm text-popover-foreground shadow-[var(--shadow-popover)] outline-none"
             >
               <Popover.Title className="font-semibold">{label}</Popover.Title>
               <p role="status">
@@ -109,7 +109,7 @@ export function DataTableSelectionControls<TData>({
 }
 
 /**
- * INDS · D2 Floating Selection Dock.
+ * INDS v3 Floating Selection Dock.
  * Floats centered above the pagination bar with zero layout shift when rows are checked.
  */
 export function DataTableSelectionDock({
@@ -128,7 +128,7 @@ export function DataTableSelectionDock({
       data-slot="data-table-selection-dock"
       className="pointer-events-none absolute inset-x-0 bottom-16 z-30 flex justify-center px-3"
     >
-      <div className="pointer-events-auto flex max-w-full items-center gap-2.5 rounded-2xl bg-[var(--dock-bg)] px-3.5 py-2 text-[13px] text-[var(--dock-ink)] shadow-[var(--shadow-dock)] motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 duration-150">
+      <div className="pointer-events-auto flex max-w-full items-center gap-2.5 rounded-2xl bg-[var(--dock-bg)] px-3.5 py-2 text-[13px] text-[var(--dock-ink)] shadow-[var(--shadow-dock)] backdrop-blur-md supports-backdrop-filter:backdrop-saturate-150 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 duration-150">
         <div className="flex shrink-0 items-center gap-2 font-medium tabular-nums">
           <span>
             已选 {selectionArea.estimated ? "约": ""}

@@ -213,7 +213,7 @@ const DepartmentTreeRow = React.memo(function DepartmentTreeRow({
       <div
         className={cn(
 "group/tree-row relative flex h-8 items-center gap-0.5 rounded-lg pr-2 transition-colors motion-reduce:transition-none",
-          selected ? "bg-secondary text-secondary-foreground": "text-subtle-foreground hover:bg-accent hover:text-foreground",
+          selected ? "bg-card text-foreground shadow-[var(--shadow-nav-pill)] dark:bg-white/[0.075]" : "text-subtle-foreground hover:bg-accent hover:text-foreground",
           currentDrop === "before" && "border-t-2 border-primary",
           currentDrop === "after" && "border-b-2 border-primary",
           currentDrop === "inside" && "bg-secondary ring-1 ring-primary/40",
@@ -264,7 +264,7 @@ const DepartmentTreeRow = React.memo(function DepartmentTreeRow({
           tabIndex={active ? 0 : -1}
           className={cn(
 "h-8 min-w-0 flex-1 justify-start gap-2 px-1.5 text-[13.5px] font-normal hover:bg-transparent",
-            selected && "font-semibold text-secondary-foreground hover:text-secondary-foreground",
+            selected && "font-medium text-foreground hover:text-foreground",
             node.status !== 1 && "text-muted-foreground",
             dragging && "opacity-50",
             selectedMatch && "ring-1 ring-primary/60",
@@ -769,11 +769,11 @@ export function DepartmentTree({
         className={cn(
 "relative h-8 w-full justify-start gap-2 pr-2 pl-2 text-[13.5px] font-normal",
           selectedKey === key
-            ? "bg-secondary font-semibold text-secondary-foreground hover:bg-secondary hover:text-secondary-foreground"
-            :"text-subtle-foreground hover:bg-accent hover:text-foreground",
+            ? "bg-card font-medium text-foreground shadow-[var(--shadow-nav-pill)] hover:bg-card hover:text-foreground dark:bg-white/[0.075] dark:hover:bg-white/[0.075]"
+            : "text-subtle-foreground hover:bg-accent hover:text-foreground",
         )}
       >
-        <Icon className={cn("size-4 shrink-0", selectedKey === key ? "text-secondary-foreground": "text-muted-foreground")} />
+        <Icon className={cn("size-4 shrink-0", selectedKey === key ? "text-primary" : "text-muted-foreground")} />
         <span className="flex-1 truncate text-left">{label}</span>
         {count !== undefined && (
           <span className="font-mono text-[11px] tabular-nums opacity-80">

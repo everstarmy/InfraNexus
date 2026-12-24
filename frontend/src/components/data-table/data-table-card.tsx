@@ -67,7 +67,7 @@ export function DataTableTitle({
 
 export interface DataTableCardProps extends Omit<React.ComponentProps<typeof Card>, "title"> {
   label?: string
-  /** Integrated top-level page title rendered as <h1> inside the card (INDS · D2). */
+  /** Integrated top-level page title rendered as <h1> inside the card (INDS v3). */
   pageTitle?: string
   /** Concise help text tucked behind an info tooltip next to pageTitle. */
   pageHelp?: string
