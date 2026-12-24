@@ -153,7 +153,7 @@ export function AppSidebar({ onLogout }: AppSidebarProps) {
                       setMobileNavOpen(false)
                       onLogout()
                     }}
-                    className="flex h-9 w-full items-center justify-center gap-2 rounded-[10px] border border-destructive/25 bg-destructive/10 text-xs font-medium text-destructive"
+                    className="flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-destructive/25 bg-destructive/10 text-xs font-medium text-destructive"
                   >
                     <LogOut className="size-3.5"/>
                     退出登录

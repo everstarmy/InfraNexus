@@ -18,7 +18,7 @@ export function UserAvatar({
     <Avatar size={size} className={cn("shrink-0", className)}>
       <AvatarFallback
         className={cn(
-"bg-[#E9EFFA] text-xs font-semibold text-[#3C4D72] ring-1 ring-[#D6E0F2] dark:bg-[#1F2A4A] dark:text-[#C5D2EE] dark:ring-white/10",
+"bg-primary-soft text-xs font-semibold text-primary ring-1 ring-primary/15 dark:ring-primary/25",
           size === "lg" && "text-base",
           size === "sm" && "text-[11px]",
         )}

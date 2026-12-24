@@ -2,6 +2,7 @@ import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import { DataTable, createSelectColumn, type ColumnDef } from "@/components/data-table"
+import { PageHeader } from "@/components/common/page-header"
 import { Button } from "@/components/ui/button"
 import { queryKeys } from "@/lib/query-keys"
 import { warrantyLabel } from "@/lib/procurement"
@@ -314,7 +315,7 @@ export default function WarrantyRenewals() {
   const progress = filter === "pending" || filter === "active" ? filter : ""
   return (
     <section className="space-y-4">
-      <h1 className="text-lg font-semibold">设备续保清单</h1>
+      <PageHeader title="设备续保清单" />
       <nav aria-label="维保状态" className="flex flex-wrap gap-2">
         {(Object.keys(buckets) as RenewalBucket[]).map((k) => (
           <Button

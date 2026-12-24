@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react"
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { useConfirm } from "@/components/common/confirm-dialog"
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes"
@@ -27,15 +27,19 @@ export function UserInlineEditProvider({
     onDirtyChange(dirty)
     return () => onDirtyChange(false)
   }, [dirty, onDirtyChange])
-  const set = (id: string, draft: NicknameDraft | null) =>
-    setDrafts((current) => {
-      const next = { ...current }
-      if (draft) next[id] = draft
-      else delete next[id]
-      return next
-    })
+  const set = useCallback(
+    (id: string, draft: NicknameDraft | null) =>
+      setDrafts((current) => {
+        const next = { ...current }
+        if (draft) next[id] = draft
+        else delete next[id]
+        return next
+      }),
+    [],
+  )
+  const value = useMemo(() => ({ drafts, set }), [drafts, set])
   return (
-    <Context.Provider value={{ drafts, set }}>
+    <Context.Provider value={value}>
       {dirty && (
         <div
           role="status"

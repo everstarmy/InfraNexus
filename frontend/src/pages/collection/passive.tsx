@@ -535,7 +535,7 @@ function Console({ protocol }: { protocol: Protocol }) {
       id: "oid",
       header: protocol === "snmp" ? "通知 OID" : "分类",
       cell: ({ row }) => (
-        <button className="text-primary underline" onClick={() => setSelected(row.original)}>
+        <button type="button" className="text-primary underline" onClick={() => setSelected(row.original)}>
           {row.original.sample.oid}
         </button>
       ),

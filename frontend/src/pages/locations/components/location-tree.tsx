@@ -149,19 +149,12 @@ function TreeBranch({
         >
           <div
             className={cn(
-              "group/tree-row relative flex h-7 items-center gap-1.5 rounded-md px-2 text-xs transition-colors",
+              "group/tree-row relative flex h-7 items-center gap-1.5 rounded-lg px-2 text-xs transition-colors",
               isRootSelected
-                ? "bg-primary/10 font-medium text-primary"
-                : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+                ? "bg-card font-medium text-foreground shadow-[var(--shadow-nav-pill)] dark:bg-white/[0.075]"
+                : "text-subtle-foreground hover:bg-accent hover:text-foreground",
             )}
           >
-            {isRootSelected && (
-              <span
-                aria-hidden
-                className="absolute top-1 bottom-1 left-0 w-0.5 rounded-full bg-primary"
-              />
-            )}
-
             <button
               type="button"
               onClick={() => onSelect(null)}
@@ -326,19 +319,12 @@ function TreeNodeItem({
     >
       <div
         className={cn(
-          "group/tree-row relative flex h-7 items-center gap-1 rounded-md px-1.5 text-xs transition-colors",
+          "group/tree-row relative flex h-7 items-center gap-1 rounded-lg px-1.5 text-xs transition-colors",
           isSelected
-            ? "bg-primary/10 font-medium text-primary"
-            : "text-foreground hover:bg-muted/70",
+            ? "bg-card font-medium text-foreground shadow-[var(--shadow-nav-pill)] dark:bg-white/[0.075]"
+            : "text-subtle-foreground hover:bg-accent hover:text-foreground",
         )}
       >
-        {isSelected && (
-          <span
-            aria-hidden
-            className="absolute top-1 bottom-1 left-0 w-0.5 rounded-full bg-primary"
-          />
-        )}
-
         {hasChildren ? (
           <button
             type="button"
@@ -573,25 +559,19 @@ export function LocationTree({
                   <li key={item.uid}>
                     <div
                       className={cn(
-                        "group/tree-row relative flex items-center justify-between rounded-md p-2 text-xs transition-colors",
+                        "group/tree-row relative flex items-center justify-between rounded-lg p-2 text-xs transition-colors",
                         isSelected
-                          ? "bg-primary/10 font-medium text-primary"
-                          : "hover:bg-muted/70",
+                          ? "bg-card font-medium text-foreground shadow-[var(--shadow-nav-pill)] dark:bg-white/[0.075]"
+                          : "hover:bg-accent",
                       )}
                     >
-                      {isSelected && (
-                        <span
-                          aria-hidden
-                          className="absolute top-1.5 bottom-1.5 left-0 w-0.5 rounded-full bg-primary"
-                        />
-                      )}
                       <button
                         type="button"
                         onClick={() => onSelect(item)}
                         className="min-w-0 flex-1 text-left outline-none"
                       >
                         <div className="flex items-center gap-1.5 font-medium">
-                          <Icon className="size-3.5 shrink-0 text-muted-foreground" />
+                          <Icon className={cn("size-3.5 shrink-0", isSelected ? "text-primary" : "text-muted-foreground")} />
                           <span className="truncate">{item.name}</span>
                           <Badge variant="outline" className="h-4 px-1 text-[10px]">
                             {locationTypeLabels[item.type]}

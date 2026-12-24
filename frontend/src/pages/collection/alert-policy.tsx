@@ -355,7 +355,7 @@ function Editor({
   return (
     <div className="grid min-w-0 grid-cols-12 gap-3">
       <header className="col-span-12 flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-[var(--shadow-card)]">
-        <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-[22px]">告警策略中心</h1>
+        <h1 className="text-lg font-semibold tracking-[-0.02em] text-foreground sm:text-xl">告警策略中心</h1>
         <span className="font-mono text-xs text-muted-foreground">
           v{base.revision} · {dirty ? "待发布": manage ? "已生效": "只读"}
         </span>

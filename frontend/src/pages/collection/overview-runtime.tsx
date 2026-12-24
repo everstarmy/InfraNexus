@@ -126,16 +126,16 @@ export function RuntimeStrip({
           :"flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground"
       }
     >
-      <button className="hover:underline" onClick={() => open("runtime")}>
+      <button type="button" className="hover:underline" onClick={() => open("runtime")}>
         采集耗时 P95{" "}
         <b className="font-mono text-foreground">
           {elapsed(data.durations?.count ? data.durations.p95_ms : null)}
         </b>
       </button>
-      <button className="hover:underline" onClick={() => open("runtime")}>
+      <button type="button" className="hover:underline" onClick={() => open("runtime")}>
         近 1 分钟最大调度滞后 <b className="font-mono text-foreground">{elapsed(peak)}</b>
       </button>
-      <button className="hover:underline" onClick={() => open("nodes")}>
+      <button type="button" className="hover:underline" onClick={() => open("nodes")}>
         积压增长{" "}
         <b className={growing ? "font-mono text-destructive": "font-mono text-foreground"}>
           {measured.length ? growing + "/" + measured.length + "个卫星": "—"}
@@ -197,7 +197,7 @@ export function RuntimePanel({ data, open }: { data: Overview; open: Drill }) {
       accessorKey: "name",
       header: "节点 / 状态",
       cell: ({ row: { original: n } }) => (
-        <button className="text-left text-primary hover:underline" onClick={() => setId(n.id)}>
+        <button type="button" className="text-left text-primary hover:underline" onClick={() => setId(n.id)}>
           {n.name}
           <div className="text-xs text-muted-foreground">{n.status}</div>
         </button>
@@ -266,6 +266,7 @@ export function RuntimePanel({ data, open }: { data: Overview; open: Drill }) {
       size: 96,
       cell: ({ row }) => (
         <button
+          type="button"
           className="text-primary hover:underline"
           onClick={() => open("tasks", "", row.original.id)}
         >

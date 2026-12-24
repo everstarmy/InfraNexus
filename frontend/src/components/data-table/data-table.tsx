@@ -1408,8 +1408,12 @@ function DataTableCore<TData extends RowData, TValue = unknown>({
       </div>
     </div>
   )
+  const sortContextValue = React.useMemo(
+    () => ({ enabled: !!advancedQuery, count: sorting.length }),
+    [advancedQuery, sorting.length],
+  )
   return (
-    <DataTableSortContext.Provider value={{ enabled: !!advancedQuery, count: sorting.length }}>
+    <DataTableSortContext.Provider value={sortContextValue}>
       <Dialog
         open={fullscreen}
         onOpenChange={setFullscreen}

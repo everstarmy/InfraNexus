@@ -165,6 +165,7 @@ export default function CollectionOverview() {
       <div className="inline-grid grid-cols-2 rounded-lg border border-border bg-muted p-0.5 sm:inline-flex">
         {(Object.keys(views) as View[]).map((key) => (
           <button
+            type="button"
             key={key}
             aria-pressed={view === key}
             className="rounded-md px-2.5 py-1 text-xs font-medium text-subtle-foreground transition-colors aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-2xs"
@@ -243,7 +244,7 @@ export default function CollectionOverview() {
               ? "权限不足，请检查采集工作台和设备读取权限"
               : getErrorMessage(result.error, "读取失败，请重试")}
             {data && " · 当前显示上次成功结果"}
-            <button className="ml-3 underline" onClick={() => open(view)}>
+            <button type="button" className="ml-3 underline" onClick={() => open(view)}>
               重置筛选
             </button>
           </div>

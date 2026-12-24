@@ -166,6 +166,7 @@ function CablingLedger() {
       header: "架号",
       cell: ({ row }) => (
         <button
+          type="button"
           className="font-mono font-semibold text-primary hover:underline"
           onClick={() => openFrame(row.original)}
         >
@@ -264,6 +265,7 @@ function CablingLedger() {
       header: "线缆编号",
       cell: ({ row }) => (
         <button
+          type="button"
           className="font-mono font-semibold text-primary hover:underline"
           onClick={() => openCable(row.original, "ends")}
         >

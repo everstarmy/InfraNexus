@@ -1,4 +1,5 @@
 import { useConfirm } from "@/components/common/confirm-dialog";
+import { PageHeader } from "@/components/common/page-header";
 import {
   QueryErrorState,
   QueryPlaceholderNotice,
@@ -735,26 +736,27 @@ export default function LdapPage() {
 
   return (
     <div className="table-workspace flex min-w-0 flex-col gap-3">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-0.5">
-        <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
-          身份源集成
-        </h1>
-        {!configsUnavailable && !configsQuery.isLoading && (
-          <span className="flex items-center gap-2 text-[13px] text-muted-foreground tabular-nums">
-            <span className="font-mono text-subtle-foreground">{configs.length} 个域</span>
-            <span>·</span>
-            <span>允许域登录 <span className="font-mono">{configs.filter((c) => c.enabled).length}</span></span>
-            <span>·</span>
-            <span>定时同步 <span className="font-mono">{configs.filter((c) => c.sync_enabled).length}</span></span>
-            {!logsUnavailable && lastLog && (
-              <>
-                <span>·</span>
-                <span>最近同步 {formatRelative(lastLog.started_at)}</span>
-              </>
-            )}
-          </span>
-        )}
-      </div>
+      <PageHeader
+        title="身份源集成"
+        className="px-0.5"
+        meta={
+          !configsUnavailable && !configsQuery.isLoading ? (
+            <>
+              <span className="font-mono text-subtle-foreground">{configs.length} 个域</span>
+              <span>·</span>
+              <span>允许域登录 <span className="font-mono">{configs.filter((c) => c.enabled).length}</span></span>
+              <span>·</span>
+              <span>定时同步 <span className="font-mono">{configs.filter((c) => c.sync_enabled).length}</span></span>
+              {!logsUnavailable && lastLog && (
+                <>
+                  <span>·</span>
+                  <span>最近同步 {formatRelative(lastLog.started_at)}</span>
+                </>
+              )}
+            </>
+          ) : undefined
+        }
+      />
 
       {/* Active Running Sync Task Strip */}
       {activeRunningLog && (

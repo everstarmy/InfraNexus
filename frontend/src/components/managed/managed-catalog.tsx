@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { History, Link2, Pencil, Plus, Trash2 } from "lucide-react"
+import { History, Link2, Pencil, Plus, Power, Trash2 } from "lucide-react"
 import {
   DataTable,
   DataTableCard,
@@ -9,7 +9,7 @@ import {
   type ColumnDef,
 } from "@/components/data-table"
 import { Button } from "@/components/ui/button"
-import { Switch } from "@/components/ui/switch"
+import { StatusDot } from "@/components/common/badges"
 import { useConfirm } from "@/components/common/confirm-dialog"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
 import { getErrorMessage } from "@/lib/api-error"
@@ -93,23 +93,29 @@ export function ManagedCatalog<T extends ManagedBase>({
       mutation.mutate({ record })
     }
   }
+  const toggleStatus = async (record: T) => {
+    if (record.status === 1) {
+      if (
+        await confirm({
+          title: `停用「${record.name}」？`,
+          description: "停用后该条目将不再可供新建引用。",
+          confirmText: "停用",
+        })
+      ) {
+        mutation.mutate({ record, status: 2 })
+      }
+      return
+    }
+    mutation.mutate({ record, status: 1 })
+  }
   const columns: ColumnDef<T>[] = [
     { id: "name", accessorKey: "name", header: "名称" },
     ...extraColumns,
     {
       id: "status",
       accessorKey: "status",
-      header: "启用",
-      cell: ({ row }) => (
-        <Switch
-          checked={row.original.status === 1}
-          disabled={!can(`${permission}:status`) || mutation.isPending}
-          aria-label={`启停${row.original.name}`}
-          onCheckedChange={(checked) =>
-            mutation.mutate({ record: row.original, status: checked ? 1 : 2 })
-          }
-        />
-      ),
+      header: "状态",
+      cell: ({ row }) => <StatusDot active={row.original.status === 1} />,
     },
     createActionsColumn<T>({
       actions: (record) => [
@@ -120,6 +126,14 @@ export function ManagedCatalog<T extends ManagedBase>({
           icon: <Pencil />,
           hidden: !can(`${permission}:update`),
           onSelect: () => setEditing(record),
+        },
+        {
+          key: "toggle-status",
+          label: record.status === 1 ? "停用" : "启用",
+          icon: <Power />,
+          hidden: !can(`${permission}:status`),
+          disabled: mutation.isPending,
+          onSelect: () => void toggleStatus(record),
         },
         {
           key: "references",

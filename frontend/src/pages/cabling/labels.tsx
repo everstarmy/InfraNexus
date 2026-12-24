@@ -1,7 +1,5 @@
-import { useState } from "react"
-import { createPortal } from "react-dom"
+import { lazy, Suspense, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { BarcodeFormat, QRCodeWriter } from "@zxing/library"
 import { Printer } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -26,81 +24,14 @@ import { availablePaths, cabList, type PathChoice } from "@/services/cabling"
 import { downloadSheet } from "./sheets"
 import { TraceButton } from "./trace"
 
-type Item = { id: string; label: string; code: string; connector: string; status: string }
+import type { LabelItem as Item } from "./print-tags-dialog"
+
+const PrintTagsDialog = lazy(() => import("./print-tags-dialog"))
+
 function checkTag(value: string) {
   return /^INX1:[EF]:[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(value)
     ? null
     : "请扫描本系统的插头或端面标签"
-}
-function Tag({ item }: { item: Item }) {
-  const m = new QRCodeWriter().encode(item.code, BarcodeFormat.QR_CODE, 1, 1, new Map())
-  const size = m.getWidth()
-  let path = ""
-  for (let y = 0; y < size; y++)
-    for (let x = 0; x < size; x++) if (m.get(x, y)) path += "M" + x + " " + y + "h1v1h-1z"
-  return (
-    <div className="flex break-inside-avoid items-center gap-2 border p-2">
-      <svg
-        aria-label={item.code}
-        role="img"
-        viewBox={"0 0 " + size + " " + size}
-        className="size-28 shrink-0"
-        shapeRendering="crispEdges"
-      >
-        <rect width={size} height={size} fill="white" />
-        <path d={path} fill="black" />
-      </svg>
-      <div className="min-w-0 space-y-2 break-all">
-        <strong>{item.label}</strong>
-        <p className="text-sm">{item.connector}</p>
-        <p className="font-mono text-xs">{item.code}</p>
-      </div>
-    </div>
-  )
-}
-function PrintTags({ items, close }: { items: Item[]; close: () => void }) {
-  const tags = (
-    <div className="grid grid-cols-12 gap-2">
-      {items.map((item) => (
-        <div className="col-span-12 print:col-span-6" key={item.id}>
-          <Tag item={item} />
-        </div>
-      ))}
-    </div>
-  )
-  return (
-    <>
-      <Dialog
-        open
-        onOpenChange={(v) => {
-          if (!v) close()
-        }}
-      >
-        <DialogContent className="max-h-[90svh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>标签预览</DialogTitle>
-            <DialogDescription>共 {items.length} 张，打印后请扫描核对实物。</DialogDescription>
-          </DialogHeader>
-          <Button onClick={() => window.print()}>
-            <Printer />
-            打印标签
-          </Button>
-          {tags}
-        </DialogContent>
-      </Dialog>
-      {createPortal(
-        <div id="cabling-print" className="hidden print:block">
-          <style>
-            {
-              "@media print {body > :not(#cabling-print){display:none!important}html,body{height:auto!important;overflow:visible!important}}"
-            }
-          </style>
-          {tags}
-        </div>,
-        document.body,
-      )}
-    </>
-  )
 }
 function Routes({ face, close }: { face: Item; close: () => void }) {
   const [dest, setDest] = useState("")
@@ -442,7 +373,11 @@ export function Labels() {
         emptyTitle="未找到匹配资源"
         emptyDescription="调整搜索范围或核对标签。"
       />
-      {!!print.length && <PrintTags items={print} close={() => setPrint([])} />}
+      {!!print.length && (
+        <Suspense fallback={null}>
+          <PrintTagsDialog items={print} close={() => setPrint([])} />
+        </Suspense>
+      )}
       {face && <Routes face={face} close={() => setFace(undefined)} />}
     </div>
   )

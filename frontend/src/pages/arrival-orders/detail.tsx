@@ -927,7 +927,7 @@ function AddArrivalLineDialog({
                   {selectedRevision && (selectedRevision.name?.trim() || `配置 #${selectedRevision.revision_no}`)}
                 </SelectValue>
               </SelectTrigger>
-              <SelectContent align="start" alignItemWithTrigger={false} className="bg-popover">
+              <SelectContent align="start" alignItemWithTrigger={false}>
                 {selectableRevisions.map(rev => (
                   <SelectItem key={rev.id} value={rev.id}>
                     <span className="whitespace-normal break-words">{rev.name?.trim() || `配置 #${rev.revision_no}`}</span>

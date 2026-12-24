@@ -106,6 +106,7 @@ export function deviceColumns(open: Drill, allowed: boolean): ColumnDef<Device>[
       size: 90,
       cell: ({ row }) => (
         <button
+          type="button"
           className={link}
           onClick={() => open("tasks", "", "", row.original.asset, row.original.id)}
         >
@@ -212,7 +213,7 @@ export function satelliteColumns(open: Drill): ColumnDef<Satellite>[] {
       header: "启用设备",
       size: 100,
       cell: ({ row: { original: n } }) => (
-        <button className={link} onClick={() => open("devices", "enabled", n.id)}>
+        <button type="button" className={link} onClick={() => open("devices", "enabled", n.id)}>
           {n.devices} 台
         </button>
       ),
@@ -222,7 +223,7 @@ export function satelliteColumns(open: Drill): ColumnDef<Satellite>[] {
       header: "执行记录",
       size: 100,
       cell: ({ row }) => (
-        <button className={link} onClick={() => open("tasks", "", row.original.id)}>
+        <button type="button" className={link} onClick={() => open("tasks", "", row.original.id)}>
           查看任务
         </button>
       ),

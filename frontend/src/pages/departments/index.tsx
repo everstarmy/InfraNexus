@@ -1,6 +1,7 @@
 import { ResourceTreePanel } from "@/layouts/resource-tree-panel";
 import { StatusDot } from "@/components/common/badges";
 import { useConfirm } from "@/components/common/confirm-dialog";
+import { PageHeader } from "@/components/common/page-header";
 import { departmentPathLabel } from "@/components/common/department-select";
 import { DepartmentTree } from "@/components/common/department-tree";
 import {
@@ -364,13 +365,12 @@ export default function DepartmentsPage() {
   const path = selected ? findPath(tree, selected.id) : [];
   return (
     <div className="table-workspace flex min-w-0 flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-3 px-0.5">
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
-            组织架构
-          </h1>
-          {!treeUnavailable && !treeQuery.isLoading && (
-            <span className="flex items-center gap-2 text-[13px] text-muted-foreground tabular-nums">
+      <PageHeader
+        title="组织架构"
+        className="px-0.5"
+        meta={
+          !treeUnavailable && !treeQuery.isLoading ? (
+            <>
               <span className="font-mono text-subtle-foreground">{stats.total} 个部门</span>
               <span>·</span>
               <span>启用 <span className="font-mono">{stats.enabled}</span></span>
@@ -382,16 +382,18 @@ export default function DepartmentsPage() {
               )}
               <span>·</span>
               <span>覆盖 <span className="font-mono">{stats.members}</span> 人</span>
-            </span>
-          )}
-        </div>
-        {can("departments:create") && (
-          <Button onClick={() => setForm({ mode: "create", parentId: null })}>
-            <Plus />
-            新建顶级部门
-          </Button>
-        )}
-      </div>
+            </>
+          ) : undefined
+        }
+        actions={
+          can("departments:create") ? (
+            <Button onClick={() => setForm({ mode: "create", parentId: null })}>
+              <Plus />
+              新建顶级部门
+            </Button>
+          ) : undefined
+        }
+      />
 
       {treeQuery.isError && treeQuery.data && !treeForbidden && (
         <QueryErrorState

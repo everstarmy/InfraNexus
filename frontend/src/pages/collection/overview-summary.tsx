@@ -203,6 +203,7 @@ export function OverviewSummary({
               const count = counts[k] ?? 0
               return (
                 <button
+                  type="button"
                   key={k}
                   onClick={() => open("tasks", k)}
                   className="col-span-6 flex items-center justify-between gap-1 rounded-lg px-1.5 py-1 text-xs transition-colors hover:bg-accent"
@@ -236,6 +237,7 @@ export function OverviewSummary({
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border bg-muted/35 px-3.5 py-1.5 text-xs text-muted-foreground">
           {data.stale > 0 && (
             <button
+              type="button"
               className="font-medium text-foreground hover:underline"
               onClick={() => open("devices", "stale")}
             >
@@ -244,6 +246,7 @@ export function OverviewSummary({
           )}
           {data.missing > 0 && (
             <button
+              type="button"
               className="font-medium text-foreground hover:underline"
               onClick={() => open("devices", "missing")}
             >

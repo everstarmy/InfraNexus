@@ -156,6 +156,7 @@ export function UserPreferencesDialog({ open, onOpenChange }: UserPreferencesDia
                   <Select
                     value={field.state.value}
                     disabled={isSubmitting}
+                    items={[...TIMEOUT_OPTIONS]}
                     onValueChange={(val) => val && field.handleChange(String(val))}
                   >
                     <SelectTrigger id={inputProps.id} className="w-full" aria-invalid={inputProps["aria-invalid"]}>
@@ -190,6 +191,7 @@ export function UserPreferencesDialog({ open, onOpenChange }: UserPreferencesDia
                   <Select
                     value={field.state.value}
                     disabled={isSubmitting}
+                    items={[...THEME_OPTIONS]}
                     onValueChange={(val) => {
                       if (val === "system" || val === "light" || val === "dark") {
                         field.handleChange(val)

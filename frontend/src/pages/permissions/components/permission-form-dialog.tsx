@@ -19,6 +19,7 @@ import { permissionsService, type PermissionDTO, type PermissionType } from "@/s
 
 const ROOT = "__root__"
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "*"] as const
+const METHOD_ITEMS = METHODS.map((m) => ({ value: m, label: m }))
 
 function flattenWithDepth(nodes: PermissionDTO[], depth = 0): Array<{ node: PermissionDTO; depth: number }> {
   return nodes.flatMap((node) => [{ node, depth }, ...flattenWithDepth(node.children ?? [], depth + 1)])
@@ -381,6 +382,7 @@ export function PermissionFormDialog({
                             {(inputProps) => (
                               <Select
                                 value={field.state.value}
+                                items={METHOD_ITEMS}
                                 onValueChange={(v) => {
                                   field.handleChange(String(v))
                                   if (!codeTouchedRef.current) {

@@ -11,6 +11,7 @@ import { preferenceStorageKey } from "@/components/data-table/data-table-prefere
 import { userQueryFields } from "./table-query"
 import { BuiltinBadge, StatusDot } from "@/components/common/badges"
 import { useConfirm } from "@/components/common/confirm-dialog"
+import { PageHeader } from "@/components/common/page-header"
 import { departmentPathLabel } from "@/components/common/department-select"
 import { ALL_KEY, DepartmentTree, UNASSIGNED_KEY } from "@/components/common/department-tree"
 import { QueryErrorState } from "@/components/common/query-error-state"
@@ -764,12 +765,11 @@ export default function UsersPage() {
             }
           >
             {/* Row 1: Page Title + Scope Chip (left) & Sole Primary CTA (far right) */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <h1 className="text-[17px] leading-7 font-semibold tracking-tight text-foreground sm:text-[18px]">
-                  用户管理
-                </h1>
-                {deptKey !== ALL_KEY && (
+            <PageHeader
+              variant="card"
+              title="用户管理"
+              badge={
+                deptKey !== ALL_KEY ? (
                   <span className="inline-flex max-w-xs items-center gap-1 rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-secondary-foreground">
                     <span className="truncate">
                       {scopeLabel}
@@ -788,27 +788,28 @@ export default function UsersPage() {
                       <X className="size-3"/>
                     </button>
                   </span>
-                )}
-              </div>
-
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="shrink-0 lg:hidden"
-                  onClick={() => setMobileDeptOpen(true)}
-                >
-                  <FolderTree className="size-3.5"/>
-                  <span className="max-w-20 truncate">{scopeLabel}</span>
-                </Button>
-                {can("users:create") && (
-                  <Button onClick={() => setFormUser("new")} className="shrink-0">
-                    <Plus />
-                    新建用户
+                ) : undefined
+              }
+              actions={
+                <>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="shrink-0 lg:hidden"
+                    onClick={() => setMobileDeptOpen(true)}
+                  >
+                    <FolderTree className="size-3.5"/>
+                    <span className="max-w-20 truncate">{scopeLabel}</span>
                   </Button>
-                )}
-              </div>
-            </div>
+                  {can("users:create") && (
+                    <Button onClick={() => setFormUser("new")} className="shrink-0">
+                      <Plus />
+                      新建用户
+                    </Button>
+                  )}
+                </>
+              }
+            />
 
             <div className="flex min-h-0 flex-1 flex-col [&_[data-slot=data-table-header]]:border-b [&_[data-slot=data-table-header]]:border-border">
               <DataTable
