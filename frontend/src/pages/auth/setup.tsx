@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { useStore } from "@tanstack/react-form"
-import { AlertCircle, ArrowRight, Layers, ShieldCheck } from "lucide-react"
+import { AlertCircle, ArrowRight, Building2, Server, ShieldCheck } from "lucide-react"
 import { z } from "zod"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -14,6 +14,25 @@ import { notify } from "@/lib/notify"
 import { meetsPolicy } from "@/lib/password"
 import { authService } from "@/services/auth"
 import { useAuth } from "@/stores/auth-context"
+import { AuthLayout } from "./auth-layout"
+
+const setupNotes = [
+  {
+    icon: ShieldCheck,
+    title: "内置管理员 admin",
+    text: "拥有初始平台管理权限，初始化完成后请妥善保管凭证",
+  },
+  {
+    icon: Building2,
+    title: "后续可接入 AD / LDAP 企业域",
+    text: "在「组织 · 身份源集成」中配置域认证与部门树自动同步",
+  },
+  {
+    icon: Server,
+    title: "启用全栈基础设施模块",
+    text: "配置机房机柜、硬件型号、分布式采集节点与多级审批工单",
+  },
+]
 
 const setupSchema = z
   .object({
@@ -78,127 +97,133 @@ export default function SetupPage() {
   const visibleError = setupError || formError
 
   return (
-    <div className="grid min-h-svh grid-cols-12 bg-background">
-      <aside className="relative col-span-5 hidden flex-col justify-between overflow-hidden bg-[#0A0B0E] p-10 text-[#F3F4F6] lg:flex">
-        <div aria-hidden className="pointer-events-none absolute inset-0">
-          <div className="absolute -top-40 -left-32 size-[32rem] rounded-full bg-[#4F46E5]/16 blur-3xl"/>
-          <div className="absolute inset-0 bg-[linear-gradient(to_right,rgb(255_255_255/0.035)_1px,transparent_1px),linear-gradient(to_bottom,rgb(255_255_255/0.035)_1px,transparent_1px)] bg-[size:48px_48px] [mask-image:radial-gradient(ellipse_at_center,black_38%,transparent_76%)]"/>
-        </div>
-        <div className="relative flex items-center gap-3 text-lg font-semibold">
-          <div className="inds-btn-primary flex size-9 items-center justify-center rounded-xl text-white">
-            <Layers className="size-5"/>
+    <AuthLayout
+      aside={
+        <>
+          <div className="space-y-3.5">
+            <span className="inline-flex w-fit items-center gap-2 rounded-md border border-border bg-card/75 px-2.5 py-1 font-mono text-[11px] text-subtle-foreground shadow-[var(--shadow-card)]">
+              首次部署 · 系统初始化
+            </span>
+            <h2 className="text-[30px] leading-[1.2] font-semibold tracking-[-0.03em] text-foreground xl:text-[34px]">
+              初始化平台管理员，
+              <br />
+              启用基础设施工作台
+            </h2>
+            <p className="max-w-[460px] text-[13.5px] leading-relaxed text-subtle-foreground">
+              设置内置 admin 账号初始密码后，即可进入 InfraNexus 配置机房机柜、硬件型号、AD / LDAP 身份源与分布式采集节点。
+            </p>
           </div>
-          InfraNexus
+
+          <ul className="divide-y divide-border border-y border-border">
+            {setupNotes.map(({ icon: Icon, title, text }) => (
+              <li key={title} className="flex items-start gap-3 py-3.5">
+                <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-card shadow-[var(--shadow-nav-pill)] dark:bg-white/[0.06]">
+                  <Icon className="size-4 text-primary" />
+                </div>
+                <div className="min-w-0 space-y-0.5">
+                  <p className="text-[13px] font-medium text-foreground">{title}</p>
+                  <p className="text-xs leading-relaxed text-muted-foreground">{text}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      }
+    >
+      <div className="space-y-5">
+        <div className="space-y-1">
+          <h1 className="text-xl font-semibold tracking-[-0.02em] text-foreground">初始化管理员</h1>
+          <p className="text-xs text-muted-foreground">首次使用，请为管理员账号设置登录密码。</p>
         </div>
-        <div className="relative flex max-w-md flex-col gap-5">
-          <ShieldCheck className="size-12 text-[#818CF8]"/>
-          <h2 className="text-4xl leading-tight font-semibold tracking-tight">
-            从第一个管理员开始
-          </h2>
-          <p className="text-sm leading-relaxed text-[#A1A9B8]">
-            设置管理员密码，开启统一的身份与权限管理工作台。
-          </p>
-        </div>
-        <p className="relative text-xs text-[#6E7685]">InfraNexus · 企业基础设施管理控制台</p>
-      </aside>
-      <main className="col-span-12 flex items-center justify-center p-6 sm:p-10 lg:col-span-7">
-        <div className="flex w-full max-w-[400px] flex-col gap-6 rounded-2xl border border-border bg-card p-7 shadow-[var(--shadow-card)] sm:p-8">
-          <div className="flex flex-col gap-2">
-            <div className="mb-4 flex items-center gap-2 font-semibold lg:hidden">
-              <Layers className="size-5 text-primary" />
-              InfraNexus
-            </div>
-            <h1 className="text-2xl font-semibold tracking-tight">初始化管理员</h1>
-            <p className="text-sm text-muted-foreground">首次使用，请为管理员账号设置登录密码。</p>
+        {checking ? (
+          <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Spinner />
+            正在检查初始化状态…
           </div>
-          {checking ? (
-            <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Spinner />
-              正在检查初始化状态…
-            </div>
-          ) : (
-            <form
-              ref={formRef}
-              noValidate
-              onSubmit={(event) => {
-                event.preventDefault()
-                event.stopPropagation()
-                void submit()
-              }}
-            >
-              <FieldGroup>
-                {visibleError && (
-                  <Alert variant="destructive" role="alert">
-                    <AlertCircle />
-                    <AlertDescription>{visibleError}</AlertDescription>
-                  </Alert>
+        ) : (
+          <form
+            ref={formRef}
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+              void submit()
+            }}
+          >
+            <FieldGroup>
+              {visibleError && (
+                <Alert variant="destructive" role="alert">
+                  <AlertCircle />
+                  <AlertDescription>{visibleError}</AlertDescription>
+                </Alert>
+              )}
+              <Field>
+                <FieldLabel htmlFor="setup-username">管理员账号</FieldLabel>
+                <Input id="setup-username" value="admin" readOnly autoComplete="username" className="h-9 font-mono" />
+                <FieldDescription className="text-xs">内置管理员账号，用于管理系统和分配权限。</FieldDescription>
+              </Field>
+              <form.Field name="password">
+                {(field) => (
+                  <FormField
+                    field={field}
+                    label="初始密码"
+                    idPrefix="setup"
+                    required
+                    description="至少 8 位，包含大写字母、小写字母、数字、符号中的 3 类。"
+                  >
+                    {(inputProps) => (
+                      <Input
+                        {...inputProps}
+                        type="password"
+                        autoComplete="new-password"
+                        autoFocus
+                        className="h-9"
+                        value={field.state.value}
+                        onChange={(e) => {
+                          if (setupError) setSetupError("")
+                          field.handleChange(e.target.value)
+                        }}
+                        onBlur={field.handleBlur}
+                        disabled={isSubmitting}
+                      />
+                    )}
+                  </FormField>
                 )}
-                <Field>
-                  <FieldLabel htmlFor="setup-username">管理员账号</FieldLabel>
-                  <Input id="setup-username" value="admin" readOnly autoComplete="username" />
-                  <FieldDescription>内置管理员账号，用于管理系统和分配权限。</FieldDescription>
-                </Field>
-                <form.Field name="password">
-                  {(field) => (
-                    <FormField
-                      field={field}
-                      label="初始密码"
-                      idPrefix="setup"
-                      required
-                      description="至少 8 位，包含大写字母、小写字母、数字、符号中的 3 类。"
-                    >
-                      {(inputProps) => (
-                        <Input
-                          {...inputProps}
-                          type="password"
-                          autoComplete="new-password"
-                          autoFocus
-                          value={field.state.value}
-                          onChange={(e) => {
-                            if (setupError) setSetupError("")
-                            field.handleChange(e.target.value)
-                          }}
-                          onBlur={field.handleBlur}
-                          disabled={isSubmitting}
-                        />
-                      )}
-                    </FormField>
-                  )}
-                </form.Field>
-                <form.Field name="confirmation">
-                  {(field) => (
-                    <FormField
-                      field={field}
-                      label="确认密码"
-                      idPrefix="setup"
-                      required
-                    >
-                      {(inputProps) => (
-                        <Input
-                          {...inputProps}
-                          type="password"
-                          autoComplete="new-password"
-                          value={field.state.value}
-                          onChange={(e) => {
-                            if (setupError) setSetupError("")
-                            field.handleChange(e.target.value)
-                          }}
-                          onBlur={field.handleBlur}
-                          disabled={isSubmitting}
-                        />
-                      )}
-                    </FormField>
-                  )}
-                </form.Field>
-                <Button type="submit" size="lg" className="w-full" disabled={isSubmitting}>
-                  {isSubmitting ? <Spinner /> : <ArrowRight data-icon="inline-start" />}
-                  {isSubmitting ? "正在初始化…" : "创建管理员"}
-                </Button>
-              </FieldGroup>
-            </form>
-          )}
-        </div>
-      </main>
-    </div>
+              </form.Field>
+              <form.Field name="confirmation">
+                {(field) => (
+                  <FormField
+                    field={field}
+                    label="确认密码"
+                    idPrefix="setup"
+                    required
+                  >
+                    {(inputProps) => (
+                      <Input
+                        {...inputProps}
+                        type="password"
+                        autoComplete="new-password"
+                        className="h-9"
+                        value={field.state.value}
+                        onChange={(e) => {
+                          if (setupError) setSetupError("")
+                          field.handleChange(e.target.value)
+                        }}
+                        onBlur={field.handleBlur}
+                        disabled={isSubmitting}
+                      />
+                    )}
+                  </FormField>
+                )}
+              </form.Field>
+              <Button type="submit" className="h-9 w-full" disabled={isSubmitting}>
+                {isSubmitting ? <Spinner /> : <ArrowRight data-icon="inline-start" />}
+                {isSubmitting ? "正在初始化…" : "创建管理员"}
+              </Button>
+            </FieldGroup>
+          </form>
+        )}
+      </div>
+    </AuthLayout>
   )
 }

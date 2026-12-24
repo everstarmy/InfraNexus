@@ -2,19 +2,20 @@ import { useEffect, useRef, useState } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 import {
+  Activity,
   AlertCircle,
   ArrowRight,
   Building2,
+  ClipboardCheck,
   Eye,
   EyeOff,
   Fingerprint,
   Info,
   KeyRound,
-  Layers,
   Lock,
-  Network,
-  ShieldCheck,
+  Server,
   User,
+  Waypoints,
 } from "lucide-react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -27,15 +28,33 @@ import { getErrorCode, getErrorMessage, BizCode } from "@/lib/api-error"
 import { queryKeys } from "@/lib/query-keys"
 import { authService } from "@/services/auth"
 import { useAuth } from "@/stores/auth-context"
+import { AuthLayout } from "./auth-layout"
 
 type Mode = "local" | "domain"
 
 const MODE_KEY = "infranexus_login_mode"
 
-const features = [
-  { icon: Building2, title: "企业域统一登录", text: "AD / LDAP 凭证直连校验，首次登录自动建档" },
-  { icon: Network, title: "组织架构同步", text: "OU 自动映射部门树，全量与增量定时同步" },
-  { icon: ShieldCheck, title: "细粒度权限", text: "菜单、按钮、API 三级权限，服务端实时精准鉴权" },
+const capabilities = [
+  {
+    icon: Server,
+    title: "硬件资产与分批验收",
+    text: "采购订单、扫码连续收货、组件入库、端口实例与维保台账全周期留痕",
+  },
+  {
+    icon: Waypoints,
+    title: "空间拓扑、IPAM 与物理配线",
+    text: "机房机柜立面、子网地址池、ODF 配线架与光纤通道逐跳追踪",
+  },
+  {
+    icon: Activity,
+    title: "分布式采集与主动/被动告警",
+    text: "中心与卫星协同采样、SNMP / Syslog 解析、维护日历与恢复复核",
+  },
+  {
+    icon: ClipboardCheck,
+    title: "变更工单与统一身份权限",
+    text: "可编排多级签核与自动流转，支持本地与 AD / LDAP 域认证及细粒度 RBAC",
+  },
 ]
 
 export default function LoginPage() {
@@ -94,8 +113,8 @@ export default function LoginPage() {
 
   const trackCapsLock = (e: React.KeyboardEvent<HTMLInputElement>) => setCapsLock(e.getModifierState("CapsLock"))
 
-  const domainMode = mode === "domain"
-  const noDomains = domainMode && !domainsQuery.isLoading && domains.length === 0
+  const hasDomains = domains.length > 0
+  const domainMode = hasDomains && mode === "domain"
   const usernameMissing = touched && !username.trim()
   const passwordMissing = touched && !password
 
@@ -111,7 +130,6 @@ export default function LoginPage() {
       passwordRef.current?.focus()
       return
     }
-    if (noDomains) return
     submittingRef.current = true
     setSubmitting(true)
     setError("")
@@ -139,217 +157,195 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="grid min-h-svh w-full bg-background lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
-      <aside className="relative hidden overflow-hidden bg-[#0A0B0E] p-10 text-[#F3F4F6] lg:flex lg:flex-col lg:justify-between">
-        <div aria-hidden className="pointer-events-none absolute inset-0">
-          <div className="absolute -top-40 -left-32 size-[32rem] rounded-full bg-[#4F46E5]/16 blur-3xl"/>
-          <div className="absolute inset-0 bg-[linear-gradient(to_right,rgb(255_255_255/0.035)_1px,transparent_1px),linear-gradient(to_bottom,rgb(255_255_255/0.035)_1px,transparent_1px)] bg-[size:48px_48px] [mask-image:radial-gradient(ellipse_at_center,black_38%,transparent_76%)]"/>
-        </div>
-        <div className="relative flex items-center gap-3">
-          <div className="inds-btn-primary flex size-10 items-center justify-center rounded-xl text-white">
-            <Layers className="size-5" />
-          </div>
-          <div>
-            <p className="text-base font-semibold tracking-tight">InfraNexus</p>
-            <p className="font-mono text-[11px] text-[#7C8494]">Enterprise Infrastructure Console</p>
-          </div>
-        </div>
-        <div className="relative max-w-lg space-y-8">
-          <div className="space-y-3">
-            <h2 className="text-4xl leading-tight font-semibold tracking-tight">
-              一个入口，
+    <AuthLayout
+      aside={
+        <>
+          <div className="space-y-3.5">
+            <span className="inline-flex w-fit items-center gap-2 rounded-md border border-border bg-card/75 px-2.5 py-1 font-mono text-[11px] text-subtle-foreground shadow-[var(--shadow-card)]">
+              DCIM · 硬件资产 · 分布式采集 · 变更工单
+            </span>
+            <h2 className="text-[30px] leading-[1.2] font-semibold tracking-[-0.03em] text-foreground xl:text-[34px]">
+              数据中心基础设施与
               <br />
-              管好每一位员工的身份与权限
+              资产运维一体化工作台
             </h2>
-            <p className="text-sm leading-relaxed text-[#A1A9B8]">
-              本地账号与企业 AD / LDAP 域账号统一认证，组织架构自动同步，权限变更即时生效。
+            <p className="max-w-[460px] text-[13.5px] leading-relaxed text-subtle-foreground">
+              覆盖硬件采购与分批验收、机房机柜与物理配线追踪、IPAM 网段规划、分布式采集告警，以及多级审批工单与统一身份权限。
             </p>
           </div>
-          <ul className="space-y-4">
-            {features.map(({ icon: Icon, title, text }) => (
-              <li key={title} className="flex gap-3">
-                <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white/6 ring-1 ring-white/10">
-                  <Icon className="size-4.5 text-[#818CF8]"/>
+
+          <ul className="divide-y divide-border border-y border-border">
+            {capabilities.map(({ icon: Icon, title, text }) => (
+              <li key={title} className="flex items-start gap-3 py-3.5">
+                <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-card shadow-[var(--shadow-nav-pill)] dark:bg-white/[0.06]">
+                  <Icon className="size-4 text-primary" />
                 </div>
-                <div>
-                  <p className="text-sm font-medium">{title}</p>
-                  <p className="text-xs text-[#7C8494]">{text}</p>
+                <div className="min-w-0 space-y-0.5">
+                  <p className="text-[13px] font-medium text-foreground">{title}</p>
+                  <p className="text-xs leading-relaxed text-muted-foreground">{text}</p>
                 </div>
               </li>
             ))}
           </ul>
+        </>
+      }
+    >
+      <div className="space-y-5">
+        <div className="space-y-1">
+          <h1 className="text-xl font-semibold tracking-[-0.02em] text-foreground">登录工作台</h1>
+          <p className="text-xs text-muted-foreground">
+            {hasDomains ? "使用本地账号或企业 AD 域账号进入控制台" : "使用本地账号进入控制台"}
+          </p>
         </div>
-        <p className="relative text-xs text-[#6E7685]">© {new Date().getFullYear()} InfraNexus · 会话由 HttpOnly Cookie 保护</p>
-      </aside>
 
-      <section className="flex items-center justify-center p-6 sm:p-10">
-        <div className="w-full max-w-[400px] space-y-6 rounded-2xl border border-border bg-card p-7 shadow-[var(--shadow-card)] sm:p-8">
-          <div className="space-y-2">
-            <div className="mb-4 flex items-center gap-2.5 lg:hidden">
-              <div className="inds-btn-primary flex size-9 items-center justify-center rounded-xl text-white">
-                <Layers className="size-4.5" />
-              </div>
-              <span className="text-base font-semibold text-foreground">InfraNexus</span>
-            </div>
-            <h1 className="text-2xl font-semibold tracking-tight">欢迎回来</h1>
-            <p className="text-sm text-muted-foreground">选择登录方式，进入企业管理控制台</p>
-          </div>
-
+        {hasDomains && (
           <Tabs value={mode} onValueChange={(v) => switchMode(v as Mode)}>
-            <TabsList className="grid h-9 w-full grid-cols-2">
-              <TabsTrigger value="local" className="gap-1.5">
+            <TabsList className="grid h-8 w-full grid-cols-2">
+              <TabsTrigger value="local" className="gap-1.5 text-xs">
                 <KeyRound />
                 本地账号
               </TabsTrigger>
-              <TabsTrigger value="domain" className="gap-1.5">
+              <TabsTrigger value="domain" className="gap-1.5 text-xs">
                 <Building2 />
                 企业 AD 域账号
               </TabsTrigger>
             </TabsList>
           </Tabs>
+        )}
 
-          <form
-            onSubmit={handleSubmit}
-            onKeyDown={(event) => {
-              // Ignore held-Enter auto-repeat without interfering with native form submission or IME commits.
-              if (event.key === "Enter" && event.repeat) {
-                event.preventDefault()
-              }
-            }}
-            className="space-y-4"
-            noValidate
-          >
-            {error && (
-              <Alert id="login-form-error" variant="destructive" role="alert" aria-live="assertive" className="motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-1">
-                <AlertCircle />
-                <AlertDescription>{error}</AlertDescription>
-              </Alert>
-            )}
+        <form
+          onSubmit={handleSubmit}
+          onKeyDown={(event) => {
+            // Ignore held-Enter auto-repeat without interfering with native form submission or IME commits.
+            if (event.key === "Enter" && event.repeat) {
+              event.preventDefault()
+            }
+          }}
+          className="space-y-4"
+          noValidate
+        >
+          {error && (
+            <Alert id="login-form-error" variant="destructive" role="alert" aria-live="assertive" className="motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-1">
+              <AlertCircle />
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
 
-            {domainMode && noDomains && (
-              <Alert>
-                <Info />
-                <AlertDescription>尚未配置可用的企业域，请联系管理员在「系统配置 · 身份源集成」中启用域登录。</AlertDescription>
-              </Alert>
-            )}
-
-            {domainMode && domains.length > 0 && (
-              <Field>
-                <FieldLabel htmlFor="login-domain">认证域</FieldLabel>
-                <Select
-                  value={domain}
-                  disabled={domains.length === 1}
-                  onValueChange={(v) => setDomain(String(v))}
-                  items={domains.map((d) => ({ value: d.domain, label: `${d.name}（${d.domain}）` }))}
-                >
-                  <SelectTrigger id="login-domain" className="w-full">
-                    <SelectValue placeholder="选择认证域" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      {domains.map((d) => (
-                        <SelectItem key={d.domain} value={d.domain}>
-                          <Building2 className="text-muted-foreground" />
-                          {d.name}（{d.domain}）
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </Field>
-            )}
-
-            <Field data-invalid={usernameMissing || undefined}>
-              <FieldLabel htmlFor="login-username">{domainMode ? "域账号" : "用户名"}</FieldLabel>
-              <InputGroup>
-                <InputGroupAddon>
-                  {domainMode ? <Fingerprint /> : <User />}
-                </InputGroupAddon>
-                <InputGroupInput
-                  id="login-username"
-                  autoComplete="username"
-                  autoFocus
-                  ref={usernameRef}
-                  value={username}
-                  onChange={(e) => {
-                    setUsername(e.target.value)
-                    if (error) setError("")
-                  }}
-                  placeholder={domainMode ? "工号 / 统一通行证账号，如 zhangsan" : "请输入用户名"}
-                  aria-invalid={usernameMissing || undefined}
-                  aria-describedby={usernameMissing ? "login-username-error" : error ? "login-form-error" : undefined}
-                  disabled={submitting}
-                />
-                {domainMode && domain && (
-                  <InputGroupAddon align="inline-end">
-                    <InputGroupText className="font-mono text-xs">@{domain}</InputGroupText>
-                  </InputGroupAddon>
-                )}
-              </InputGroup>
-              {domainMode && <FieldDescription>支持企业域工号 / 统一通行证登录，使用域账号密码验证，首次登录将自动建档。</FieldDescription>}
-              {usernameMissing && <FieldError id="login-username-error">请输入{domainMode ? "域账号" : "用户名"}</FieldError>}
+          {domainMode && domains.length > 0 && (
+            <Field>
+              <FieldLabel htmlFor="login-domain">认证域</FieldLabel>
+              <Select
+                value={domain}
+                disabled={domains.length === 1}
+                onValueChange={(v) => setDomain(String(v))}
+                items={domains.map((d) => ({ value: d.domain, label: `${d.name}（${d.domain}）` }))}
+              >
+                <SelectTrigger id="login-domain" className="h-9 w-full">
+                  <SelectValue placeholder="选择认证域" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {domains.map((d) => (
+                      <SelectItem key={d.domain} value={d.domain}>
+                        <Building2 className="text-muted-foreground" />
+                        {d.name}（{d.domain}）
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
             </Field>
+          )}
 
-            <Field data-invalid={passwordMissing || undefined}>
-              <FieldLabel htmlFor="login-password">{domainMode ? "域密码" : "登录密码"}</FieldLabel>
-              <InputGroup>
-                <InputGroupAddon>
-                  <Lock />
-                </InputGroupAddon>
-                <InputGroupInput
-                  id="login-password"
-                  type={showPassword ? "text" : "password"}
-                  autoComplete="current-password"
-                  ref={passwordRef}
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value)
-                    if (error) setError("")
-                  }}
-                  onKeyDown={trackCapsLock}
-                  onKeyUp={trackCapsLock}
-                  onBlur={() => setCapsLock(false)}
-                  placeholder={domainMode ? "请输入域账号密码" : "请输入登录密码"}
-                  aria-invalid={passwordMissing || undefined}
-                  aria-describedby={passwordMissing ? "login-password-error" : error ? "login-form-error" : undefined}
-                  disabled={submitting}
-                />
+          <Field data-invalid={usernameMissing || undefined}>
+            <FieldLabel htmlFor="login-username">{domainMode ? "域账号" : "用户名"}</FieldLabel>
+            <InputGroup className="h-9 rounded-lg">
+              <InputGroupAddon>
+                {domainMode ? <Fingerprint /> : <User />}
+              </InputGroupAddon>
+              <InputGroupInput
+                id="login-username"
+                autoComplete="username"
+                autoFocus
+                ref={usernameRef}
+                value={username}
+                onChange={(e) => {
+                  setUsername(e.target.value)
+                  if (error) setError("")
+                }}
+                placeholder={domainMode ? "工号 / 统一通行证账号，如 zhangsan" : "请输入用户名"}
+                aria-invalid={usernameMissing || undefined}
+                aria-describedby={usernameMissing ? "login-username-error" : error ? "login-form-error" : undefined}
+                disabled={submitting}
+              />
+              {domainMode && domain && (
                 <InputGroupAddon align="inline-end">
-                  <InputGroupButton
-                    size="icon-xs"
-                    onClick={() => setShowPassword((v) => !v)}
-                    aria-label={showPassword ? "隐藏密码" : "显示密码"}
-                  >
-                    {showPassword ? <EyeOff /> : <Eye />}
-                  </InputGroupButton>
+                  <InputGroupText className="font-mono text-xs">@{domain}</InputGroupText>
                 </InputGroupAddon>
-              </InputGroup>
-              {passwordMissing && <FieldError id="login-password-error">请输入密码</FieldError>}
-              {capsLock && !passwordMissing && (
-                <p role="status" className="flex items-center gap-1.5 text-xs text-warning">
-                  <Info className="size-3.5" />
-                  大写锁定已开启
-                </p>
               )}
-            </Field>
+            </InputGroup>
+            {domainMode && <FieldDescription className="text-xs">首次登录自动同步建档，使用企业域密码验证。</FieldDescription>}
+            {usernameMissing && <FieldError id="login-username-error">请输入{domainMode ? "域账号" : "用户名"}</FieldError>}
+          </Field>
 
-            <Button type="submit" size="lg" className="h-10 w-full" disabled={submitting || noDomains}>
-              {submitting ? (
-                <>
-                  <Spinner />
-                  正在验证身份…
-                </>
-              ) : (
-                <>
-                  {domainMode ? "使用域账号登录" : "登录控制台"}
-                  <ArrowRight />
-                </>
-              )}
-            </Button>
-          </form>
+          <Field data-invalid={passwordMissing || undefined}>
+            <FieldLabel htmlFor="login-password">{domainMode ? "域密码" : "登录密码"}</FieldLabel>
+            <InputGroup className="h-9 rounded-lg">
+              <InputGroupAddon>
+                <Lock />
+              </InputGroupAddon>
+              <InputGroupInput
+                id="login-password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
+                ref={passwordRef}
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value)
+                  if (error) setError("")
+                }}
+                onKeyDown={trackCapsLock}
+                onKeyUp={trackCapsLock}
+                onBlur={() => setCapsLock(false)}
+                placeholder={domainMode ? "请输入域账号密码" : "请输入登录密码"}
+                aria-invalid={passwordMissing || undefined}
+                aria-describedby={passwordMissing ? "login-password-error" : error ? "login-form-error" : undefined}
+                disabled={submitting}
+              />
+              <InputGroupAddon align="inline-end">
+                <InputGroupButton
+                  size="icon-xs"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? "隐藏密码" : "显示密码"}
+                >
+                  {showPassword ? <EyeOff /> : <Eye />}
+                </InputGroupButton>
+              </InputGroupAddon>
+            </InputGroup>
+            {passwordMissing && <FieldError id="login-password-error">请输入密码</FieldError>}
+            {capsLock && !passwordMissing && (
+              <p role="status" className="flex items-center gap-1.5 text-xs text-warning">
+                <Info className="size-3.5" />
+                大写锁定已开启
+              </p>
+            )}
+          </Field>
 
-        </div>
-      </section>
-    </div>
+          <Button type="submit" className="h-9 w-full" disabled={submitting}>
+            {submitting ? (
+              <>
+                <Spinner />
+                正在验证身份…
+              </>
+            ) : (
+              <>
+                {domainMode ? "使用域账号登录" : "登录控制台"}
+                <ArrowRight />
+              </>
+            )}
+          </Button>
+        </form>
+      </div>
+    </AuthLayout>
   )
 }
