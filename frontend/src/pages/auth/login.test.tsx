@@ -120,10 +120,8 @@ describe("LoginPage (INDS v3 · Air Precision)", () => {
 
     expect(container!.querySelector(".inds-shell-canvas")).toBeTruthy()
     expect(container!.querySelector("header")?.textContent?.trim()).toBe("InfraNexus")
-    expect(container!.textContent).toContain("硬件资产与分批验收")
-    expect(container!.textContent).toContain("空间拓扑、IPAM 与物理配线")
-    expect(container!.textContent).toContain("分布式采集与主动/被动告警")
-    expect(container!.textContent).toContain("变更工单与统一身份权限")
+    expect(container!.textContent).toContain("数据中心基础设施")
+    expect(container!.textContent).toContain("告警和变更工单")
     expect(container!.querySelector("#login-username")).toBeTruthy()
     expect(container!.querySelector("#login-password")).toBeTruthy()
     expect(container!.textContent).toContain("用户名")
@@ -166,7 +164,7 @@ describe("LoginPage (INDS v3 · Air Precision)", () => {
   it("shows only local login form when no AD domains are returned or request fails, even with stored domain mode", async () => {
     localStorage.setItem("infranexus_login_mode", "domain")
     renderLogin()
-    await waitFor(() => vi.mocked(authService.domains).mock.calls.length === 1)
+    await waitFor(() => !!buttonByText("登录控制台", container!))
 
     expect(container!.querySelectorAll('[role="tab"]')).toHaveLength(0)
     expect(container!.textContent).toContain("使用本地账号进入控制台")
@@ -180,9 +178,33 @@ describe("LoginPage (INDS v3 · Air Precision)", () => {
     container?.remove()
     vi.spyOn(authService, "domains").mockRejectedValue(new Error("network down"))
     renderLogin()
-    await waitFor(() => vi.mocked(authService.domains).mock.calls.length === 2)
+    await waitFor(() => !!buttonByText("重试加载企业域", container!))
     expect(container!.querySelectorAll('[role="tab"]')).toHaveLength(0)
     expect(buttonByText("登录控制台", container!)).toBeTruthy()
+    vi.mocked(authService.domains).mockResolvedValue(ok([
+      { id: "d1", domain: "corp.example.com", name: "总部 AD", type: "ad" },
+    ]))
+    await click(buttonByText("重试加载企业域", container!))
+    await waitFor(() => !!buttonByText("使用域账号登录", container!))
+    expect(buttonByText("重试加载企业域", container!)).toBeUndefined()
+  })
+
+  it("keeps local credentials in local mode when the domain list recovers", async () => {
+    localStorage.setItem("infranexus_login_mode", "domain")
+    vi.mocked(authService.domains).mockRejectedValueOnce(new Error("offline"))
+    renderLogin()
+    await waitFor(() => !!buttonByText("重试加载企业域", container!))
+    const password = container!.querySelector<HTMLInputElement>("#login-password")!
+    await act(async () => {
+      setValue(password, "local-only")
+    })
+    vi.mocked(authService.domains).mockResolvedValue(ok([
+      { id: "d1", domain: "corp.example.com", name: "总部 AD", type: "ad" },
+    ]))
+    await click(buttonByText("重试加载企业域", container!))
+    await waitFor(() => !!tabByText("企业 AD 域账号", container!))
+    expect(buttonByText("登录控制台", container!)).toBeTruthy()
+    expect(password.value).toBe("local-only")
   })
 
   it("shows AD domain tabs and domain selector only when enterprise domains are available", async () => {

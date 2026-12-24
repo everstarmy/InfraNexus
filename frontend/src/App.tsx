@@ -7,7 +7,6 @@ import {
   useLocation,
 } from "react-router-dom"
 import { Layers, RotateCcw, WifiOff } from "lucide-react"
-import { AdminLayout } from "@/layouts/admin-layout"
 import { pageNavItems } from "@/layouts/nav-config"
 import { AuthProvider, useAuth } from "@/stores/auth-context"
 import { NotificationsProvider } from "@/stores/notifications"
@@ -27,6 +26,9 @@ import { RouteError } from "@/routing/route-error"
 import { RoutePage, RoutePageSkeleton } from "@/routing/route-page"
 import ForbiddenPage from "@/pages/errors/forbidden"
 
+const AdminLayout = lazy(() =>
+  import("@/layouts/admin-layout").then(({ AdminLayout }) => ({ default: AdminLayout })),
+)
 const SetupPage = lazy(() => import("@/pages/auth/setup"))
 const LoginPage = lazy(() => import("@/pages/auth/login"))
 

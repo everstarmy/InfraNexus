@@ -8,8 +8,6 @@ import { ChevronDown, ChevronRight } from "lucide-react"
 import { DataTableTextCell } from "./data-table-text"
 import { cn } from "cn"
 
-const pinnedCellSurface =
-"bg-card group-hover/row:bg-accent group-has-aria-expanded/row:bg-accent group-data-[state=selected]/row:bg-[var(--row-checked)] group-data-[viewing=true]/row:bg-[var(--row-viewing)]"
 const interactiveRowTarget =
   "button, a, input, select, textarea, [role=checkbox], [role=switch], [role=button]"
 type ModelRow<TData extends RowData> = ReturnType<Table<TData>["getRowModel"]>["rows"][number]
@@ -118,7 +116,7 @@ export function DataTableBodyRow<TData extends RowData>({
           }
         }}
         className={cn(
-"group/row border-b border-border/80 transition-colors hover:bg-accent/70 data-[state=selected]:bg-[var(--row-checked)]",
+          "group/row border-b border-border/80 bg-card transition-colors",
           onRowClick && "cursor-pointer",
           (onRowClick || onRowDoubleClick) &&
             "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
@@ -153,7 +151,7 @@ export function DataTableBodyRow<TData extends RowData>({
                 sizedLayout && "overflow-hidden",
                 effectivePins.has(cell.column.id) &&
                   cell.column.getIsPinned() &&
-                  `z-10 ${pinnedCellSurface}`,
+                  "z-10 bg-inherit",
                 boundary === "start" && "border-e border-transparent",
                 boundary === "end" && "border-s border-transparent",
                 customCellClass,

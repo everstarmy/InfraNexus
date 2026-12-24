@@ -317,21 +317,19 @@ describe("lazy cascading location dropdowns & rack elevation", () => {
         },
       ]),
     )
-    vi.spyOn(binsService, "list").mockResolvedValue(
-      page([
-        {
-          id: "bin-1",
-          shelf_id: "sh-1",
-          name: "A1-02",
-          layer: 2,
-          capacity: 10,
-          status: 1,
-          version: 1,
-          created_at: "",
-          updated_at: "",
-        },
-      ]),
-    )
+    const bin = {
+      id: "bin-1",
+      shelf_id: "sh-1",
+      name: "A1-02",
+      layer: 2,
+      capacity: 10,
+      status: 1,
+      version: 1,
+      created_at: "",
+      updated_at: "",
+    }
+    vi.spyOn(binsService, "list").mockResolvedValue(page([bin]))
+    const getBin = vi.spyOn(binsService, "get").mockResolvedValue(ok(bin))
 
     let current: { warehouse_id: string; bin_id: string | null } | null = null
     const onChange = vi.fn((next) => {
@@ -351,6 +349,8 @@ describe("lazy cascading location dropdowns & rack elevation", () => {
     await selectComboboxOption(container!.querySelector<HTMLElement>('[aria-label="货架"]'), "重型货架 A1")
     await selectComboboxOption(container!.querySelector<HTMLElement>('[aria-label="库位"]'), "A1-02")
     expect(onChange).toHaveBeenLastCalledWith({ warehouse_id: "wh-1", bin_id: "bin-1" })
+
+    expect(getBin).toHaveBeenCalledWith(bin.id, expect.any(AbortSignal))
 
     // Switching to another item with empty location must clear displayed labels and disable shelf.
     renderWithProviders(

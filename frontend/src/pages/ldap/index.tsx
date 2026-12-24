@@ -1343,7 +1343,7 @@ export default function LdapPage() {
             ) : (
               <DataTable
                 viewport={{ mode: "fill", pending: logsQuery.isPlaceholderData, queryKey: selectedConfigId ?? "all" }}
-                layoutControls={{ density: true }}
+                layoutControls={{ density: true, columns: true }}
                 toolbarTitle={logHeading}
                 searchLeading={logFilters}
                 columnLabels={{

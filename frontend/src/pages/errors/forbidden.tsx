@@ -6,10 +6,10 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 export default function ForbiddenPage({ description }: { description?: string }) {
   const navigate = useNavigate()
   return (
-    <Empty className="min-h-[60vh] rounded-2xl border border-border bg-card shadow-[var(--shadow-card)]">
+    <Empty className="min-h-[60vh] rounded-xl border border-border bg-card shadow-[var(--shadow-card)]">
       <EmptyHeader>
         <EmptyMedia>
-          <div className="flex size-14 items-center justify-center rounded-2xl border border-destructive/20 bg-destructive/10 text-destructive">
+          <div className="flex size-14 items-center justify-center rounded-xl border border-destructive/20 bg-destructive/10 text-destructive">
             <ShieldOff className="size-6"/>
           </div>
         </EmptyMedia>

@@ -2,20 +2,16 @@ import { useEffect, useRef, useState } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 import {
-  Activity,
   AlertCircle,
   ArrowRight,
   Building2,
-  ClipboardCheck,
   Eye,
   EyeOff,
   Fingerprint,
   Info,
   KeyRound,
   Lock,
-  Server,
   User,
-  Waypoints,
 } from "lucide-react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -33,29 +29,6 @@ import { AuthLayout } from "./auth-layout"
 type Mode = "local" | "domain"
 
 const MODE_KEY = "infranexus_login_mode"
-
-const capabilities = [
-  {
-    icon: Server,
-    title: "硬件资产与分批验收",
-    text: "采购订单、扫码连续收货、组件入库、端口实例与维保台账全周期留痕",
-  },
-  {
-    icon: Waypoints,
-    title: "空间拓扑、IPAM 与物理配线",
-    text: "机房机柜立面、子网地址池、ODF 配线架与光纤通道逐跳追踪",
-  },
-  {
-    icon: Activity,
-    title: "分布式采集与主动/被动告警",
-    text: "中心与卫星协同采样、SNMP / Syslog 解析、维护日历与恢复复核",
-  },
-  {
-    icon: ClipboardCheck,
-    title: "变更工单与统一身份权限",
-    text: "可编排多级签核与自动流转，支持本地与 AD / LDAP 域认证及细粒度 RBAC",
-  },
-]
 
 export default function LoginPage() {
   const navigate = useNavigate()
@@ -87,6 +60,7 @@ export default function LoginPage() {
     queryKey: queryKeys.loginDomains,
     queryFn: async () => (await authService.domains()).data,
     staleTime: 60 * 1000,
+    retry: false,
   })
   const domains = domainsQuery.data ?? []
 
@@ -115,12 +89,17 @@ export default function LoginPage() {
 
   const hasDomains = domains.length > 0
   const domainMode = hasDomains && mode === "domain"
+  const waitingForDomain = mode === "domain" && domainsQuery.isPending
+  // A late domain response must never redirect credentials typed into the local form.
+  const keepLocalMode = () => {
+    if (!hasDomains && mode === "domain") setMode("local")
+  }
   const usernameMissing = touched && !username.trim()
   const passwordMissing = touched && !password
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (submittingRef.current) return
+    if (submittingRef.current || waitingForDomain || (domainMode && !domain)) return
     setTouched(true)
     if (!username.trim()) {
       usernameRef.current?.focus()
@@ -159,35 +138,16 @@ export default function LoginPage() {
   return (
     <AuthLayout
       aside={
-        <>
-          <div className="space-y-3.5">
-            <span className="inline-flex w-fit items-center gap-2 rounded-md border border-border bg-card/75 px-2.5 py-1 font-mono text-[11px] text-subtle-foreground shadow-[var(--shadow-card)]">
-              DCIM · 硬件资产 · 分布式采集 · 变更工单
-            </span>
-            <h2 className="text-[30px] leading-[1.2] font-semibold tracking-[-0.03em] text-foreground xl:text-[34px]">
-              数据中心基础设施与
-              <br />
-              资产运维一体化工作台
-            </h2>
-            <p className="max-w-[460px] text-[13.5px] leading-relaxed text-subtle-foreground">
-              覆盖硬件采购与分批验收、机房机柜与物理配线追踪、IPAM 网段规划、分布式采集告警，以及多级审批工单与统一身份权限。
-            </p>
-          </div>
-
-          <ul className="divide-y divide-border border-y border-border">
-            {capabilities.map(({ icon: Icon, title, text }) => (
-              <li key={title} className="flex items-start gap-3 py-3.5">
-                <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-card shadow-[var(--shadow-nav-pill)] dark:bg-white/[0.06]">
-                  <Icon className="size-4 text-primary" />
-                </div>
-                <div className="min-w-0 space-y-0.5">
-                  <p className="text-[13px] font-medium text-foreground">{title}</p>
-                  <p className="text-xs leading-relaxed text-muted-foreground">{text}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </>
+        <div className="space-y-4">
+          <h2 className="text-[30px] leading-tight font-semibold tracking-[-0.02em] xl:text-[34px]">
+            数据中心基础设施
+            <br />
+            与资产运维工作台
+          </h2>
+          <p className="max-w-sm text-sm leading-relaxed text-subtle-foreground">
+            管理设备与机房资源，追踪网络连接，在同一工作台处理告警和变更工单。
+          </p>
+        </div>
       }
     >
       <div className="space-y-5">
@@ -198,14 +158,26 @@ export default function LoginPage() {
           </p>
         </div>
 
+        {domainsQuery.isError && (
+          <Alert role="alert">
+            <AlertCircle />
+            <AlertDescription>
+              企业域列表加载失败，可使用本地账号登录。
+              <Button type="button" variant="link" disabled={domainsQuery.isFetching}
+                onClick={() => void domainsQuery.refetch()}>
+                重试加载企业域
+              </Button>
+            </AlertDescription>
+          </Alert>
+        )}
         {hasDomains && (
           <Tabs value={mode} onValueChange={(v) => switchMode(v as Mode)}>
             <TabsList className="grid h-8 w-full grid-cols-2">
-              <TabsTrigger value="local" className="gap-1.5 text-xs">
+              <TabsTrigger disabled={submitting} value="local" className="gap-1.5 text-xs">
                 <KeyRound />
                 本地账号
               </TabsTrigger>
-              <TabsTrigger value="domain" className="gap-1.5 text-xs">
+              <TabsTrigger disabled={submitting} value="domain" className="gap-1.5 text-xs">
                 <Building2 />
                 企业 AD 域账号
               </TabsTrigger>
@@ -236,7 +208,7 @@ export default function LoginPage() {
               <FieldLabel htmlFor="login-domain">认证域</FieldLabel>
               <Select
                 value={domain}
-                disabled={domains.length === 1}
+                disabled={submitting || domains.length === 1}
                 onValueChange={(v) => setDomain(String(v))}
                 items={domains.map((d) => ({ value: d.domain, label: `${d.name}（${d.domain}）` }))}
               >
@@ -270,6 +242,7 @@ export default function LoginPage() {
                 ref={usernameRef}
                 value={username}
                 onChange={(e) => {
+                  keepLocalMode()
                   setUsername(e.target.value)
                   if (error) setError("")
                 }}
@@ -301,6 +274,7 @@ export default function LoginPage() {
                 ref={passwordRef}
                 value={password}
                 onChange={(e) => {
+                  keepLocalMode()
                   setPassword(e.target.value)
                   if (error) setError("")
                 }}
@@ -331,8 +305,8 @@ export default function LoginPage() {
             )}
           </Field>
 
-          <Button type="submit" className="h-9 w-full" disabled={submitting}>
-            {submitting ? (
+          <Button type="submit" className="h-9 w-full" disabled={submitting || waitingForDomain || (domainMode && !domain)}>
+            {waitingForDomain ? "正在加载企业域…" : submitting ? (
               <>
                 <Spinner />
                 正在验证身份…

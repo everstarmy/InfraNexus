@@ -48,7 +48,7 @@ export function DataTableColumnHeader<TData extends RowData, TValue = unknown>({
   if (!column.getCanSort()) {
     return (
       <div className={cn("flex min-w-0 items-center gap-1.5", className)}>
-        <span className="text-(length:--text-description)/5 font-medium tracking-normal text-muted-foreground">
+        <span className="text-xs/5 font-medium tracking-normal text-muted-foreground">
           {title}
         </span>
         {tooltipContent && (
@@ -72,7 +72,7 @@ export function DataTableColumnHeader<TData extends RowData, TValue = unknown>({
       <DropdownMenu>
         <DropdownMenuTrigger
           className={cn(
-            "-ms-2.5 inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-md px-2.5 py-1 text-(length:--text-description)/5 font-medium tracking-normal text-muted-foreground transition-colors outline-none hover:bg-muted/80 hover:text-foreground",
+            "-ms-2.5 inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-md px-2.5 py-1 text-xs/5 font-medium tracking-normal text-muted-foreground transition-colors outline-none hover:bg-muted/80 hover:text-foreground",
             isSorted && "text-foreground"
           )}
         >

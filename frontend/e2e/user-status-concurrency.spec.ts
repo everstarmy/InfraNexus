@@ -57,7 +57,7 @@ async function installMocks(page: Page, failUserA = false) {
     window.EventSource = MockEventSource as unknown as typeof EventSource;
   });
 
-  await page.route("**/api/v1/**", async (route: Route) => {
+  await page.context().route("**/api/v1/**", async (route: Route) => {
     const request = route.request();
     const url = new URL(request.url());
     const path = url.pathname.replace(/^\/api\/v1/, "");
@@ -172,56 +172,52 @@ async function openUsers(page: Page) {
   await expect(page.getByRole("row").filter({ hasText: "bob" })).toBeVisible();
 }
 
-test("a failed row mutation does not roll back another row's successful update", async ({
-  page,
-}) => {
-  const mocks = await installMocks(page, true);
-  await openUsers(page);
-  const alice = page.getByRole("row").filter({ hasText: "alice" });
-  const bob = page.getByRole("row").filter({ hasText: "bob" });
-  const aliceSwitch = alice.getByRole("switch");
-  const bobSwitch = bob.getByRole("switch");
+async function disableAccount(page: Page, username: string) {
+  const row = page.getByRole("row").filter({ hasText: username });
+  await expect(row.getByRole("switch")).toHaveCount(0);
+  await row.getByRole("button", { name: username + " 的更多操作" }).click();
+  await page.getByRole("menuitem", { name: "停用账号" }).click();
+  const confirm = page.getByRole("alertdialog").getByRole("button", { name: "确认停用" });
+  await confirm.click();
+  return confirm;
+}
 
+test("a failed confirmed mutation preserves another operator's successful update", async ({ page }) => {
+  const mocks = await installMocks(page, true);
+  const other = await page.context().newPage();
+  await Promise.all([openUsers(page), openUsers(other)]);
   try {
-    await aliceSwitch.click();
-    await expect(aliceSwitch).toBeDisabled();
-    await bobSwitch.click();
-    await expect(bobSwitch).toHaveAttribute("aria-checked", "false");
-    expect(mocks.statusRequests).toHaveLength(2);
+    const confirm = await disableAccount(page, "alice");
+    await expect(confirm).toBeDisabled();
+    await expect.poll(() => mocks.statusRequests.length).toBe(1);
+    await disableAccount(other, "bob");
+    await expect(other.getByRole("row").filter({ hasText: "bob" })).toContainText("停用");
   } finally {
     mocks.releaseFirstStatus();
   }
-  await expect(aliceSwitch).toHaveAttribute("aria-checked", "true");
-  await expect(bobSwitch).toHaveAttribute("aria-checked", "false");
-
+  await expect(page.getByRole("row").filter({ hasText: "alice" })).toContainText("启用");
+  await expect(page.getByRole("row").filter({ hasText: "bob" })).toContainText("停用");
   expect(mocks.statusRequests).toEqual([
     { id: userAID, status: 2, expected_revision: 1 },
     { id: userBID, status: 2, expected_revision: 1 },
   ]);
 });
 
-test("same-row status control stays pending and undo sends a new revision-checked request", async ({
-  page,
-}) => {
+test("confirmation blocks duplicate submissions and undo checks the new revision", async ({ page }) => {
   const mocks = await installMocks(page);
   await openUsers(page);
-  const aliceSwitch = page
-    .getByRole("row")
-    .filter({ hasText: "alice" })
-    .getByRole("switch");
-
   try {
-    await aliceSwitch.click();
-    await expect(aliceSwitch).toBeDisabled();
-    await expect(aliceSwitch).toHaveAttribute("aria-checked", "false");
+    const confirm = await disableAccount(page, "alice");
+    await expect(confirm).toBeDisabled();
+    await expect.poll(() => mocks.statusRequests.length).toBe(1);
   } finally {
     mocks.releaseFirstStatus();
   }
-  await expect(aliceSwitch).toBeEnabled();
+  const row = page.getByRole("row").filter({ hasText: "alice" });
+  await expect(row).toContainText("停用");
   await page.getByRole("button", { name: "撤销" }).click();
-  await expect(aliceSwitch).toHaveAttribute("aria-checked", "true");
-
-  expect(mocks.statusRequests).toEqual([
+  await expect(row).toContainText("启用");
+  await expect.poll(() => mocks.statusRequests).toEqual([
     { id: userAID, status: 2, expected_revision: 1 },
     { id: userAID, status: 1, expected_revision: 2 },
   ]);

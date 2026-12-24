@@ -4,6 +4,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui
 
 export interface FormFieldRenderProps {
   id: string
+  "aria-required"?: boolean
   "aria-invalid"?: boolean
   "aria-describedby"?: string
 }
@@ -58,11 +59,12 @@ export function FormField({
       {label && (
         <FieldLabel htmlFor={fieldId}>
           {label}
-          {required && <span className="text-destructive ml-0.5">*</span>}
+          {required && <span aria-hidden="true" className="text-destructive ml-0.5">*</span>}
         </FieldLabel>
       )}
       {children({
         id: fieldId,
+        "aria-required": required || undefined,
         "aria-invalid": shouldShowError || undefined,
         "aria-describedby": shouldShowError ? errorId : description ? descriptionId : undefined,
       })}

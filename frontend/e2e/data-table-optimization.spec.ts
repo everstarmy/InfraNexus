@@ -1,3 +1,4 @@
+import { choose } from "./fixtures/select"
 import { expect, test } from '@playwright/test'
 import { mountDataTable } from './fixtures/data-table/mount'
 
@@ -44,6 +45,7 @@ test('header direction preserves other sorts and appends through the shared quer
   await mountDataTable(page, { advanced: true })
   await page.getByRole('columnheader', { name: /说明/ }).getByRole('button').click()
   await page.getByRole('menuitem', { name: '追加升序排序' }).click()
+  await expect(page.getByRole('menu')).toHaveCount(0)
   await page.getByRole('columnheader', { name: /名称/ }).getByRole('button').click()
   await page.getByRole('menuitem', { name: '降序排列', exact: true }).click()
   const query = JSON.parse((await page.getByTestId('data-table-fixture').getAttribute('data-query'))!)
@@ -111,8 +113,8 @@ test('details remain inside the horizontal viewport', async ({ page }) => {
   await mountDataTable(page, { advanced: true })
   await page.getByRole('button', { name: '更多表格操作' }).click()
   await page.getByRole('button', { name: '高级查询' }).click()
-  await page.getByLabel('条件1字段', { exact: true }).selectOption('kind')
-  await page.getByLabel('条件1操作', { exact: true }).selectOption('in')
+  await choose(page.getByLabel('条件1字段', { exact: true }), 'kind')
+  await choose(page.getByLabel('条件1操作', { exact: true }), 'in')
   await page.getByRole('button', { name: /条件1值/ }).click()
   await page.getByPlaceholder('搜索条件1值...').fill('文字')
   await page.getByRole('button', { name: '文字一', exact: true }).click()
@@ -156,9 +158,9 @@ for (const field of ['kind', 'flag']) test(`nullable ${field} restores a typed c
   await mountDataTable(page, { advanced: true })
   await page.getByRole('button', { name: '更多表格操作' }).click()
   await page.getByRole('button', { name: '高级查询' }).click()
-  await page.getByLabel('条件1字段', { exact: true }).selectOption(field)
-  await page.getByLabel('条件1操作', { exact: true }).selectOption('empty')
-  await page.getByLabel('条件1操作', { exact: true }).selectOption('eq')
+  await choose(page.getByLabel('条件1字段', { exact: true }), field)
+  await choose(page.getByLabel('条件1操作', { exact: true }), 'empty')
+  await choose(page.getByLabel('条件1操作', { exact: true }), 'eq')
   await page.getByRole('button', { name: '应用查询' }).click()
   const query = JSON.parse((await page.getByTestId('data-table-fixture').getAttribute('data-query'))!)
   expect(query.filter.children[0].value).toBe(field === 'kind' ? 1 : true)

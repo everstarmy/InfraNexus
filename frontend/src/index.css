@@ -7,7 +7,7 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --breakpoint-wide: 1520px;
+  --breakpoint-wide: 95rem;
   --font-heading: "Geist Variable", "Inter Variable", "PingFang SC", "Microsoft YaHei", sans-serif;
   --font-sans: "Geist Variable", "Inter Variable", system-ui, -apple-system, BlinkMacSystemFont,
     "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
@@ -59,6 +59,12 @@
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
+  --text-color-primary: var(--primary-ink);
+  --text-color-success: var(--success-ink);
+  --text-color-warning: var(--warning-ink);
+  --text-color-destructive: var(--destructive-ink);
+  --text-color-info: var(--info-ink);
+  --color-row-hover: var(--row-hover);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
@@ -74,9 +80,9 @@
   --color-info-foreground: var(--info-foreground);
   --color-info: var(--info);
   --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
+  --radius-md: 0.375rem;
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.2);
+  --radius-xl: 0.75rem;
   --radius-2xl: calc(var(--radius) * 1.6);
   --radius-3xl: calc(var(--radius) * 2.0);
   --radius-4xl: calc(var(--radius) * 2.4);
@@ -85,7 +91,7 @@
 /* InfraNexus Design System (INDS v3 · Air Precision) — Light */
 :root {
   --shell-ambient: radial-gradient(680px 380px at 0% 0%, rgba(79, 70, 229, 0.052), transparent 68%);
-  --rail-foreground: #646D7E;
+  --rail-foreground: #596375;
   --rail-foreground-hover: #111318;
   --rail-hover: rgba(15, 23, 42, 0.045);
   --rail-border: rgba(15, 23, 42, 0.065);
@@ -110,18 +116,24 @@
   --table-head: #FAFBFD;
 
   --primary: #4F46E5;
+  --primary-ink: #4338CA;
+  --success-ink: #06704A;
+  --warning-ink: #895606;
+  --destructive-ink: #B31E38;
+  --info-ink: #1D4ED8;
   --primary-foreground: #FFFFFF;
   --primary-soft: rgba(79, 70, 229, 0.085);
 
   --secondary: rgba(79, 70, 229, 0.08);
   --secondary-foreground: #4338CA;
   --muted: #F1F2F5;
-  --muted-foreground: #7C8594;
+  --muted-foreground: #606A7B;
   --accent: rgba(15, 23, 42, 0.045);
   --accent-foreground: #111318;
 
-  --row-viewing: rgba(79, 70, 229, 0.055);
-  --row-checked: rgba(79, 70, 229, 0.035);
+  --row-hover: color-mix(in srgb, var(--foreground) 4%, var(--card));
+  --row-viewing: color-mix(in srgb, var(--primary) 6%, var(--card));
+  --row-checked: color-mix(in srgb, var(--primary) 3.5%, var(--card));
 
   --destructive: #D93E52;
   --destructive-soft: rgba(217, 62, 82, 0.09);
@@ -187,7 +199,7 @@
 /* InfraNexus Design System (INDS v3 · Air Precision) — Dark (Obsidian Graphite) */
 .dark {
   --shell-ambient: radial-gradient(700px 400px at 0% 0%, rgba(107, 114, 255, 0.088), transparent 68%);
-  --rail-foreground: #7C8494;
+  --rail-foreground: #969FAF;
   --rail-foreground-hover: #F3F4F6;
   --rail-hover: rgba(255, 255, 255, 0.055);
   --rail-border: rgba(255, 255, 255, 0.065);
@@ -211,19 +223,25 @@
   --popover-foreground: #F3F4F6;
   --table-head: #14171F;
 
-  --primary: #636BFF;
+  --primary: #525AE0;
+  --primary-ink: #ADB4FF;
+  --success-ink: #47D9A4;
+  --warning-ink: var(--warning);
+  --destructive-ink: #FF909D;
+  --info-ink: #81BBFF;
   --primary-foreground: #FFFFFF;
   --primary-soft: rgba(107, 114, 255, 0.16);
 
   --secondary: rgba(107, 114, 255, 0.15);
   --secondary-foreground: #A5ACFF;
   --muted: #181B22;
-  --muted-foreground: #6E7685;
+  --muted-foreground: #969FAF;
   --accent: rgba(255, 255, 255, 0.055);
   --accent-foreground: #F3F4F6;
 
-  --row-viewing: rgba(107, 114, 255, 0.11);
-  --row-checked: rgba(107, 114, 255, 0.065);
+  --row-hover: color-mix(in srgb, var(--foreground) 4%, var(--card));
+  --row-viewing: color-mix(in srgb, var(--ring) 11%, var(--card));
+  --row-checked: color-mix(in srgb, var(--ring) 6.5%, var(--card));
 
   --destructive: #F46B7A;
   --destructive-soft: rgba(244, 107, 122, 0.14);
@@ -270,7 +288,7 @@
 
   --sidebar: transparent;
   --sidebar-foreground: #A1A9B8;
-  --sidebar-primary: #636BFF;
+  --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: #FFFFFF;
   --sidebar-accent: rgba(255, 255, 255, 0.075);
   --sidebar-accent-foreground: #F3F4F6;
@@ -554,8 +572,14 @@ body:has([data-receipt-batch]) [data-slot="toast-viewport"] { z-index: 40; }
 }
 
 /* INDS Viewing Row indicator (decoupled from checkbox selection) */
-tr[data-viewing="true"] {
-  background: var(--row-viewing) !important;
+tr[data-row-id]:is(:hover, :has([aria-expanded="true"])) {
+  background-color: var(--row-hover);
+}
+tr[data-row-id][data-state="selected"] {
+  background-color: var(--row-checked);
+}
+tr[data-row-id][data-viewing="true"] {
+  background-color: var(--row-viewing);
 }
 tr[data-viewing="true"] > td:first-child {
   box-shadow: inset 2.5px 0 0 var(--primary);

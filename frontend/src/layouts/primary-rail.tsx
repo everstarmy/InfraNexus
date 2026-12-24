@@ -47,7 +47,7 @@ export function PrimaryRail({ className }: { className?: string }) {
         </Link>
 
         {/* Domain tiles with tactile keycap active state */}
-        <nav className="inds-scroll flex w-full flex-1 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto px-2">
+        <nav aria-label="业务域" className="inds-scroll flex w-full flex-1 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto px-2">
           {visibleDomains.map(({ domain, targetUrl }) => {
             const Icon = domain.icon
             const isActive = activeDomain?.id === domain.id

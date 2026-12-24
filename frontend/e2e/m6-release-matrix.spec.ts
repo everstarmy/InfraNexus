@@ -2,9 +2,9 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
 const modules = [
-  { path: "/dashboard", errorLabel: "工作台数据", heading: /M6 验收员/ },
+  { path: "/dashboard", errorLabel: "工作台数据", heading: "总览" },
   { path: "/users", errorLabel: "用户列表", heading: "用户管理" },
-  { path: "/departments", errorLabel: "部门树", heading: "部门管理" },
+  { path: "/departments", errorLabel: "部门树", heading: "组织架构" },
   { path: "/roles", errorLabel: "角色列表", heading: "角色管理" },
   { path: "/permissions", errorLabel: "权限树", heading: "权限清单" },
   { path: "/ldap", errorLabel: "目录配置", heading: "身份源集成" },

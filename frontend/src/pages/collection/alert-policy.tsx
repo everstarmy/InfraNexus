@@ -91,7 +91,7 @@ function validate(r: Rules) {
   if (!(r.disk_critical_mib < r.disk_mib && r.disk_mib < r.disk_clear_mib))
     return "磁盘阈值应按严重、警告、恢复依次递增"
 }
-const panel = "col-span-12 min-w-0 space-y-2.5 rounded-2xl border border-border bg-card p-4 shadow-[var(--shadow-card)]"
+const panel = "col-span-12 min-w-0 space-y-2.5 rounded-xl border border-border bg-card p-4 shadow-[var(--shadow-card)]"
 function Calendar({
   windows,
   groups,
@@ -354,7 +354,7 @@ function Editor({
   }
   return (
     <div className="grid min-w-0 grid-cols-12 gap-3">
-      <header className="col-span-12 flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 shadow-[var(--shadow-card)]">
+      <header className="col-span-12 flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-[var(--shadow-card)]">
         <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-[22px]">告警策略中心</h1>
         <span className="font-mono text-xs text-muted-foreground">
           v{base.revision} · {dirty ? "待发布": manage ? "已生效": "只读"}

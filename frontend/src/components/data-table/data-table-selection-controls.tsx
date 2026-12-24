@@ -54,7 +54,7 @@ export function DataTableSelectionControls<TData>({
           >
             <Popover.Popup
               hidden={!open}
-              className="inds-glass flex max-h-[min(70svh,var(--available-height))] w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 overflow-x-hidden overflow-y-auto rounded-2xl border p-3.5 text-sm text-popover-foreground shadow-[var(--shadow-popover)] outline-none"
+              className="inds-glass flex max-h-[min(70svh,var(--available-height))] w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 overflow-x-hidden overflow-y-auto rounded-xl border p-3.5 text-sm text-popover-foreground shadow-[var(--shadow-popover)] outline-none"
             >
               <Popover.Title className="font-semibold">{label}</Popover.Title>
               <p role="status">
@@ -126,13 +126,14 @@ export function DataTableSelectionDock({
       role="region"
       aria-label={label}
       data-slot="data-table-selection-dock"
-      className="pointer-events-none absolute inset-x-0 bottom-16 z-30 flex justify-center px-3"
+      className="pointer-events-none absolute inset-x-0 bottom-28 z-30 sm:bottom-16 flex justify-center px-3"
     >
-      <div className="pointer-events-auto flex max-w-full items-center gap-2.5 rounded-2xl bg-[var(--dock-bg)] px-3.5 py-2 text-[13px] text-[var(--dock-ink)] shadow-[var(--shadow-dock)] backdrop-blur-md supports-backdrop-filter:backdrop-saturate-150 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 duration-150">
-        <div className="flex shrink-0 items-center gap-2 font-medium tabular-nums">
-          <span>
+      <div className="inds-glass pointer-events-auto flex max-w-full flex-wrap items-center gap-2.5 rounded-xl sm:flex-nowrap [--glass-bg:var(--dock-bg)] px-3.5 py-2 text-[13px] text-[var(--dock-ink)] shadow-[var(--shadow-dock)] motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 duration-150">
+        <div className="flex flex-wrap items-center gap-2 font-medium tabular-nums sm:shrink-0">
+          <span role="status">
             已选 {selectionArea.estimated ? "约": ""}
             {count} {unit}
+            <span className="sr-only">，当前页 {selectionArea.currentPageCount} {unit}</span>
           </span>
           {selectionArea.selectAll && (
             <button
@@ -141,7 +142,7 @@ export function DataTableSelectionDock({
               onClick={selectionArea.selectAll.onSelect}
               className="text-xs font-normal text-[var(--dock-muted)] underline underline-offset-2 hover:text-[var(--dock-ink)] disabled:opacity-50"
             >
-              全选全部 {selectionArea.selectAll.count} {unit}
+              选择全部匹配 {selectionArea.selectAll.count} {unit}
             </button>
           )}
         </div>

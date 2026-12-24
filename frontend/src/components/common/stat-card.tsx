@@ -141,7 +141,7 @@ export function StatCard({
       aria-label={label}
       aria-busy={loading || undefined}
       className={cn(
-"@container/stat relative col-span-6 min-w-0 gap-2 overflow-hidden rounded-2xl border border-border bg-card px-4 py-3.5 shadow-[var(--shadow-card)] xl:col-span-3",
+"@container/stat relative col-span-6 min-w-0 gap-2 overflow-hidden rounded-xl border border-border bg-card px-4 py-3.5 shadow-[var(--shadow-card)] xl:col-span-3",
         className,
       )}
     >

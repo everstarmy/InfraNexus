@@ -1,3 +1,4 @@
+import { InlineUserNickname } from "./components/inline-user-nickname"
 import { UserInlineEditProvider } from "./components/inline-edit-context"
 import { useDeferredTableData } from "@/components/data-table/use-deferred-table-data"
 import { UserTableActions, UserTableExport } from "./table-actions"
@@ -15,7 +16,7 @@ import { ALL_KEY, DepartmentTree, UNASSIGNED_KEY } from "@/components/common/dep
 import { QueryErrorState } from "@/components/common/query-error-state"
 import { StatusFilter } from "./components/status-filter"
 import { UserAvatar } from "@/components/common/user-avatar"
-import { SecondarySidebarSlot } from "@/layouts/secondary-sidebar-context"
+import { ResourceTreePanel } from "@/layouts/resource-tree-panel"
 import {
   DataTable,
   DataTableCard,
@@ -28,7 +29,6 @@ import { DataTableColumnHeader } from "@/components/data-table/data-table-column
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Switch } from "@/components/ui/switch"
 import { toast } from "@/components/ui/toast"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -83,9 +83,10 @@ export default function UsersPage() {
   const queryClient = useQueryClient()
   const [searchParams, setSearchParams] = useSearchParams()
 
+  const tablePreference = me?.id ? { userId: me.id, tableId: "users", schemaVersion: 2 } : undefined
   const [initialView] = useState(() =>
     readDefaultView(
-      preferenceStorageKey(me?.id ? { userId: me.id, tableId: "users", schemaVersion: 1 } : undefined),
+      preferenceStorageKey(tablePreference),
       userQueryFields,
     ),
   )
@@ -452,9 +453,7 @@ export default function UsersPage() {
               <UserAvatar name={u.nickname || u.username} seed={u.username} />
               <div className="min-w-0 leading-snug">
                 <div className="flex items-center gap-1.5">
-                  <span className="truncate text-[14px] font-medium text-foreground">
-                    {u.nickname || u.username}
-                  </span>
+                  <InlineUserNickname user={u} editable={can("users:update")} stale={usersQuery.isPlaceholderData} />
                   {u.id === me?.id && (
                     <Badge variant="secondary" className="h-4.5 px-1.5 text-[11px]">
                       我
@@ -682,7 +681,7 @@ export default function UsersPage() {
           </span>
         )}
       </div>
-      <div className="inds-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3 pb-2">
+      <div className="table-workspace-tree inds-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3 pb-2">
         <DepartmentTree
           nodes={departments}
           selectedKey={deptKey}
@@ -714,7 +713,9 @@ export default function UsersPage() {
   return (
     <div className="table-workspace flex min-w-0 flex-col gap-3">
       {/* Inject DepartmentTree into the INDS Inset Secondary Context Panel */}
-      <SecondarySidebarSlot>{treeContent}</SecondarySidebarSlot>
+      <ResourceTreePanel title="选择部门范围" open={mobileDeptOpen} onOpenChange={setMobileDeptOpen}>
+        {treeContent}
+      </ResourceTreePanel>
 
       {statsQuery.isError && (
         <QueryErrorState
@@ -1015,7 +1016,7 @@ export default function UsersPage() {
                 columnLabels={columnLabels}
                 initialColumnVisibility={{ auth_type: false, created_at: false }}
                 initialColumnPinning={{ start: ["select", "username"], end: ["actions"] }}
-                tablePreference={me?.id ? { userId: me.id, tableId: "users", schemaVersion: 2 } : undefined}
+                tablePreference={tablePreference}
                 onRefresh={refreshAll}
                 isRefreshing={usersQuery.isFetching}
                 onRowClick={
@@ -1064,15 +1065,7 @@ export default function UsersPage() {
         </div>
       </UserInlineEditProvider>
 
-      {/* Mobile Department Scope Drawer */}
-      <Sheet open={mobileDeptOpen} onOpenChange={setMobileDeptOpen}>
-        <SheetContent side="left" className="w-[300px] gap-0 p-0 sm:max-w-[300px]">
-          <SheetHeader className="border-b border-border px-4 py-3.5">
-            <SheetTitle className="text-[15px]">选择部门范围</SheetTitle>
-          </SheetHeader>
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{treeContent}</div>
-        </SheetContent>
-      </Sheet>
+
 
       <UserFormDialog
         open={formUser !== null}

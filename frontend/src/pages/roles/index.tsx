@@ -359,6 +359,7 @@ export default function RolesPage() {
       >
         <DataTable
           viewport={{ mode: "fill", mobileContent: true, pending: query.isPlaceholderData, queryKey: JSON.stringify(params), restoreKey: user?.id ? `roles:${user.id}` : undefined }}
+          showViewOptions
           layoutControls={{ density: true, fullscreen: true }}
           columns={columns}
           data={roles}

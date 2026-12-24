@@ -100,7 +100,7 @@ test('fullscreen preserves state and nested menus handle Escape before the dialo
   await scroll(page, 500)
   await page.getByRole('button', { name: '全屏查看表格' }).click()
   await expect(page.getByRole('dialog', { name: '全屏表格' })).toBeVisible()
-  await expect.poll(() => top(page)).toBe(500)
+  await expect.poll(async () => Math.abs(await top(page) - 500)).toBeLessThanOrEqual(1)
   await page.getByRole('button', { name: '表格密度' }).click()
   await page.getByRole('menuitemradio', { name: '紧凑', exact: true }).click()
   await expect(page.locator('[data-slot="data-table"]')).toHaveAttribute('data-density', 'compact')

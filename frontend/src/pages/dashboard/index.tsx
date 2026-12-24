@@ -135,15 +135,18 @@ export default function DashboardPage() {
             <h1 className="text-[16px] font-semibold tracking-tight text-foreground">
               总览
             </h1>
+            <span role="status" className="sr-only">
+              {query.isError ? "数据更新失败" : data ? "数据已加载" : "正在加载数据"}
+            </span>
             {query.isError && (
               <span className="inline-flex items-center gap-1 rounded-md bg-warning-soft px-2 py-0.5 text-[11px] font-medium text-warning">
                 刷新异常
               </span>
             )}
             {data && (
-              <span className="hidden font-mono text-[11px] text-muted-foreground tabular-nums sm:inline">
-                {formatDateTime(new Date(query.dataUpdatedAt).toISOString(), "HH:mm:ss")}
-              </span>
+              <time dateTime={new Date(query.dataUpdatedAt).toISOString()} className="hidden font-mono text-[11px] text-muted-foreground tabular-nums sm:inline">
+                数据更新于 {formatDateTime(new Date(query.dataUpdatedAt).toISOString())}
+              </time>
             )}
           </div>
           <div className="flex flex-wrap items-center gap-1.5">

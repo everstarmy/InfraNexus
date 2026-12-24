@@ -185,3 +185,62 @@ test("failed user save keeps back-navigation and unload protection until success
   await expect(page).toHaveURL(/\/roles$/);
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
 });
+
+test("INDS detail, navigation and row surfaces follow the responsive contract", async ({ page, context }, info) => {
+  await installCASMocks(context)
+  const errors: string[] = []
+  page.on("pageerror", error => errors.push(error.message))
+  page.on("console", message => {
+    if (message.type() === "error") errors.push(message.text())
+  })
+  await page.setViewportSize({ width: 1600, height: 960 })
+  await page.goto("/users")
+  const row = page.locator(`tr[data-row-id="${id}"]`)
+  const detail = page.locator('[data-slot="user-detail-panel"]')
+  await expect(row).toBeVisible()
+  await page.getByRole("button", { name: "收起二级导航" }).click()
+  await expect(page.locator("aside[inert]")).toHaveCount(1)
+  for (let i = 0; i < 10; i++) {
+    await page.keyboard.press("Tab")
+    expect(await page.evaluate(() => !!document.activeElement?.closest("[inert]"))).toBe(false)
+  }
+  await page.getByRole("button", { name: "展开二级导航" }).click()
+  await row.press("Enter")
+  await expect(row).toHaveAttribute("data-viewing", "true")
+  await expect(row.getByRole("checkbox")).not.toBeChecked()
+  await expect(detail).toHaveCSS("width", "356px")
+  await expect(detail.getByText("alice@example.test")).toBeVisible()
+  await expect(page.getByText("姓名 / 账号", { exact: true })).toHaveCSS("font-size", "12px")
+  const { default: AxeBuilder } = await import("@axe-core/playwright")
+  for (const theme of ["light", "dark"]) {
+    if (theme === "dark") await page.getByRole("button", { name: "切换至深色模式" }).click()
+    await expect.poll(() => row.evaluate(el => {
+      const pinned = [...el.querySelectorAll("td")].filter(td => getComputedStyle(td).position === "sticky")
+      return pinned.length > 0 && pinned.every(td => getComputedStyle(td).backgroundColor === getComputedStyle(el).backgroundColor)
+    })).toBe(true)
+    await page.screenshot({ animations: "disabled", path: info.outputPath(`users-${theme}.png`) })
+    const result = await new AxeBuilder({ page }).withRules(["color-contrast", "landmark-unique"]).analyze()
+    expect.soft(result.violations.flatMap(v => v.nodes.map(n => n.failureSummary))).toEqual([])
+  }
+  await page.getByRole("button", { name: "切换至浅色模式" }).click()
+  for (const [width, height] of [[1520, 900], [1519, 900], [1280, 800], [1024, 800], [1023, 800], [800, 800], [390, 844]]) {
+    await page.setViewportSize({ width, height })
+    await expect(detail).toHaveCSS("width", (width >= 1520 ? 356 : width >= 1024 ? 360 : width) + "px")
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    if (width >= 1520) continue
+    await expect(page.getByRole("dialog", { name: "用户详情" })).toBeVisible()
+    await page.keyboard.press("Tab")
+    await expect.poll(() => detail.evaluate(el => el.contains(document.activeElement))).toBe(true)
+    if (width === 1280 || width === 390) await page.screenshot({ animations: "disabled", path: info.outputPath(`detail-${width}.png`) })
+  }
+  await detail.getByRole("button", { name: "更多用户操作" }).click()
+  await expect(page.getByRole("menu")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("menu")).toHaveCount(0)
+  await expect(detail).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(detail).toHaveCount(0)
+  await expect(row).toBeFocused()
+  await expect(page.locator("vite-error-overlay")).toHaveCount(0)
+  expect(errors).toEqual([])
+})

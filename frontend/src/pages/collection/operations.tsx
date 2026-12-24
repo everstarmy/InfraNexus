@@ -188,10 +188,10 @@ export default function Operations() {
   ]
   return (
     <div className="grid min-w-0 grid-cols-12 gap-3 text-sm">
-      <div className="col-span-12 rounded-2xl border border-border bg-card px-4 py-3 shadow-[var(--shadow-card)]">
+      <div className="col-span-12 rounded-xl border border-border bg-card px-4 py-3 shadow-[var(--shadow-card)]">
         <PageHeader variant="card" title="卫星运维"/>
       </div>
-      <section className="col-span-12 space-y-2.5 rounded-2xl border border-border bg-card p-4 shadow-[var(--shadow-card)] lg:col-span-6">
+      <section className="col-span-12 space-y-2.5 rounded-xl border border-border bg-card p-4 shadow-[var(--shadow-card)] lg:col-span-6">
         <h2 className="text-sm font-semibold text-foreground">节点操作</h2>
         {(nodes.error || q.error) && <p role="alert">{getErrorMessage(nodes.error ?? q.error)}</p>}
         <Select
@@ -261,7 +261,7 @@ export default function Operations() {
           </Button>
         )}
       </section>
-      <section className="col-span-12 space-y-2.5 rounded-2xl border border-border bg-card p-4 shadow-[var(--shadow-card)] lg:col-span-6">
+      <section className="col-span-12 space-y-2.5 rounded-xl border border-border bg-card p-4 shadow-[var(--shadow-card)] lg:col-span-6">
         <h2 className="text-sm font-semibold text-foreground">签名版本库</h2>
         <Select
           value={release || "__empty__"}
@@ -341,7 +341,7 @@ export default function Operations() {
           />
         </DataTableCard>
         {detail && (
-          <div className="space-y-2 rounded-2xl border border-border bg-card p-4 shadow-[var(--shadow-card)] break-all">
+          <div className="space-y-2 rounded-xl border border-border bg-card p-4 shadow-[var(--shadow-card)] break-all">
             <h2 className="font-semibold">
               {labels[detail.action]} · {labels[detail.state]}
             </h2>

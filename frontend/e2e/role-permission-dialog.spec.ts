@@ -210,20 +210,20 @@ test("filtered permission actions leave hidden assignments untouched and report 
 
   const moduleCheckbox = page.locator("label").filter({ hasText: "用户管理" }).first().locator('[role="checkbox"]')
   await expect(moduleCheckbox).toHaveAttribute("aria-checked", "mixed")
-  await page.getByPlaceholder("按名称、编码或接口路径过滤").fill("users:update")
+  await page.getByPlaceholder("搜索权限名称、编码或接口路径（跨模块全局匹配）...").fill("users:update")
   await page.getByRole("button", { name: "选中「用户管理」的匹配结果" }).click()
 
   const readUserCheckbox = page.locator("label").filter({ hasText: "读取用户" }).locator('[role="checkbox"]')
   const updateUserCheckbox = page.locator("label").filter({ hasText: "更新用户" }).locator('[role="checkbox"]')
   await expect(readUserCheckbox).toHaveCount(0)
   await expect(updateUserCheckbox).toHaveAttribute("aria-checked", "true")
-  await expect(page.getByText("当前显示匹配结果及其上级节点；勾选、全选、反选和清空只作用于可见结果，隐藏权限保持不变。")).toBeVisible()
+  await expect(page.getByText("仅作用于可见结果")).toBeVisible()
 
   await page.getByRole("button", { name: "清空「用户管理」的匹配结果" }).click()
   await expect(page.getByRole("alertdialog")).toBeVisible()
   await page.getByRole("alertdialog").getByRole("button", { name: "清空权限" }).click()
   await expect(updateUserCheckbox).toHaveAttribute("aria-checked", "false")
-  await page.getByPlaceholder("按名称、编码或接口路径过滤").fill("")
+  await page.getByPlaceholder("搜索权限名称、编码或接口路径（跨模块全局匹配）...").fill("")
   await expect(readUserCheckbox).toHaveAttribute("aria-checked", "true")
 })
 

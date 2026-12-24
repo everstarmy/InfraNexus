@@ -1,3 +1,4 @@
+import { choose } from '../e2e/fixtures/select'
 import { expect, test } from '@playwright/test'
 
 test('M2 PostgreSQL query spans pages and rejects forbidden fields', async ({ page, context }, info) => {
@@ -26,7 +27,7 @@ test('M2 PostgreSQL query spans pages and rejects forbidden fields', async ({ pa
   await page.getByRole('button', { name: '添加条件', exact: true }).click()
   await page.getByLabel('条件1值1', { exact: true }).fill('m2-query-')
   await page.getByRole('button', { name: '添加排序', exact: true }).click()
-  await page.getByLabel('排序1字段', { exact: true }).selectOption('username')
+  await choose(page.getByLabel('排序1字段', { exact: true }), 'username')
   await page.getByRole('button', { name: '应用查询', exact: true }).click()
   await expect(page.getByText('共 12 条记录', { exact: false })).toBeVisible()
   await page.getByRole('button', { name: '下一页', exact: true }).click()

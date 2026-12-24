@@ -79,6 +79,8 @@ it("恢复本机失败记录并在刷新后保留分批入库的逐台反馈", a
 
   await mount()
   await waitForStatus(() => {
+    // The first queue snapshot can arrive while the initial sync still holds its lock.
+    expect(station.error).toBe("当前离线，联网后继续同步")
     expect(station.pending).toBe(1)
     expect(station.failures).toMatchObject([
       { kind: "photo", serials: ["SN-PHOTO"], lines: ["line"] },

@@ -36,7 +36,9 @@ export function SecondaryPanel() {
 
   return (
     <aside
+      id="secondary-navigation"
       aria-label={domain?.title ?? "上下文导航"}
+      inert={isCollapsed}
       aria-hidden={isCollapsed || undefined}
       className={cn(
         "hidden min-h-0 shrink-0 flex-col overflow-hidden transition-[width,margin,opacity] duration-200 ease-out lg:flex",
@@ -50,8 +52,9 @@ export function SecondaryPanel() {
         <div className={cn("shrink-0 px-2 pt-1.5 pb-2", !hasSlotContent && "inds-scroll flex-1 overflow-x-hidden overflow-y-auto")}>
           <button
             type="button"
+            disabled={!hasSlotContent}
             onClick={() => setMenuExpanded((v) => !v)}
-            aria-expanded={menuExpanded}
+            aria-expanded={hasSlotContent ? menuExpanded : undefined}
             className="mb-1.5 flex w-full items-center justify-between rounded-lg px-2 py-1 text-left transition-colors hover:bg-accent"
           >
             <span className="truncate text-[12px] font-semibold tracking-[-0.01em] text-foreground">
@@ -68,7 +71,7 @@ export function SecondaryPanel() {
           </button>
 
           {(menuExpanded || !hasSlotContent) && (
-            <nav className="space-y-0.5">
+            <nav aria-label="域内页面" className="space-y-0.5">
               {allowedPages.map((page) => {
                 const Icon = page.icon
                 const active = page.url === activeUrl
@@ -110,7 +113,7 @@ export function SecondaryPanel() {
       <div
         ref={setSlotNode}
         className={cn(
-"flex min-h-0 flex-1 flex-col overflow-hidden",
+          "flex min-h-0 flex-1 flex-col overflow-hidden",
           !hasSlotContent && "hidden",
         )}
       />

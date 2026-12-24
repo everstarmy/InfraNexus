@@ -111,33 +111,7 @@ export function ManagedLookup({
 
   return (
     <div className={cn("relative w-full", className)}>
-      {/* 隐藏原生 select：保留表单字段定义与自动化测试 (如 Playwright selectOption) 无缝兼容 */}
-      <select
-        id={id}
-        name={id}
-        value={value}
-        disabled={disabled || forbidden}
-        tabIndex={-1}
-        aria-hidden="true"
-        aria-label={label}
-        className="sr-only pointer-events-none absolute -z-10 opacity-0"
-        onChange={(event) => {
-          const next = event.target.value
-          const match = items.find((item) => item.id === next)
-          setSelected(match)
-          onChange(next)
-        }}
-      >
-        <option value="">{`选择${label}`}</option>
-        {value && !items.some((item) => item.id === value) && (
-          <option value={value}>{displayText || value}</option>
-        )}
-        {items.map((item) => (
-          <option key={item.id} value={item.id}>
-            {item.name}
-          </option>
-        ))}
-      </select>
+      <input type="hidden" name={id} value={value} disabled={disabled || forbidden} />
 
       <Popover open={open} onOpenChange={setOpen}>
         <div className="relative w-full">

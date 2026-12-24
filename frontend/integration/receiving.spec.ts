@@ -1,3 +1,4 @@
+import { choose } from '../e2e/fixtures/select'
 import { changeCameraLabel, installLabelCamera, qrLabelPhoto } from './serial-camera'
 import { readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
@@ -80,7 +81,7 @@ test('real purchase order, partial receiving and idempotent asset creation', asy
 
   await page.goto(orderPath)
   await page.getByLabel('合同编号').fill(`CT-${suffix}`)
-  await page.getByLabel('期限类型').selectOption('months')
+  await choose(page.getByLabel('期限类型'), 'months')
   await page.locator('input[type=file]').setInputFiles({ name: 'contract.pdf', mimeType: 'application/pdf',
     buffer: Buffer.from('%PDF-1.7\n%%EOF') })
   const uploaded = waitForWrite(page, 'POST', `${orderPath}/contracts`)
@@ -102,15 +103,19 @@ test('real purchase order, partial receiving and idempotent asset creation', asy
     const serial = `SRV-${suffix}-${i}`
     await page.getByRole('button', { name: '添加设备', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: '添加待验设备' })
-    await dialog.getByRole('combobox').selectOption(line.id)
+    await choose(dialog.getByRole('combobox'), line.id)
+    await expect(page.getByRole("listbox")).toHaveCount(0)
     const snField = dialog.getByPlaceholder('扫描或输入设备机身序列号')
     if (i === 1) {
       await page.setViewportSize({ width: 390, height: 844 })
+      const camera = dialog.getByRole('button', { name: '相机扫码' })
+      await expect(camera).toBeInViewport({ ratio: 1 })
+      await expect.poll(() => dialog.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
       await installLabelCamera(page, serial)
       const decoder = page.waitForEvent('worker', {
         predicate: worker => worker.url().includes('barcode.worker'), timeout: 10000,
       })
-      await dialog.getByRole('button', { name: '相机扫码' }).click()
+      await camera.click()
       await decoder
       await expect(snField).toHaveValue(serial)
       // A failed worker would silently load the WASM decoder in the page instead.
@@ -128,7 +133,7 @@ test('real purchase order, partial receiving and idempotent asset creation', asy
     await expect(page.getByLabel(/设备序列号 \(SN\)/)).toHaveValue(serial)
     await expect(page.getByText('与计划配置一致', { exact: true })).toBeVisible()
     if (i === 1) {
-      await page.getByLabel('验收判定 *').selectOption('reject')
+      await choose(page.getByLabel('验收判定 *'), 'reject')
       await expect(page.getByRole('button', { name: '拒收原因', exact: true })).toBeVisible()
       await expect(page.getByRole('button', { name: '入库库房', exact: true })).toHaveCount(0)
     }
@@ -141,7 +146,7 @@ test('real purchase order, partial receiving and idempotent asset creation', asy
       await page.getByRole('button', { name: '沿用上一台' }).click()
       await expect(page.getByLabel('现场验收人')).toHaveValue('张工')
       await expect(page.getByLabel('验收备注')).toHaveValue('本台独立记录')
-      await expect(page.getByLabel('验收判定 *')).toHaveValue('pending')
+      await expect(page.getByLabel('验收判定 *').locator('[data-slot="select-value"]')).toHaveText('待检 (pending)')
       await expect(page.getByLabel(/设备序列号 \(SN\)/)).toHaveValue(serial)
       await expect(page.locator('#field-configuration_confirmed').getByRole('checkbox')).not.toBeChecked()
       await expect(page.getByRole('button', { name: '库房', exact: true })).toHaveText(warehouseName)
@@ -192,7 +197,7 @@ test('real purchase order, partial receiving and idempotent asset creation', asy
       expect(await read(itemPath)).toMatchObject({ inspector_name: '王工' })
       await page.setViewportSize({ width: 1440, height: 900 })
     }
-    await page.getByLabel('验收判定 *').selectOption('pass')
+    await choose(page.getByLabel('验收判定 *'), 'pass')
     if (i !== 2) {
       await page.getByRole('button', { name: '库房', exact: true }).click()
       await page.getByRole('option', { name: warehouseName, exact: true }).click()
@@ -205,7 +210,7 @@ test('real purchase order, partial receiving and idempotent asset creation', asy
       expect((await conflict).status()).toBe(409)
       await page.getByRole('button', { name: '重新加载最新状态', exact: true }).click()
       await expect(page.getByRole('button', { name: '重新加载最新状态', exact: true })).toHaveCount(0)
-      await expect(page.getByLabel('验收判定 *')).toHaveValue('pass')
+      await expect(page.getByLabel('验收判定 *').locator('[data-slot="select-value"]')).toHaveText('验收通过 (pass)')
       await expect(page.getByRole('button', { name: '库房', exact: true })).toHaveText(warehouseName)
       await expect(page.locator('#field-configuration_confirmed').getByRole('checkbox')).toBeChecked()
     }
@@ -281,7 +286,7 @@ test('real purchase order, partial receiving and idempotent asset creation', asy
   await page.getByRole('button', { name: '补录本单 96 件组件序列号' }).click()
   await expect(page).toHaveURL(new RegExp('source_receipt_id=' + receiptId))
   await expect(page.getByText('共 96 条记录', { exact: true })).toBeVisible()
-  await page.getByLabel('按本单设备筛选').selectOption(devices.items[0].id)
+  await choose(page.getByLabel('按本单设备筛选'), devices.items[0].id)
   await page.getByRole('button', { name: '连续补录序列号' }).click()
   const entry = page.getByRole('dialog', { name: '连续补录组件序列号' })
   const serialInput = entry.getByLabel('组件标签序列号')
@@ -576,7 +581,7 @@ test('real purchase order, partial receiving and idempotent asset creation', asy
   const portsPath = '/assets/devices/' + devices.items[0].id + '/ports'
   await plan.getByRole('button', { name: '刷新预览' }).click()
   await expect(page.getByText('暂无有效端口')).toBeVisible()
-  await plan.getByRole('combobox').selectOption(portDraft.id)
+  await choose(plan.getByRole('combobox'), portDraft.id)
   await expect(plan.getByText('MGMT0', { exact: true })).toBeVisible()
   expect(await read(portsPath)).toEqual([])
   await plan.getByRole('button', { name: '补建端口' }).click()

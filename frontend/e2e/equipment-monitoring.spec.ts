@@ -1,3 +1,4 @@
+import { choose } from "./fixtures/select"
 import { expect, test, type Page } from "@playwright/test"
 
 const serverHardware = [
@@ -291,7 +292,7 @@ test("华为 OEM 型号按实际插位展示，按 Index 定位 QSFP 通道", as
   await expect(panel.getByRole("link", { name: "查看端口详情 · QSFP0" })).toHaveAttribute("href", "/assets/ports/qsfp-0")
   await qsfp.press("ArrowLeft")
   await expect(lights.nth(2)).toHaveAttribute("data-selected", "true")
-  await panel.getByLabel("定位方式").selectOption("index")
+  await choose(panel.getByLabel("定位方式"), "index")
   await panel.getByLabel("端口定位值").fill("99")
   await panel.getByRole("button", { name: "定位", exact: true }).click()
   await expect(panel.getByRole("button", { name: "QSFP 48–51", pressed: true })).toBeInViewport()
@@ -350,7 +351,7 @@ test("X7-8 从组件链接定位端口，并按 Index 跨刀片定位双通道",
     "href",
     "/assets/components/optic-1",
   )
-  await panel.getByLabel("定位方式").selectOption("index")
+  await choose(panel.getByLabel("定位方式"), "index")
   await panel.getByLabel("端口定位值").fill("109")
   await panel.getByRole("button", { name: "定位", exact: true }).click()
   await expect(
@@ -417,7 +418,7 @@ test("无采集时按端口追溯手工台账，生效成员与定义隔离", as
   })
   await page.goto("/assets/fc-switches/san")
   const panel = page.getByRole("region", { name: "端口与光模块" })
-  await panel.getByLabel("面板着色").selectOption("links")
+  await choose(panel.getByLabel("面板着色"), "links")
   const port = panel.getByRole("button", { name: "SFP+ 9", exact: true })
   await expect(port).toHaveAttribute("data-status", "online")
   await expect(panel.getByRole("button", { name: "SFP+ 8", exact: true })).toHaveAttribute(
@@ -471,7 +472,7 @@ test("G730 单通道和双通道灯分别按 physical-states 着色，支持暂�
   await page.emulateMedia({ reducedMotion: "no-preference" })
   await page.goto("/assets/fc-switches/lights")
   const panel = page.getByRole("region", { name: "端口与光模块" })
-  await expect(panel.getByLabel("面板着色")).toHaveValue("links")
+  await expect(panel.getByLabel("面板着色")).toContainText("端口状态")
   await expect(panel.locator(".fc-cage")).toHaveCount(112)
   await expect(panel.locator(".fc-led")).toHaveCount(128)
   const dd = panel.getByRole("button", { name: "SFP-DD 96·97", exact: true })
@@ -506,7 +507,7 @@ test("G730 单通道和双通道灯分别按 physical-states 着色，支持暂�
   await page.emulateMedia({ reducedMotion: "reduce" })
   await expect(led).toHaveCSS("animation-name", "none")
   await expect(toggle).toBeHidden()
-  await panel.getByLabel("面板着色").selectOption("modules")
+  await choose(panel.getByLabel("面板着色"), "modules")
   await expect(panel.locator(".fc-led").first()).toHaveCSS("animation-name", "none")
 })
 
@@ -541,7 +542,7 @@ test("F02 批次、通道读数、探测恢复及台账冲突", async ({ page })
   await expect(panel).toHaveAttribute("data-blink","false")
   await expect(panel).toContainText("批次 22222222")
   await expect(panel).toContainText("POD 授权 1 / 2")
-  await panel.getByLabel("定位方式").selectOption("default")
+  await choose(panel.getByLabel("定位方式"), "default")
   await panel.getByLabel("端口定位值").fill("10")
   await panel.getByRole("button", {name:"定位",exact:true}).click()
   await expect(panel.getByRole("button",{name:"SFP+ 0",exact:true,pressed:true})).toBeVisible()
@@ -648,7 +649,7 @@ for (const server of [true, false]) {
     expect(await section.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1)
     await page.getByRole("tab",{name:"运行监控"}).click()
     const trend=page.getByRole("region",{name:"性能历史"})
-    if(server)await trend.getByLabel("历史指标").selectOption("temperature")
+    if(server)await choose(trend.getByLabel("历史指标"), "temperature")
     const key=server?"temperature":"pool_free_bytes"
     await expect.poll(()=>trendRequests.at(-1)).toBe(key+"/S-0/auto")
     await trend.getByLabel(server?"传感器标识":"存储池标识").fill("S-1")

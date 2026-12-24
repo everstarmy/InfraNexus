@@ -78,15 +78,12 @@ describe("ManagedLookup component", () => {
     expect(trigger).not.toBeNull()
     expect(trigger?.textContent).toContain("选择地址空间")
 
-    // 应包含一个支持测试与表单的关联隐藏 select
-    const hiddenSelect = host.querySelector('select#subnet-scope') as HTMLSelectElement
-    expect(hiddenSelect).not.toBeNull()
-    expect(hiddenSelect.classList.contains("sr-only")).toBe(true)
-
+    expect(host.querySelector('input[type="hidden"][name="subnet-scope"]')).not.toBeNull()
+    expect(host.querySelectorAll("#subnet-scope-trigger")).toHaveLength(1)
     cleanup()
   })
 
-  it("displays the selected value correctly and updates through select change", async () => {
+  it("displays the selected value correctly and updates through the visible picker", async () => {
     const onChange = vi.fn()
     const { host, cleanup } = await renderWithProviders(
       <ManagedLookup
@@ -103,14 +100,12 @@ describe("ManagedLookup component", () => {
       await new Promise((r) => setTimeout(r, 20))
     })
 
-    const hiddenSelect = host.querySelector('select#subnet-scope') as HTMLSelectElement
-    expect(hiddenSelect.value).toBe("scope-1")
-
-    await act(async () => {
-      hiddenSelect.value = "scope-2"
-      hiddenSelect.dispatchEvent(new Event("change", { bubbles: true }))
-    })
-
+    const field = host.querySelector<HTMLInputElement>('input[type="hidden"][name="subnet-scope"]')
+    expect(field?.value).toBe("scope-1")
+    await act(async () => host.querySelector("button")!.click())
+    const option = document.querySelector<HTMLElement>('[role="option"][data-value="scope-2"]')
+    expect(option).toBeTruthy()
+    await act(async () => option!.click())
     expect(onChange).toHaveBeenCalledWith("scope-2")
     cleanup()
   })

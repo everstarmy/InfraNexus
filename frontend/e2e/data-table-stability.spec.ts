@@ -78,7 +78,7 @@ for (const detail of [true, false])
       "data-row-id",
       "row-51",
     )
-    await page.getByRole("button", { name: "末页", exact: true }).click()
+    await page.getByRole("button", { name: "3", exact: true }).click()
     await expect(page.locator("tbody tr[data-row-id]")).toHaveCount(20)
     await expect(page.locator("tbody tr[data-row-id]").last()).toHaveAttribute(
       "data-row-id",

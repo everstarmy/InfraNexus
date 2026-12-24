@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-test('real batch status persists disable and enable through pagination actions', async ({ page, context }, info) => {
+test('real batch status persists disable and enable through the selection dock', async ({ page, context }, info) => {
   await page.goto('/login')
   await page.getByLabel('用户名', { exact: true }).fill('admin')
   await page.getByLabel('登录密码', { exact: true }).fill('Smoke!Admin2468')
@@ -18,11 +18,11 @@ test('real batch status persists disable and enable through pagination actions',
     }
   }
   await page.goto('/users')
-  await page.getByPlaceholder('搜索用户名、姓名或邮箱').fill('batch-real-')
+  await page.getByPlaceholder('搜索姓名、账号或邮箱').fill('batch-real-')
   await expect(page.locator('tbody tr')).toHaveCount(2)
   for (const [index, status] of [1, 2, 1, 1].entries()) {
     await page.getByRole('checkbox', { name: '全选当页数据', exact: true }).check()
-    await page.getByRole('button', { name: '批量操作', exact: true }).click()
+    await expect(page.getByRole('region', { name: '批量操作', exact: true })).toBeVisible()
     const preview = page.waitForResponse(r => r.url().endsWith('/batch-status/preview'))
     await page.getByRole('button', { name: status === 2 ? '批量停用' : '批量启用', exact: true }).click()
     await expect(page.getByRole('alertdialog')).not.toContainText('已经是目标状态')
@@ -42,7 +42,7 @@ test('real batch status persists disable and enable through pagination actions',
       const user = await context.request.get(`/api/v1/users/${id}`)
       expect((await user.json()).data.status).toBe(status)
     }
-    await expect(page.getByRole('button', { name: '批量操作', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('region', { name: '批量操作', exact: true })).toHaveCount(0)
   }
   await page.screenshot({ path: info.outputPath('real-batch-enabled.png') })
 })

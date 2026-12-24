@@ -40,7 +40,7 @@ import { setTheme } from "@/lib/theme"
 import { formatRelative } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { tracePermissions } from "@/lib/asset-label"
-import { findNavByPath, findRailDomainByPath } from "./nav-config"
+import { findNavByPath, findRailDomainByPath, flattenDomainPages } from "./nav-config"
 import { useSecondarySidebar } from "./secondary-sidebar-context"
 import { UserPreferencesDialog } from "./components/user-preferences-dialog"
 
@@ -90,7 +90,7 @@ export function Header({ onLogout }: { onLogout: () => void }) {
   const location = useLocation()
   const navigate = useNavigate()
   const { user, can } = useAuth()
-  const { open: secondaryOpen, toggle: toggleSecondary, setMobileNavOpen } = useSecondarySidebar()
+  const { open: secondaryOpen, toggle: toggleSecondary, hasSlotContent, setMobileNavOpen } = useSecondarySidebar()
   const [prefOpen, setPrefOpen] = useState(false)
   const {
     items,
@@ -115,6 +115,8 @@ export function Header({ onLogout }: { onLogout: () => void }) {
   )
   const current = findNavByPath(location.pathname)
   const currentDomain = findRailDomainByPath(location.pathname)
+  const hasSecondary = hasSlotContent || (currentDomain &&
+    flattenDomainPages(currentDomain).filter(page => can(page.permission)).length > 1)
 
   const toggleTheme = () => {
     const nextDark = !isDark
@@ -138,17 +140,20 @@ export function Header({ onLogout }: { onLogout: () => void }) {
           >
             <Menu className="size-4"/>
           </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="hidden size-7 rounded-md text-subtle-foreground lg:inline-flex"
-            onClick={toggleSecondary}
-            aria-label={secondaryOpen ? "收起二级导航": "展开二级导航"}
-            aria-pressed={secondaryOpen}
-            title={secondaryOpen ? "收起二级导航": "展开二级导航"}
-          >
-            <PanelLeft className="size-4"/>
-          </Button>
+          {hasSecondary && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="hidden size-7 rounded-md text-subtle-foreground lg:inline-flex"
+              onClick={toggleSecondary}
+              aria-label={secondaryOpen ? "收起二级导航": "展开二级导航"}
+              aria-expanded={secondaryOpen}
+              aria-controls="secondary-navigation"
+              title={secondaryOpen ? "收起二级导航": "展开二级导航"}
+            >
+              <PanelLeft className="size-4"/>
+            </Button>
+          )}
           <span className="shrink-0 text-[14px] font-semibold tracking-[-0.02em] text-foreground">
             InfraNexus
           </span>

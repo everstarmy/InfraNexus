@@ -231,11 +231,12 @@ if err := s.users.UpdateColumns(ctx, user.ID, updates); err != nil {
 
 ### 3.1 设计体系与视觉 Token 规范（INDS v3 · Air Precision）
 
-全站统一遵循 **InfraNexus Design System（INDS v3 · Air Precision）**，完整色板与示意图见 [前端设计规范](docs/FRONTEND_DESIGN.md)，唯一 Token 真相源为 [index.css](frontend/src/index.css)。
+后续前端开发以 `inds-v3-baseline` 为基线。全站统一遵循 **InfraNexus Design System（INDS v3 · Air Precision）**，完整色板与示意图见 [前端设计规范](docs/FRONTEND_DESIGN.md)，唯一 Token 真相源为 [index.css](frontend/src/index.css)。
 
 - **双极性色板（禁止硬编码非语义色板或深海军蓝块）**：
-  - **浅色（Mineral Air）**：一体外框 `--background: #F4F5F7`（左上角叠加极淡靛蓝环境微光 `--shell-ambient`），悬浮工作区纸面 `--card: #FFFFFF`，表头 `--table-head: #FAFBFD`，主文字 `#111318` / 次文字 `#4B5563` / 弱提示 `#7C8594`，半透明发丝线 `--border: rgba(15,23,42,0.08)`，精密靛蓝 `--primary: #4F46E5`。
-  - **深色（Obsidian Graphite，去蓝泥）**：一体外框 `#0A0B0E`，工作区纸面 `#111318`，控件 `#161922`，表头与次级表面 `#14171F`，发丝线 `rgba(255,255,255,0.075)`，精密靛蓝 `#636BFF`。
+  - **浅色（Mineral Air）**：一体外框 `--background: #F4F5F7`（左上角叠加极淡靛蓝环境微光 `--shell-ambient`），悬浮工作区纸面 `--card: #FFFFFF`，表头 `--table-head: #FAFBFD`，主文字 `#111318` / 次文字 `#4B5563` / 弱提示 `#606A7B`，半透明发丝线 `--border: rgba(15,23,42,0.08)`，精密靛蓝 `--primary: #4F46E5`。
+  - **深色（Obsidian Graphite，去蓝泥）**：一体外框 `#0A0B0E`，工作区纸面 `#111318`，控件 `#161922`，表头与次级表面 `#14171F`，发丝线 `rgba(255,255,255,0.075)`，精密靛蓝 `#525AE0`。
+  - **文字对比度**：深色弱提示 `#969FAF`。品牌与状态文字使用 `text-primary` 或 `text-{状态}`，对应 `--*-ink`，信号色用于图形。普通文字与合成后的表面至少 4.5:1。
   - **状态信号色**：正常 `--success`（`#0F9D68` / `#22C58B`）、警告 `--warning`（`#C47F0F` / `#F2B94B`）、异常/危险 `--destructive`（`#D93E52` / `#F46B7A`）、信息 `--info`（`#2563EB` / `#60A5FA`）。
 - **排版与字体**：
   - 标题与 UI：`Geist Variable` → `Inter Variable` → `PingFang SC` / `Microsoft YaHei`（`h1` 收紧字距 `tracking-[-0.02em]`）。
@@ -300,7 +301,7 @@ if err := s.users.UpdateColumns(ctx, user.ID, updates); err != nil {
 ### 3.6 Web Cookie 会话请求与验收门禁
 
 - **会话请求**：Axios 设置 `withCredentials: true`，不从 localStorage 注入 Token，也不进行浏览器端 Token 刷新；启动时调用 `/api/v1/auth/me` 恢复身份，401 清理内存状态，网络/500 错误保留可重试状态；登录失败显示表单错误，退出失败不得宣称已注销。Cookie 写请求需可信 Origin 或 Referer（`security.trusted_origins`），外部客户端使用 `/api/v1/auth/token` 和 `/api/v1/auth/refresh`。
-- **验收门禁**：完成界面修改后须运行 `npm run typecheck`、`npm run lint`（`--max-warnings 0`）、`npm test`、`npm run build`，并用真实浏览器检查桌面宽屏（`1600×960` 浅色/黑曜深色）、`1280×800` 覆盖抽屉与窄屏手机（`390×844`），确认无横向溢出与控制台报错。
+- **验收门禁**：完成界面修改后须运行 `npm run typecheck`、`npm run lint`（`--max-warnings 0`）、`npm test`、`npm run build`，并用真实浏览器检查桌面宽屏（`1600×960` 浅色/黑曜深色）、`1280×800` 覆盖抽屉与窄屏手机（`390×844`），确认无横向溢出与控制台报错。公共布局、交互或设计 Token 变更还需执行 `npm run test:e2e`，覆盖对比度、键盘导航及状态切换。
 
 ---
 

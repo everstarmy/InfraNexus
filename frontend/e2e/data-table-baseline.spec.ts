@@ -30,7 +30,7 @@ for (const width of [390, 1440]) {
 test('many rows paginate; empty and loading states remain distinct', async ({ page }) => {
   await mountDataTable(page, { scenario: 'many' })
   await expect(page.locator('tbody tr')).toHaveCount(10)
-  await expect(page.getByText('第 1 / 12 页', { exact: true })).toBeVisible()
+  await expect(page.getByRole("group", { name: "第 1 / 12 页", exact: true })).toBeVisible()
   const jump = page.getByRole('spinbutton', { name: '跳转页码' })
   await jump.fill('12')
   await jump.press('Enter')

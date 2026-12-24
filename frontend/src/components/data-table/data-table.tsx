@@ -1216,7 +1216,7 @@ function DataTableCore<TData extends RowData, TValue = unknown>({
       <div
         className={cn(
 "relative flex w-full min-w-0 flex-col overflow-hidden",
-          cardSlots ? "bg-transparent": "rounded-2xl border border-border bg-card shadow-[var(--shadow-card)]",
+          cardSlots ? "bg-transparent": "rounded-xl border border-border bg-card shadow-[var(--shadow-card)]",
           fill && "min-h-0 flex-1",
         )}
       >

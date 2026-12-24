@@ -117,7 +117,7 @@ function Detail({ id }: { id: string }) {
   if (!a) return <p>正在加载告警…</p>
   const manage = can("collection:incidents:manage")
   return (
-    <section className="space-y-3 rounded-2xl border border-border bg-card p-4 text-sm shadow-[var(--shadow-card)] wrap-anywhere">
+    <section className="space-y-3 rounded-xl border border-border bg-card p-4 text-sm shadow-[var(--shadow-card)] wrap-anywhere">
       <h2 className="font-semibold">
         {a.asset_code} · {a.title || a.resource} · {a.code} · {labels[a.state]}
       </h2>

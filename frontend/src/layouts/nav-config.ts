@@ -273,7 +273,7 @@ export const navGroups: NavGroup[] = [
             description: "人员档案、角色分配与调岗",
           },
           {
-            title: "部门管理",
+            title: "组织架构",
             url: "/departments",
             icon: Network,
             permission: "departments",

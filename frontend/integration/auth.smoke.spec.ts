@@ -29,7 +29,7 @@ test('real proxy, Cookie session, authorization and logout', async ({ page, cont
     username: 'smoke-no-roles', password: 'Smoke!User2468', nickname: 'Smoke user', email: 'smoke@example.test', status: 1, role_ids: [],
   } })
   expect(created.status()).toBe(200)
-  await page.getByRole('button').filter({ hasText: '超级管理员' }).click()
+  await page.getByRole('button', { name: /^当前用户 / }).click()
   const logoutResponse = page.waitForResponse(response => response.url().endsWith('/auth/logout') && response.request().method() === 'POST')
   await page.getByRole('menuitem', { name: '退出登录' }).click()
   expect((await logoutResponse).status()).toBe(200)

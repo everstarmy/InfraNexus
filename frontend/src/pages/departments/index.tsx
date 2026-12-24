@@ -1,3 +1,4 @@
+import { ResourceTreePanel } from "@/layouts/resource-tree-panel";
 import { StatusDot } from "@/components/common/badges";
 import { useConfirm } from "@/components/common/confirm-dialog";
 import { departmentPathLabel } from "@/components/common/department-select";
@@ -9,7 +10,7 @@ import {
 import { DataTable, DataTableCard } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -77,6 +78,7 @@ export default function DepartmentsPage() {
   const confirm = useConfirm();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
+  const [treeOpen, setTreeOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(null);
   const [moving, setMoving] = useState<DepartmentNode | null>(null);
@@ -401,10 +403,8 @@ export default function DepartmentsPage() {
       )}
 
       {treeQuery.isLoading ? (
-        <div className="table-workspace-body grid grid-cols-12 gap-2">
-          <Skeleton className="col-span-12 h-96 rounded-xl lg:col-span-4 xl:col-span-3 2xl:col-span-2" />
-          <Skeleton className="col-span-12 h-96 rounded-xl lg:col-span-8 xl:col-span-9 2xl:col-span-10" />
-        </div>
+        <Skeleton className="table-workspace-body h-96 rounded-xl" />
+
       ) : treeUnavailable ? (
         <QueryErrorState
           error={treeQuery.error}
@@ -435,28 +435,20 @@ export default function DepartmentsPage() {
           )}
         </Empty>
       ) : (
-        <div className="table-workspace-body grid grid-cols-12 gap-2">
-          <Card size="sm" className="col-span-12 flex flex-col gap-0 rounded-2xl border border-border bg-card py-0 shadow-[var(--shadow-card)] lg:col-span-4 xl:col-span-3 2xl:col-span-2">
-            <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-border/60 pb-2.5">
-              <div className="min-w-0">
-                <CardTitle className="text-sm">组织架构</CardTitle>
-              </div>
-              {can("departments:create") && (
-                <Button
-                  size="icon-sm"
-                  onClick={() => setForm({ mode: "create", parentId: null })}
-                  title="新建部门"
-                  aria-label="新建部门"
-                >
-                  <Plus />
-                </Button>
-              )}
-            </CardHeader>
-            <CardContent className="table-workspace-tree max-h-80 flex-1 overflow-x-hidden overflow-y-auto p-2.5">
+        <div className="table-workspace-body flex min-h-0 flex-col gap-2.5">
+          <Button variant="outline" className="self-start lg:hidden" onClick={() => setTreeOpen(true)}>
+            选择部门
+          </Button>
+          <ResourceTreePanel title="组织架构" open={treeOpen} onOpenChange={setTreeOpen}>
+            <div className="shrink-0 px-3 py-3 text-sm font-semibold">组织架构</div>
+            <div className="inds-scroll min-h-0 flex-1 overflow-auto px-2 pb-2">
               <DepartmentTree
                 nodes={tree}
                 selectedKey={selectedId}
-                onSelect={(key) => setSelectedId(key)}
+                onSelect={(key) => {
+                  setSelectedId(key)
+                  setTreeOpen(false)
+                }}
                 canMove={can("departments:update") && !dragMovePending}
                 onMoveDrop={(sourceId, targetId, position) =>
                   void moveByDrop(sourceId, targetId, position)
@@ -485,10 +477,10 @@ export default function DepartmentsPage() {
                     : undefined
                 }
               />
-            </CardContent>
-          </Card>
+            </div>
+          </ResourceTreePanel>
 
-          <div className="col-span-12 flex min-h-0 flex-col gap-2 lg:col-span-8 xl:col-span-9 2xl:col-span-10">
+          <div className="flex min-h-0 flex-1 flex-col gap-2.5">
             {selected && (
               <Card className="shrink-0 gap-0 py-0">
                 <div data-slot="department-summary-header" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border px-4 py-3">

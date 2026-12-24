@@ -146,6 +146,7 @@ async function installPerformanceMocks(page: Page) {
         body: JSON.stringify(envelope(data)),
       });
 
+    if (path === "/auth/setup") return json({ initialized: true });
     if (path === "/auth/me")
       return json({
         id: "00000000-0000-4000-8000-000000000689",
@@ -372,6 +373,9 @@ test("records production bundle, large tree and paged LDAP preview baseline", as
       for (const reducedMotion of ["reduce", "no-preference"] as const) {
         await page.setViewportSize(viewport);
         await page.emulateMedia({ colorScheme, reducedMotion });
+        if (viewport.width < 1024 && !(await page.getByRole("dialog", { name: "组织架构" }).isVisible())) {
+          await page.getByRole("button", { name: "选择部门", exact: true }).click();
+        }
         await expect(page.locator("[role=tree]")).toBeVisible();
         expect(
           await page.evaluate(
@@ -390,7 +394,7 @@ test("records production bundle, large tree and paged LDAP preview baseline", as
   await expect(preview.getByText("perf-user-0001")).toBeVisible();
   await expect(preview.getByText(/影响总数 500/)).toBeVisible();
   const previewReady = await page.evaluate(() => performance.now());
-  const filter = preview.getByPlaceholder("搜索当前页账号或部门");
+  const filter = preview.getByPlaceholder("搜索账号或部门");
   const filterLatencyMs: number[] = [];
   for (let index = 0; index < 20; index += 1) {
     const started = await page.evaluate(() => performance.now());

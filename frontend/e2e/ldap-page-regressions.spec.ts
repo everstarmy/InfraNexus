@@ -18,8 +18,9 @@ async function directoryPage(page: Page, total = 25, sourceCount = 2, readOnly =
       nickname: "displayName",
       email: "mail",
       external_id: "objectGUID",
+      department: "department",
     },
-    department_sync: { strategy: "none", ou_mappings: [] },
+    department_sync: { strategy: "none", root_department_id: null, ou_mappings: [] },
     user_filter: "(&(objectClass=user)(sAMAccountName=%s))",
     default_role_id: null,
     has_bind_password: true,
@@ -246,20 +247,18 @@ test("multiple domains support searching, filtering, pagination and scoped login
   await page.goto("/ldap")
   const directories = page.getByRole("region", { name: "目录配置", exact: true })
   await expect(directories.getByRole("row")).toHaveCount(11)
-  expect(await page.getByText("23 个域独立配置，支持 AD / OpenLDAP", { exact: true }).evaluate((element) => element.getBoundingClientRect().height)).toBeLessThan(80)
+  expect(await page.getByText("23 个域", { exact: true }).evaluate((element) => element.getBoundingClientRect().height)).toBeLessThan(80)
   await directories.getByTitle("下一页").click()
   await expect(directories.getByRole("row")).toHaveCount(11)
   const search = directories.getByPlaceholder("搜索目录名称、域名或服务器…")
   await search.fill("beta.example.test")
   await expect(directories.getByRole("row")).toHaveCount(2)
-  const betaSwitch = directories.getByRole("switch", { name: "切换 beta.example.test 的域账号登录", exact: true })
-  await expect(betaSwitch).toBeVisible()
-  await expect(betaSwitch).toBeChecked()
-  await betaSwitch.click()
+  await directories.getByRole("button", { name: "企业身份源 beta.example.test 的操作" }).click()
+  await page.getByRole("menuitem", { name: "禁止域登录" }).click()
   await expect.poll(() => fixture.writes.length).toBe(1)
   expect(fixture.writes[0].id).toBe("source-b")
   expect(fixture.writes[0].body).toEqual({ enabled: false })
-  await expect(betaSwitch).not.toBeChecked()
+  await expect(directories.getByText("禁止登录", { exact: true })).toBeVisible()
   await search.fill("")
   await directories.getByRole("button", { name: "域登录", exact: true }).click()
   await page.getByRole("button", { name: /禁止登录/ }).click()
@@ -305,14 +304,15 @@ test("a failed domain login-policy save retains its draft and does not claim suc
   await expect(configDialog.getByRole("switch", { name: "允许域账号登录" })).not.toBeChecked()
   await expect(configDialog).toBeVisible()
   const row = page.locator("tbody tr").filter({ hasText: "alpha.example.test" })
-  await expect(row.locator('[role="switch"]')).toBeChecked()
+  await expect(row.getByText("允许登录", { exact: true })).toBeVisible()
 })
 
 test("read-only directory users cannot change domain login policy", async ({ page }) => {
   const fixture = await directoryPage(page, 0, 2, true)
   await page.goto("/ldap")
-  await expect(page.getByRole("switch", { name: "切换 alpha.example.test 的域账号登录", exact: true })).toBeDisabled()
+  await expect(page.getByRole("row").filter({ hasText: "alpha.example.test" }).getByText("允许登录", { exact: true })).toBeVisible()
   await page.getByRole("button", { name: "企业身份源 alpha.example.test 的操作", exact: true }).click()
+  await expect(page.getByRole("menuitem", { name: "禁止域登录" })).toHaveCount(0)
   await expect(page.getByRole("menuitem", { name: "配置域登录" })).toHaveCount(0)
   await expect(page.getByRole("menuitem", { name: "编辑配置" })).toHaveCount(0)
   expect(fixture.writes).toEqual([])
@@ -350,14 +350,14 @@ test("domain sign-in displays enabled domains and submits the selected domain", 
   await expect(page.getByRole("combobox", { name: "认证域" })).toBeDisabled()
   enabledDomains = []
   await page.reload()
-  await expect(page.getByText("尚未配置可用的企业域", { exact: false })).toBeVisible()
-  await expect(page.getByRole("button", { name: "使用域账号登录", exact: true })).toBeDisabled()
+  await expect(page.getByRole("button", { name: "登录控制台", exact: true })).toBeEnabled()
+  await expect(page.getByRole("tab", { name: "企业 AD 域账号" })).toHaveCount(0)
 })
 
 test("legacy directory editors keep editing but cannot use an ungranted status API", async ({ page }) => {
   await directoryPage(page, 0, 2, false, false)
   await page.goto("/ldap")
-  await expect(page.getByRole("switch", { name: "切换 alpha.example.test 的域账号登录", exact: true })).toBeDisabled()
+  await expect(page.getByRole("row").filter({ hasText: "alpha.example.test" }).getByText("允许登录", { exact: true })).toBeVisible()
   await page.getByRole("button", { name: "企业身份源 alpha.example.test", exact: true }).click()
   await expect(page.getByRole("switch", { name: "侧栏切换 alpha.example.test 的域账号登录", exact: true })).toBeDisabled()
   await page.keyboard.press("Escape")
@@ -368,13 +368,14 @@ test("legacy directory editors keep editing but cannot use an ungranted status A
   await dialog.getByRole("switch", { name: "允许域账号登录" }).uncheck()
   await dialog.getByRole("button", { name: "保存配置", exact: true }).click()
   await expect(dialog).not.toBeVisible()
-  await expect(page.getByRole("switch", { name: "切换 alpha.example.test 的域账号登录", exact: true })).not.toBeChecked()
+  await expect(page.getByRole("row").filter({ hasText: "alpha.example.test" }).getByText("禁止登录", { exact: true })).toBeVisible()
 })
 
 test("status PATCH result updates the switch before delayed list refetch and supports reversing", async ({ page }) => {
   const fixture = await directoryPage(page)
   await page.goto("/ldap")
-  const sw = page.getByRole("switch", { name: "切换 alpha.example.test 的域账号登录", exact: true })
+  await page.getByRole("button", { name: "企业身份源 alpha.example.test", exact: true }).click()
+  const sw = page.getByRole("switch", { name: "侧栏切换 alpha.example.test 的域账号登录", exact: true })
   await expect(sw).toBeChecked()
   let release = () => {}
   const gate = new Promise<void>((resolve) => { release = resolve })
@@ -397,7 +398,8 @@ test("a failed status PATCH preserves the previous switch state", async ({ page 
   const fixture = await directoryPage(page)
   fixture.failSave()
   await page.goto("/ldap")
-  const sw = page.getByRole("switch", { name: "切换 alpha.example.test 的域账号登录", exact: true })
+  await page.getByRole("button", { name: "企业身份源 alpha.example.test", exact: true }).click()
+  const sw = page.getByRole("switch", { name: "侧栏切换 alpha.example.test 的域账号登录", exact: true })
   await sw.click()
   await expect.poll(() => fixture.writes.length).toBe(1)
   await expect(page.getByText("切换域账号登录状态失败", { exact: true })).toBeVisible()
@@ -438,7 +440,7 @@ async function editServer(page: Page, host: string) {
   await page.getByRole("button", { name: "企业身份源 alpha.example.test 的操作", exact: true }).click()
   await page.getByRole("menuitem", { name: "编辑配置", exact: true }).click()
   const dialog = page.locator('[data-slot="ldap-config-dialog"]')
-  await dialog.getByLabel("服务器地址", { exact: true }).fill(host)
+  await dialog.getByRole("textbox", { name: "服务器地址", exact: true }).fill(host)
   await dialog.getByRole("button", { name: "保存配置", exact: true }).click()
   await expect(dialog).not.toBeVisible()
 }

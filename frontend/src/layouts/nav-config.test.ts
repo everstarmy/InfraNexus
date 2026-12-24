@@ -33,7 +33,7 @@ describe("Navigation Route Config and Highlighting", () => {
 
   it("resolves other independent groups without overlap", () => {
     expect(findNavByPath("/users")?.item.title).toBe("用户管理")
-    expect(findNavByPath("/departments")?.item.title).toBe("部门管理")
+    expect(findNavByPath("/departments")?.item.title).toBe("组织架构")
     expect(findNavByPath("/roles")?.item.title).toBe("角色管理")
     expect(findNavByPath("/permissions")?.item.title).toBe("权限清单")
   })

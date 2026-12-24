@@ -14,6 +14,23 @@ export default defineConfig({
       })
     },
   }],
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            // Claim shared UI dependencies before Recharts pulls them into the lazy chart chunk.
+            {
+              name: "react-runtime",
+              priority: 1,
+              test: /[\\/]node_modules[\\/](?:react|react-dom|react-is|scheduler|clsx|use-sync-external-store)[\\/]/,
+            },
+            { name: "charts", test: /[\\/]node_modules[\\/]recharts[\\/]/ },
+          ],
+        },
+      },
+    },
+  },
   optimizeDeps: { include: ["zxing-wasm/reader"] },
   test: {
     include: ["src/**/*.test.{ts,tsx}"],

@@ -1,3 +1,4 @@
+import { choose } from "./fixtures/select"
 import { test, expect, type Page } from "@playwright/test"
 async function mock(page: Page, category = "fc_switch", shared = false, ready = false, run = true) {
   const configured = category === "fc_switch"
@@ -121,8 +122,8 @@ test("FC 批量采集配置预览、地址优先级与保存", async ({ page }) 
     .click()
   await page.getByRole("button", { name: "配置采集", exact: true }).click()
   const dialog = page.getByRole("dialog")
-  await dialog.getByLabel("认证凭据").selectOption("credential")
-  await dialog.getByLabel("采集开关").selectOption("on")
+  await choose(dialog.getByLabel("认证凭据"), "credential")
+  await choose(dialog.getByLabel("采集开关"), "on")
   await dialog.getByRole("button", { name: "优先使用 192.0.2.3" }).click()
   await dialog.getByRole("button", { name: "按 IPAM 主备顺序全选" }).click()
   await expect(dialog.getByRole("button",{name:"优先使用 192.0.2.3"})).toBeVisible()
@@ -212,7 +213,7 @@ test("测试连接仅使用已保存设备版本", async ({ page }) => {
   await page.getByRole("button", { name: "测试连接" }).click()
   await expect(page.getByText("身份验证通过 · 192.0.2.1")).toBeVisible()
   expect(commands).toEqual([{ device_id: "A", version: 1 }])
-  await page.getByLabel("采集开关").selectOption("off")
+  await choose(page.getByLabel("采集开关"), "off")
   await expect(page.getByRole("button", { name: "测试连接" })).toBeDisabled()
 })
 
@@ -356,9 +357,9 @@ for (const allowed of [true, false]) {
       return
     }
     await expect(page.getByText(/4 个有效点 · 1 个断点/)).toBeVisible()
-    await page.getByLabel("历史指标").selectOption("port_rx_rate")
+    await choose(page.getByLabel("历史指标"), "port_rx_rate")
     await expect.poll(() => requests.at(-1)).toBe("port_rx_rate-0/1-auto")
-    await page.getByLabel("历史精度").selectOption("5m")
+    await choose(page.getByLabel("历史精度"), "5m")
     await expect(page.getByText(/5 分钟 · 4 个有效点/)).toBeVisible()
     await expect(page.locator("path.recharts-line-curve")).toHaveCount(1)
     await expect
@@ -629,11 +630,11 @@ test("卫星运维按分组选择灰度首台并核对代次", async ({ page }) 
     })
   })
   await page.goto("/collection/operations")
-  await page.getByLabel("目标节点").selectOption("group-机房一")
-  await page.getByLabel("运维动作").selectOption("upgrade")
+  await choose(page.getByLabel("目标节点"), "group-机房一")
+  await choose(page.getByLabel("运维动作"), "upgrade")
   await expect(page.getByText(/灰度首台为 测试节点a/)).toBeVisible()
   await expect(page.getByRole("button", { name: "下发操作" })).toBeDisabled()
-  await page.getByLabel("目标版本").selectOption("version3")
+  await choose(page.getByLabel("目标版本"), "version3")
   await page.getByRole("button", { name: "下发操作" }).click()
   await page.getByRole("button", { name: "确认下发" }).click()
   await expect

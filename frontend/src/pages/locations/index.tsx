@@ -8,7 +8,6 @@ import {
   FolderTree,
   Link2,
   MoreHorizontal,
-  PanelLeftClose,
   PanelLeftOpen,
   Pencil,
   Plus,
@@ -21,7 +20,7 @@ import {
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { ResourceTreePanel } from "@/layouts/resource-tree-panel"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -72,7 +71,7 @@ export default function LocationsPage() {
   const queryClient = useQueryClient()
 
   // Layout & Navigation State
-  const [treeOpen, setTreeOpen] = useState(true)
+  const [treeOpen, setTreeOpen] = useState(false)
   const [selectedNode, setSelectedNode] = useState<LocationNode | null>(null)
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
   const [search, setSearch] = useState("")
@@ -188,98 +187,77 @@ export default function LocationsPage() {
         title="位置管理"
       />
 
-      <div className="table-workspace-body grid grid-cols-12 gap-2 flex-1 min-h-0">
-        {/* Left: Location Tree Card */}
-        {treeOpen && (
-          <Card
-            size="sm"
-            className="col-span-12 flex flex-col gap-0 rounded-xl border border-border/80 bg-card py-0 ring-0 shadow-xs lg:col-span-4 xl:col-span-3 min-h-[480px]"
-          >
-            <CardHeader className="flex flex-row items-center justify-between gap-1 border-b border-border/60 px-3 py-2.5">
-              <div className="flex items-center gap-1.5 font-semibold text-sm">
-                <FolderTree className="size-4 text-primary" />
-                <span>空间位置拓扑</span>
-              </div>
+      <ResourceTreePanel title="空间位置拓扑" open={treeOpen} onOpenChange={setTreeOpen}>
+        <div className="flex shrink-0 items-center justify-between gap-1 px-3 py-2 pr-12 lg:pr-3">
+          <div className="flex items-center gap-1.5 font-semibold text-sm">
+            <FolderTree className="size-4 text-primary" />
+            <span>空间位置拓扑</span>
+          </div>
 
-              <div className="flex items-center gap-1">
-                {can("locations:nodes:create") && can("locations:nodes:type:datacenter") && (
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    title="新建数据中心"
-                    aria-label="新建数据中心"
-                    onClick={() =>
-                      setFormDialog({ open: true, type: "datacenter", parent: null })
-                    }
-                  >
-                    <Plus className="size-3.5" />
-                  </Button>
-                )}
-
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  onClick={() => setTreeOpen(false)}
-                  title="收起位置树"
-                  aria-label="收起位置树"
-                >
-                  <PanelLeftClose className="size-3.5" />
-                </Button>
-              </div>
-            </CardHeader>
-
-            <CardContent className="table-workspace-tree flex-1 overflow-y-auto p-2.5">
-              <LocationTree
-                selectedUid={selectedNode?.uid}
-                expanded={expanded}
-                onToggle={handleToggleExpand}
-                onSelect={handleSelectNode}
-                search={search}
-                onSearchChange={setSearch}
-                trail={
-                  selectedNode
-                    ? [...(selectedNode.path ?? []).map((p) => p.uid), selectedNode.uid]
-                    : []
+          <div className="flex items-center gap-1">
+            {can("locations:nodes:create") && can("locations:nodes:type:datacenter") && (
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                title="新建数据中心"
+                aria-label="新建数据中心"
+                onClick={() =>
+                  setFormDialog({ open: true, type: "datacenter", parent: null })
                 }
-                canSearch={can("api:GET:/api/v1/locations/nodes/search")}
-                onAddChild={(node) => {
-                  const type = node ? nextChildType[node.type] : "datacenter"
-                  if (type) {
-                    setFormDialog({ open: true, type, parent: node, node: null })
-                  }
-                }}
-                onEditNode={(node) =>
-                  setFormDialog({ open: true, type: node.type, node, parent: null })
-                }
-                onDeleteNode={handleDeleteNode}
-              />
-            </CardContent>
-          </Card>
-        )}
+              >
+                <Plus className="size-3.5" />
+              </Button>
+            )}
 
-        {/* Right: Workstation Workspace Card */}
-        <div
-          className={cn(
-            "col-span-12 flex flex-col gap-2 min-h-0",
-            treeOpen ? "lg:col-span-8 xl:col-span-9" : "col-span-12",
-          )}
-        >
+          </div>
+        </div>
+        <div className="inds-scroll min-h-0 flex-1 overflow-auto px-2 pb-2">
+          <LocationTree
+            selectedUid={selectedNode?.uid}
+            expanded={expanded}
+            onToggle={handleToggleExpand}
+            onSelect={(node) => {
+              handleSelectNode(node)
+              setTreeOpen(false)
+            }}
+            search={search}
+            onSearchChange={setSearch}
+            trail={
+              selectedNode
+                ? [...(selectedNode.path ?? []).map((p) => p.uid), selectedNode.uid]
+                : []
+            }
+            canSearch={can("api:GET:/api/v1/locations/nodes/search")}
+            onAddChild={(node) => {
+              const type = node ? nextChildType[node.type] : "datacenter"
+              if (type) {
+                setFormDialog({ open: true, type, parent: node, node: null })
+              }
+            }}
+            onEditNode={(node) =>
+              setFormDialog({ open: true, type: node.type, node, parent: null })
+            }
+            onDeleteNode={handleDeleteNode}
+          />
+        </div>
+      </ResourceTreePanel>
+
+      <div className="table-workspace-body flex min-h-0 flex-1 flex-col">
+        <div className="flex min-h-0 flex-1 flex-col gap-2.5">
           {/* Workstation Header Bar */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl border border-border/80 bg-card p-2.5 sm:p-3 shadow-xs min-w-0">
             {/* Breadcrumb Navigation & Node Badges */}
             <div className="flex min-w-0 flex-1 items-center gap-1.5 text-xs">
-              {!treeOpen && (
                 <Button
                   variant="ghost"
                   size="icon-xs"
                   onClick={() => setTreeOpen(true)}
                   title="展开位置树"
                   aria-label="展开位置树"
-                  className="mr-1 shrink-0"
+                  className="mr-1 shrink-0 lg:hidden"
                 >
                   <PanelLeftOpen className="size-3.5" />
                 </Button>
-              )}
 
               <nav
                 aria-label="位置层级面包屑"

@@ -550,7 +550,7 @@ function Console({ protocol }: { protocol: Protocol }) {
   nodes.data?.forEach((n) => options.set(n.id, n.name))
   return (
     <div className="grid min-w-0 grid-cols-12 gap-3">
-      <div className="col-span-12 rounded-2xl border border-border bg-card px-4 py-3 shadow-[var(--shadow-card)]">
+      <div className="col-span-12 rounded-xl border border-border bg-card px-4 py-3 shadow-[var(--shadow-card)]">
         <PageHeader
           variant="card"
           title={protocol === "snmp" ? "SNMP 接收": "Syslog 日志"}
@@ -668,7 +668,7 @@ function Console({ protocol }: { protocol: Protocol }) {
           />
         </DataTableCard>
         {selected && (
-          <section className="space-y-3 rounded-2xl border border-border bg-card p-4 text-sm shadow-[var(--shadow-card)] wrap-anywhere">
+          <section className="space-y-3 rounded-xl border border-border bg-card p-4 text-sm shadow-[var(--shadow-card)] wrap-anywhere">
             <h2 className="font-semibold">
               解析详情 · {selected.source} · {formatDateTime(selected.received)}
             </h2>

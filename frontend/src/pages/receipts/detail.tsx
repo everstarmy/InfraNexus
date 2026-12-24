@@ -1140,7 +1140,7 @@ function AddReceiptItemDialog({
           </DialogDescription>
         </DialogHeader>
         <form
-          className="space-y-4"
+          className="min-w-0 space-y-4"
           onSubmit={(e) => {
             e.preventDefault()
             if (!lineId) {

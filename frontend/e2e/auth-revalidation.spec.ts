@@ -25,7 +25,7 @@ test('background identity refresh preserves drafts, deduplicates triggers and ha
   })
   await page.goto('/users')
   await page.getByRole('button', { name: '新建用户', exact: true }).first().click()
-  const username = page.getByRole('dialog').getByLabel('用户名', { exact: true })
+  const username = page.getByRole('dialog').getByRole("textbox", { name: "用户名", exact: true })
   await username.fill('draft-kept')
   const before = reads
   await page.clock.fastForward(6000)

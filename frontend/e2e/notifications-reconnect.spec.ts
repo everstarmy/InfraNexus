@@ -192,7 +192,7 @@ test("SSE reconnect backs off, resumes from its event ID, and stops after auth e
   const mocks = await installMocks(page);
   await page.clock.install();
   await page.goto("/users");
-  await expect(page.getByRole("heading", { name: "全部人员" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "用户管理" })).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => (window as any).__mockEventSources.length))
     .toBe(1);
@@ -321,18 +321,18 @@ test("switching accounts closes the old stream and ignores its late events", asy
 }) => {
   await installMocks(page);
   await page.goto("/users");
-  await expect(page.getByRole("heading", { name: "全部人员" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "用户管理" })).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => (window as any).__mockEventSources.length))
     .toBe(1);
 
   await page.getByRole("button", { name: /实时事件管理员/ }).click();
   await page.getByText("退出登录", { exact: true }).click();
-  await expect(page.getByRole("heading", { name: "欢迎回来" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "登录工作台" })).toBeVisible();
   await page.getByLabel("用户名").fill("replacement-admin");
   await page.getByLabel("登录密码").fill("test-password");
   await page.getByRole("button", { name: "登录控制台" }).click();
-  await expect(page.getByRole("heading", { name: "全部人员" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "用户管理" })).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => (window as any).__mockEventSources.length))
     .toBe(2);

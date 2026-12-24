@@ -86,6 +86,8 @@ export function DataTablePagination<TData extends RowData>({
   return (
     <div
       data-slot="data-table-pagination"
+      role="group"
+      aria-label={`第 ${currentPage} / ${pageCount} 页`}
       className={cn(
 "flex shrink-0 flex-col gap-2 border-t border-border text-xs text-subtle-foreground tabular-nums sm:flex-row sm:items-center sm:justify-between",
         embedded ? "pt-2.5": "px-3.5 py-2.5",
@@ -126,7 +128,7 @@ export function DataTablePagination<TData extends RowData>({
         </DropdownMenu>
       </div>
 
-      {/* INDS D2 Numbered Pagination Controls */}
+      {/* INDS v3 Numbered Pagination Controls */}
       <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
         {pageCount > 7 && (
           <div className="hidden items-center gap-1.5 text-xs text-muted-foreground sm:flex">
@@ -195,7 +197,7 @@ export function DataTablePagination<TData extends RowData>({
                 className={cn(
 "flex h-8 min-w-8 items-center justify-center rounded-lg border px-2 text-[13px] font-medium transition-colors",
                   num === currentPage
-                    ? "border-primary bg-primary text-primary-foreground shadow-[0_2px_8px_-2px_rgba(79,86,245,0.5)]"
+                    ? "border-primary bg-primary text-primary-foreground shadow-[var(--shadow-btn-primary)]"
                     :"border-border bg-card text-subtle-foreground hover:bg-accent hover:text-foreground",
                 )}
               >

@@ -1,3 +1,4 @@
+import { choose } from "./fixtures/select"
 import { expect, test, type Page } from "@playwright/test"
 
 async function mockReceiving(page: Page) {
@@ -295,7 +296,7 @@ test("合同上传后核价提交，冻结零元价格", async ({ page }) => {
   await page.goto("/arrival-orders/order")
   await expect(page.getByRole("button",{name:"正式提交订单"})).toBeDisabled()
   await page.getByLabel("合同编号").fill("PO-CONTRACT")
-  await page.locator("form").filter({has:page.getByLabel("合同编号")}).getByLabel("期限类型").selectOption("months")
+  await choose(page.locator("form").filter({has:page.getByLabel("合同编号")}).getByLabel("期限类型"), "months")
   await page.locator('input[type="file"]').setInputFiles({name:"signed.pdf",mimeType:"application/pdf",buffer:Buffer.from("%PDF-1.4\n%%EOF")})
   await page.getByRole("button",{name:"上传合同"}).click()
   await expect(page.getByRole("link",{name:"signed.pdf"})).toBeVisible()
@@ -386,9 +387,17 @@ test("混合订单自动选中唯一可录明细并保留本台序列号", async
   )
   await page.goto("/receipts/check")
   await page.getByRole("button", { name: "添加设备", exact: true }).click()
+  const dialog = page.getByRole("dialog", { name: "添加待验设备" })
+  await expect(dialog.getByRole("button", { name: "相机扫码" })).toBeInViewport({ ratio: 1 })
+  await expect.poll(() => dialog.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
   const line = page.getByLabel("采购订单明细行")
-  await expect(line).toHaveValue("fc-switch")
-  await expect(line.locator('option[value="server"]')).toBeDisabled()
+  await line.click()
+  await expect(page.locator('[role="option"][data-value="fc-switch"]')).toHaveAttribute("aria-selected", "true")
+  await expect(page.locator('[role="option"][data-value="server"]')).toBeDisabled()
+  await expect(page.getByRole("listbox")).toBeVisible()
+  await expect.poll(() => page.getByRole("listbox").evaluate(el => el.contains(document.activeElement))).toBe(true)
+  await page.keyboard.press("Escape")
+  await expect(line).toHaveAttribute("aria-expanded", "false")
   const serial = page.getByLabel("设备序列号（可先留空，稍后录入）")
   await serial.fill("FC-02")
   const add = page.getByRole("button", { name: "确定添加" })

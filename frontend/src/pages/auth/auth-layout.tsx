@@ -67,7 +67,6 @@ export function AuthLayout({ aside, children }: AuthLayoutProps) {
       {/* Quiet bottom metadata strip */}
       <footer className="relative z-10 mx-auto flex w-full max-w-[1040px] shrink-0 flex-wrap items-center justify-between gap-2 px-6 pb-5 text-[11px] text-muted-foreground">
         <span>© {new Date().getFullYear()} InfraNexus</span>
-        <span className="font-mono">HttpOnly Cookie 会话保护</span>
       </footer>
     </div>
   )

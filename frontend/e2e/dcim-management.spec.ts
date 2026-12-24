@@ -98,7 +98,7 @@ test("四层位置树从机房直接新建机柜", async ({ page }) => {
   await page.getByRole("button", { name: /展开.*北京数据中心/ }).click()
   await page.getByRole("button", { name: /展开.*一号楼/ }).click()
   await page.getByRole("button", { name: /主机房/ }).first().click()
-  await expect(page.getByText(/0F|楼层/)).toBeVisible()
+  await expect(page.getByRole("main").getByText("0F", { exact: true })).toBeVisible()
   await page.getByRole("button", { name: "新建机柜" }).first().click()
   await page.getByPlaceholder("请输入机柜名称").fill("测试机柜")
   await page.getByPlaceholder("A 或 1").fill("A")
@@ -120,7 +120,7 @@ test("制造商编辑只显示基本信息并保留版本", async ({ page }) => 
   const request = page.waitForRequest(
     (req) => req.method() === "PUT" && req.url().endsWith(manufacturer.id),
   )
-  await page.getByRole("dialog").getByRole("button", { name: "保存", exact: true }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "保存修改", exact: true }).click()
   expect((await request).postDataJSON()).toMatchObject({
     expected_version: 2,
     data: { type: 3, website: manufacturer.website },
@@ -211,9 +211,10 @@ test("地址空间选项异步加载不会清空已输入的子网草稿", async
   await name.fill("未保存的子网")
   await cidr.fill("10.20.1.0/24")
   allowOptions()
-  await expect(dialog.getByLabel("所属地址空间")).toBeEnabled()
-  await dialog.getByLabel("所属地址空间").selectOption(id(11))
-  await dialog.getByLabel("所属安全域").selectOption(id(12))
+  await dialog.getByRole("button", { name: "地址空间", exact: true }).click()
+  await page.getByRole("option", { name: "默认地址空间" }).click()
+  await dialog.getByRole("button", { name: "安全域", exact: true }).click()
+  await page.getByRole("option", { name: "生产安全域" }).click()
   await expect(name).toHaveValue("未保存的子网")
   await expect(cidr).toHaveValue("10.20.1.0/24")
 })
@@ -243,7 +244,8 @@ test("空库可以创建地址空间和安全域", async ({ page }) => {
   await page.getByRole("button", { name: "新建安全域" }).click()
   const zoneForm = page.getByRole("dialog", { name: "新建安全域" })
   await zoneForm.getByLabel("名称").fill("生产安全域")
-  await zoneForm.getByLabel("所属数据中心", { exact: true }).selectOption(datacenter.id)
+  await zoneForm.getByRole("button", { name: "所属数据中心" }).click()
+  await page.getByRole("option", { name: "初始化数据中心" }).click()
   const createZone = page.waitForRequest(
     (req) => req.method() === "POST" && req.url().endsWith("/security-zones"),
   )
