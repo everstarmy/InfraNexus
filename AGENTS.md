@@ -72,7 +72,7 @@ InfraNexus/
 │   │   │       ├── data-table-empty.tsx
 │   │   │       ├── types.ts
 │   │   │       └── index.ts
-│   │   ├── layouts/                # SaaS 工作台布局 (Sidebar, Header, Full-width Main)
+│   │   ├── layouts/                # 单极性一体工作台外壳 (AdminLayout, PrimaryRail, Header, SecondaryPanel, AppSidebar)
 │   │   ├── pages/                  # 业务路由页面
 │   │   │   ├── auth/login.tsx
 │   │   │   ├── dashboard/index.tsx
@@ -227,44 +227,80 @@ if err := s.users.UpdateColumns(ctx, user.ID, updates); err != nil {
 
 ---
 
-## 3. 前端编码规范 (React 19 / shadcn / Base UI / Tailwind v4 / INDS · D2)
+## 3. 前端编码规范 (React 19 / shadcn / Base UI / Tailwind v4 / INDS v3 · Air Precision)
 
-### 3.1 视觉设计与交互（INDS · D2）
+### 3.1 设计体系与视觉 Token 规范（INDS v3 · Air Precision）
 
-- 全站统一遵循 **InfraNexus Design System（INDS · D2）**，完整色板、排版、三栏 Inset 布局与五项工程细则见 [前端设计规范](docs/FRONTEND_DESIGN.md)。
-- **配色体系**：浅色以深海军蓝（`#101633`）一级 Rail、雾蓝灰（`#F1F5FC`）画布、纯白（`#FFFFFF`）主面板与半阶柔白（`#FAFBFD`）二级 Inset 面板构建层次，品牌蓝紫（`#4F56F5`）仅用于主操作、选中态与页码高亮；深色遵循对应 INDS Dark 变量。禁止硬编码高饱和彩虹色或常态 `animate-ping` 闪烁点。
-- **反冗余原则**：高频操作直接可达，低频操作收纳，危险操作明确隔离。禁止卡片套卡片、禁止目录页机械堆砌四张 `StatCard`、禁止表格内裸放高风险启停 `Switch`。
-- 完成界面修改后须运行 `typecheck`/`test`/`lint`/`build`，并用真实浏览器检查桌面宽屏、1280 抽屉、窄屏手机及深浅色模式。
+全站统一遵循 **InfraNexus Design System（INDS v3 · Air Precision）**，完整色板与示意图见 [前端设计规范](docs/FRONTEND_DESIGN.md)，唯一 Token 真相源为 [index.css](frontend/src/index.css)。
 
-### 3.2 组件与双层 Inset 外壳
-1. **采用 `@base-ui/react` 原语体系与下拉选择约定**：
-   - 保持 Base UI 解构插槽与 ARIA 无障碍焦点捕捉/按键导航，样式完全由 Tailwind CSS v4 与语义变量驱动。
-   - 业务界面的下拉选择默认使用 shadcn/ui `<Select>`（`@/components/ui/select`，显式传入 `items` 映射以确保初始即展示可读标签）；`<NativeSelect>`（`@/components/ui/native-select`）保持 100% 纯原生 `<select>` 语义，仅用于确需 OS 原生下拉行为的场景。
-2. **双层导航 + 三栏 Inset 浮动面板**：
-   - 左侧固定 `60px` 深海军蓝一级域 Rail（图标 + 两字标签），顶部固定 `48px` 全局栏（`InfraNexus`、当前位置、异常时才显示的 SSE 重连/离线胶囊、`⌘K` 检索、扫码、通知、主题与用户菜单）。
-   - 顶栏下方为雾蓝灰画布（统一 `10px` 留白与间距），内含三张 `rounded-xl`（`12px`）齐头齐尾的 Hairline Inset 面板：可折叠二级上下文面板（`216px`，上方域菜单固定可折、下方通过 `<SecondarySidebarSlot>` 注入独立滚动资源树）、主工作区卡片、以及可收起的右侧详情面板（`356px`，`wide:` 推挤并排，`lg`–`1519px` Inset 覆盖抽屉，`<lg` 全宽抽屉）。
-   - 控件与面板严格遵守 **3 档圆角**（面板 `rounded-xl` / 交互控件 `rounded-lg` / 徽章 `rounded-md`）与 **`h-8`（`32px`）工具栏统一基准线**；复用 `<MetricStrip>`、`<PropertyStrip>` 与 `<CopyableCode>`，遵循“零值降噪”与“禁止 Demo 风格废话说明”原则。
-3. **按内容选择布局**：
-   - 看板可用 12 列网格，目录、工作台、表单可用 Grid、Flex 或分栏。独立表单/阅读页允许合理最大宽度，宽表、拓扑与机柜立面图充分利用剩余空间。
-4. **移动端优先与抽屉导航**：
-   - 窄屏下将一级域切换、二级菜单与资源树收纳进响应抽屉，避免横向溢出与嵌套滚动陷阱。
-5. **Tailwind CSS v4**：
-   - 采用 CSS 变量与现代 `@theme` 语法；所有颜色与圆角使用语义变量，保证明暗模式无缝切换。
+- **双极性色板（禁止硬编码非语义色板或深海军蓝块）**：
+  - **浅色（Mineral Air）**：一体外框 `--background: #F4F5F7`（左上角叠加极淡靛蓝环境微光 `--shell-ambient`），悬浮工作区纸面 `--card: #FFFFFF`，表头 `--table-head: #FAFBFD`，主文字 `#111318` / 次文字 `#4B5563` / 弱提示 `#7C8594`，半透明发丝线 `--border: rgba(15,23,42,0.08)`，精密靛蓝 `--primary: #4F46E5`。
+  - **深色（Obsidian Graphite，去蓝泥）**：一体外框 `#0A0B0E`，工作区纸面 `#111318`，控件 `#161922`，表头与次级表面 `#14171F`，发丝线 `rgba(255,255,255,0.075)`，精密靛蓝 `#636BFF`。
+  - **状态信号色**：正常 `--success`（`#0F9D68` / `#22C58B`）、警告 `--warning`（`#C47F0F` / `#F2B94B`）、异常/危险 `--destructive`（`#D93E52` / `#F46B7A`）、信息 `--info`（`#2563EB` / `#60A5FA`）。
+- **排版与字体**：
+  - 标题与 UI：`Geist Variable` → `Inter Variable` → `PingFang SC` / `Microsoft YaHei`（`h1` 收紧字距 `tracking-[-0.02em]`）。
+  - 技术标识与数值（ID、SN、IP/CIDR、WWPN、时间戳、计数）：`JetBrains Mono` / `SF Mono` + `tabular-nums`。
+- **几何与密度（严格 3 档圆角）**：
+  - 面板/卡片/弹窗：`rounded-xl`（`12px`）；按钮/输入框/菜单/导航胶囊：`rounded-lg`（`8px`）；徽章/芯片：`rounded-md`（`6px`）。
+  - 工具栏所有交互控件统一 `h-8`（`32px`）基准线；外壳区域间距统一 `gap-2.5`（`10px`）。
+- **Tailwind CSS v4**：所有颜色、阴影与圆角必须通过 `@theme` 语义变量消费，确保深浅模式无缝切换。
 
-### 3.3 数据表格组件接入与使用规范
-- 优先复用 `src/components/data-table` 的查询、选择、分页和偏好能力，遵循 INDS 无竖线表头与水平分割线规范：
-  - `DataTable`: 在 `DataTableCard` 内自动取消二次圆角外框，避免边框套娃；支持 `activeRowId` 将「查看详情行」与 Checkbox 批量选中态彻底解耦。
-  - `DataTableToolbar`: 单行清爽搜索、合并筛选与列设置（含标准/紧凑密度切换）；导出与新建按任务归位。
-  - `DataTablePagination`: 左侧总数与每页条数，右侧编号分页（当前页品牌蓝紫高亮块）。
-  - 批量操作优先使用 `selectionArea.placement: "dock"` 底部居中悬浮命令坞（零布局抖动），不藏入分页栏气泡。
-- 所有表格列配置必须使用强类型 `ColumnDef<TData, TValue>`。
-- `src/components/ui/` 允许按 **INDS · D2** 规范进行系统级设计优化并回归共用场景，单页特例应在业务层实现；禁止 `window.confirm` / `window.alert`，危险操作使用 `useConfirm()`（AlertDialog），结果反馈使用 `notify`（Toast）。
-- 按钮级权限使用 `can("<code>")` / `<Can>`，页面级使用 `RequirePermission`；权限编码来自 `/auth/me` 返回的有效权限（含祖先节点，超级管理员为 `*`）。
+### 3.2 单极性外壳与布局架构（Shell）
 
-### 3.4 Web Cookie 会话请求规范
-- Axios 设置 `withCredentials: true`，不从 localStorage 注入 Token，也不进行浏览器端 Token 刷新。
-- 启动时调用 `/api/v1/auth/me` 恢复身份；401 清理内存状态，网络/500 错误保留可重试状态。登录失败显示表单错误，退出失败不得宣称已注销。
-- Cookie 写请求需要可信 Origin 或 Referer；信任来源由 `security.trusted_origins` 配置。外部客户端使用 `/api/v1/auth/token` 和 `/api/v1/auth/refresh`。
+1. **无缝单极性外框 + 悬浮纸面**：
+   - `AdminLayout` 根容器使用 `.inds-shell-canvas`，让 **PrimaryRail（`56px`）+ Header（`44px`）+ SecondaryPanel（`208px`）** 共享同一层安静外框；仅主工作区与展开的右侧详情面板浮起为 `rounded-xl` 纸面卡片（两层视觉关系：外框 → 纸面）。
+2. **PrimaryRail（一级域导航，`56px`）**：
+   - 透明融于外框、右侧 `border-[var(--rail-border)]` 发丝线分隔；顶部极简黑曜（`#111318`）/ 象牙（`#F3F4F6`）Logo（`size-8`）；域项为 `w-10`（`17px` 图标 + `10px` 两字标签）。
+   - 激活项呈**触感微凸键帽**（`--rail-active-bg` + `--shadow-rail-active` + 左侧 `2.5px` `bg-primary` 精密竖条 + `text-primary` 图标）。
+3. **Header（无底线极简顶栏，`h-11` / `44px`）**：
+   - 透明无底边横线；左侧放置导航折叠按钮与 `InfraNexus / 域 / 页面` 面包屑，异常时才显示 SSE 重连/离线胶囊；右侧放置 `h-7` `⌘K` 检索胶囊、扫码、通知、主题切换与用户菜单（通知状态点圆环使用 `ring-background`）。
+4. **SecondaryPanel（无框二级上下文区，`208px`）**：
+   - 透明无框直落外框画布，支持一键折叠；上方域菜单（可折）与下方 `<SecondarySidebarSlot>` 资源树（`flex-1 min-h-0 overflow-y-auto` 独立滚动）以 `1px` `border-border` 分隔；无二级菜单且无资源树的单页自动隐藏。
+   - 激活菜单与资源树节点统一采用微浮片（`bg-card shadow-[var(--shadow-nav-pill)] dark:bg-white/[0.075]` + `text-primary` 图标），禁止整块薰衣草紫铺底。
+5. **右侧详情面板（`356px`）与移动端抽屉**：
+   - 详情面板分级：`wide:`（`≥1520px`）推挤并排；`lg`–`1519px` Inset 覆盖抽屉；`<lg` 全宽抽屉。
+   - 窄屏 `<lg` 使用 `<AppSidebar>` 抽屉，内部左侧 Rail 与桌面端保持一致的浅灰/黑曜键帽风格，确保无横向溢出与嵌套滚动陷阱。
+6. **按内容选择布局**：看板可用 12 列网格，目录/工作台/表单可用 Grid、Flex 或分栏；独立表单页允许合理最大宽度，宽表、拓扑与机柜立面图充分利用剩余空间。
+
+### 3.3 基础组件、浮层与交互约定
+
+1. **原语体系（`@base-ui/react`）**：
+   - 保持 Base UI 解构插槽与 ARIA 无障碍焦点/键盘导航；`src/components/ui/` 允许按 **INDS v3 · Air Precision** 规范进行系统级设计优化并回归共用场景，单页特例应在业务层实现。
+2. **下拉选择约定（强制）**：
+   - 业务界面下拉选择默认使用 shadcn/ui `<Select>`（`@/components/ui/select`），并显式传入 `items` 映射以确保初始即展示可读标签（空值 `""` 选项映射为哨兵值，数值做字符串转换）。
+   - `<NativeSelect>`（`@/components/ui/native-select`）保持 100% 纯原生 `<select>` 语义，禁止在其内部包裹 Base UI，仅用于确需 OS 原生下拉行为的场景。
+3. **磨砂浮层与实底表面边界**：
+   - **轻磨砂（`.inds-glass` / 半透明模糊）**：仅用于瞬态浮层 —— `SelectContent`、`PopoverContent`、`DropdownMenuContent`、`CommandDialog`（`sm:max-w-lg`）与底部 `DataTableSelectionDock`。
+   - **实底（`--card` / `--popover`）**：高密度表单弹窗与抽屉（`DialogContent`、`AlertDialogContent`、`SheetContent`、`Card`、`DataTableCard`）保持实底以保障长文本可读性。
+4. **按钮、反馈与通用原语**：
+   - 同一任务区只突出一个主操作，使用 `.inds-btn-primary`（实色 `--primary` + `1px` 顶部内高光 `--shadow-btn-primary`，无发光渐变）；次操作使用 outline/ghost。
+   - 禁止 `window.confirm` / `window.alert`；危险操作通过 `useConfirm()`（AlertDialog）明确隔离，结果反馈使用 `notify`（Toast）。
+   - 复用 `<PageHeader>`（`tracking-[-0.02em]`）、`<MetricStrip>`、`<PropertyStrip>`、`<CopyableCode>`、`<DepartmentTree>`；遵循“零值降噪”与“禁止 Demo 风格废话说明”。
+   - 按钮级权限使用 `can("<code>")` / `<Can>`，页面级使用 `RequirePermission`（编码来自 `/auth/me` 有效权限）。
+
+### 3.4 数据表格规范（DataTable）
+
+- 优先复用 `src/components/data-table` 的查询、选择、分页和偏好能力，所有列配置必须使用强类型 `ColumnDef<TData, TValue>`：
+  - **无竖线与轻量表头**：仅保留轻量水平分割线，取消纵向列分隔线；表头使用实底 `--table-head`、`h-9`（`36px`）、`text-xs font-medium text-muted-foreground`。
+  - **去套娃**：`DataTable` 在 `DataTableCard` 内自动取消二次圆角外框。
+  - **解耦详情态与批量态**：`activeRowId` 驱动 `data-viewing="true"` 行浅靛蓝底 + 左侧 `2.5px` 品牌竖线，仅表示右侧详情当前查看项；Checkbox 勾选驱动底部 `selectionArea.placement: "dock"` 轻磨砂命令坞（零布局抖动），不藏入分页栏气泡。
+  - **工具栏与分页**：`DataTableToolbar` 单行清爽搜索、筛选与列设置（含标准/紧凑密度切换），所有控件统一 `h-8`；`DataTablePagination` 左侧总数与每页条数，右侧编号分页（当前页品牌主色高亮块）。
+
+### 3.5 明确禁止与反模式
+
+- 传统深蓝/深黑左栏割裂浅色主工作区；
+- 重渐变发光方块、满屏薰衣草紫铺底或大面积纯黑文字；
+- 卡片套卡片（Card-in-Card-in-Card）或无意义的装饰性横幅/封面图；
+- 目录列表页机械堆砌四张 `StatCard`；
+- 表格内裸放高风险启停 `<Switch>`；
+- 常态无限闪烁的 `animate-ping` 状态点；
+- 无业务含义的 Demo 风格说明文字或冗余 tooltip；
+- 业务代码中硬编码非语义 Tailwind 调色板色值。
+
+### 3.6 Web Cookie 会话请求与验收门禁
+
+- **会话请求**：Axios 设置 `withCredentials: true`，不从 localStorage 注入 Token，也不进行浏览器端 Token 刷新；启动时调用 `/api/v1/auth/me` 恢复身份，401 清理内存状态，网络/500 错误保留可重试状态；登录失败显示表单错误，退出失败不得宣称已注销。Cookie 写请求需可信 Origin 或 Referer（`security.trusted_origins`），外部客户端使用 `/api/v1/auth/token` 和 `/api/v1/auth/refresh`。
+- **验收门禁**：完成界面修改后须运行 `npm run typecheck`、`npm run lint`（`--max-warnings 0`）、`npm test`、`npm run build`，并用真实浏览器检查桌面宽屏（`1600×960` 浅色/黑曜深色）、`1280×800` 覆盖抽屉与窄屏手机（`390×844`），确认无横向溢出与控制台报错。
 
 ---
 
